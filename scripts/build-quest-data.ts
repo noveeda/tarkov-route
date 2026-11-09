@@ -37,7 +37,9 @@ type RawTask = {
   objectives: RawObjective[];
 };
 type RawSpawn = { position: Vec3; sides: string[]; categories: string[] };
-type RawExtract = { name: string; faction: string; switches: unknown[]; transferItem?: unknown; position: Vec3 };
+type RawExtract = {
+  name: string; faction: string; switches: unknown[]; transferItem?: { item: string; count: number } | null; position: Vec3;
+};
 type RawMap = { id: string; normalizedName: string; spawns: RawSpawn[]; extracts: RawExtract[] };
 type Dict = { data: Record<string, string> };
 
@@ -67,21 +69,42 @@ const SOURCE = 'json.tarkov.dev/regular';
 const MAP_NAME = 'shoreline';
 const DUPLICATE_METERS = 1;
 const ON_THE_WAY_TYPES = new Set(['shoot', 'extract', 'findItem', 'useItem']);
-// 번역 사전에 없는 사격 대상 이름.
+// 사격 대상 이름. 한국어 사전보다 먼저 본다: 사전 값이 틀렸거나("Any" → "아무 지역"),
+// 길거나("아무 PMC 대원"), 영어 그대로인 키가 있어서다. 한국어 이름이 없는 대상은 게임의 영어 이름을 쓴다.
 const TARGET_NAMES: Record<string, string> = {
+  Any: '아무 적',
   Savage: '스캐브',
   AnyPmc: 'PMC',
   Usec: 'USEC',
   Bear: 'BEAR',
   Marksman: '저격 스캐브',
   assaultGroup: '레이더',
+  bossStormtrooper: '스톰트루퍼',
+  bossKnight: '나이트',
+  followerBigPipe: '빅 파이프',
+  followerBirdEye: '버드아이',
+  bossBoar: '카반',
+  followerBoar: '카반 경호원',
+  bossBoarSniper: '카반 경호원 (Sniper)',
+  bossKolontay: '콜론타이',
+  followerKolontayAssault: '콜론타이 경호원 (Assault)',
+  followerKolontaySecurity: '콜론타이 경호원 (Security)',
+  followerBully: '르샬라 경호원',
+  followerKojaniy: '슈트르만 경호원',
+  followerSanitar: '세니타 경호원',
+  followerGluharAssault: '글루하 경호원 (Assault)',
+  followerGluharScout: '글루하 경호원 (Scout)',
+  followerGluharSecurity: '글루하 경호원 (Security)',
+  followerWedgeLab: 'The Wedge (Labs) 경호원',
 };
 
-// 한국어 → (대체 사전) → 영어 → 키 문자열 순서로 찾는다.
+// 한국어 → 영어 → 키 문자열 순서로 찾는다.
 function translator(ko: Dict, en: Dict) {
-  return (key: string, fallback?: Record<string, string>): string =>
-    ko.data[key] ?? fallback?.[key] ?? en.data[key] ?? key;
+  return (key: string): string => ko.data[key] ?? en.data[key] ?? key;
 }
+
+// 통행료로 내는 화폐. 금액으로 적는다("20,000 루블").
+const CURRENCY_IDS = new Set(['5449016a4bdc2d6f028b456f', '5696686a4bdc2da3298b456a', '569668774bdc2da2298b4568']);
 
 // tarkov-dev src/data/maps.json의 쇼어라인 Underground 레이어 bounds. 두 모서리 [x, z]로 정한 축 정렬 사각형이다.
 const UNDERGROUND_BOUNDS: [[number, number], [number, number]][] = [
@@ -127,10 +150,14 @@ function candidatePositions(o: RawObjective, mapId: string): { zoneId?: string; 
 }
 
 // 기본 후보로 쓸 수 없는 탈출구의 이유들. 빈 배열이면 조건 없는 탈출구다.
-function exitConditionReasons(e: RawExtract): string[] {
+function exitConditionReasons(e: RawExtract, itemName: (id: string) => string): string[] {
   const reasons: string[] = [];
   if (e.switches.length > 0) reasons.push('스위치 필요');
-  if (e.transferItem) reasons.push('통행료 필요');
+  if (e.transferItem) {
+    const { item, count } = e.transferItem;
+    const name = itemName(item);
+    reasons.push(CURRENCY_IDS.has(item) ? `통행료: ${count.toLocaleString('en-US')} ${name}` : `통행료: ${name} ×${count}`);
+  }
   if (/coop/i.test(e.name)) reasons.push('협동 탈출(스캐브 필요)');
   if (SHORELINE_EXIT_REQUIREMENTS[e.name]) reasons.push(SHORELINE_EXIT_REQUIREMENTS[e.name]);
   return reasons;
@@ -164,7 +191,7 @@ export function buildMapData(raw: RawBundle): MapData {
   const buildObjective = (o: RawObjective, task: RawTask, questName: string): Objective => {
     const description = tTask(o.description);
     const candidates = candidatePositions(o, map.id).map((c) =>
-      addPoi('objective', c.position, `${questName} · ${c.zoneId ?? description}`),
+      addPoi('objective', c.position, `${questName} · ${description}`),
     );
     const kind = candidates.length > 0 ? 'route' : ON_THE_WAY_TYPES.has(o.type) ? 'onTheWay' : 'offRaid';
     const count = o.count ?? 1;
@@ -186,7 +213,7 @@ export function buildMapData(raw: RawBundle): MapData {
     if (o.type === 'shoot') {
       const zones = (o.zones ?? []).filter((z) => z.map === map.id);
       objective.shoot = {
-        targets: (o.targetNames ?? []).map((name) => tTask(name, TARGET_NAMES)),
+        targets: (o.targetNames ?? []).map((name) => TARGET_NAMES[name] ?? tTask(name)),
         count,
         weapons: (o.usingWeapon ?? []).map(itemShortName),
         wearing: (o.wearing ?? []).map((group) => group.map((item) => itemShortName(item.id))),
@@ -218,7 +245,7 @@ export function buildMapData(raw: RawBundle): MapData {
 
   for (const e of map.extracts) {
     if (e.faction !== 'pmc' && e.faction !== 'shared') continue;
-    const reasons = exitConditionReasons(e);
+    const reasons = exitConditionReasons(e, itemName);
     addPoi('exit', e.position, tMap(e.name), {
       conditional: reasons.length > 0,
       exitKey: e.name,

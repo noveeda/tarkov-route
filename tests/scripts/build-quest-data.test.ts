@@ -21,9 +21,9 @@ test('쇼어라인 관련 퀘스트만', () => {
 
 const exits = () => data.pois.filter(p => p.kind === 'exit');
 
-test('PMC 플레이어 스폰 2개, PMC/shared 탈출구 5개', () => {
+test('PMC 플레이어 스폰 2개, PMC/shared 탈출구 6개', () => {
   expect(data.pois.filter(p => p.kind === 'spawn')).toHaveLength(2);
-  expect(exits().map(p => p.conditional)).toEqual([false, true, true, true, true]);
+  expect(exits().map(p => p.conditional)).toEqual([false, true, true, true, true, true]);
 });
 
 test('조건부 탈출구의 이유', () => {
@@ -32,7 +32,8 @@ test('조건부 탈출구의 이유', () => {
     ['Shared Gate', '스위치 필요'],
     ['Smugglers_Trail_coop', '협동 탈출(스캐브 필요)'],
     ['RedRebel_alp', '레드 레벨 + 파라코드 필요'], // SHORELINE_EXIT_REQUIREMENTS
-    ['Paid Gate', '스위치 필요 · 통행료 필요'],
+    ['Paid Gate', '스위치 필요 · 통행료: 20,000 루블'], // 화폐는 금액과 화폐 이름
+    ['Bunker', '통행료: 가스 분석기 ×1'], // 그 밖의 아이템은 이름과 개수
   ]);
   expect(exits()[0]).not.toHaveProperty('conditionReason');
 });
@@ -73,7 +74,7 @@ test('한국어 번역과 영어 대체', () => {
   expect(quest('A')?.trader).toBe('프라퍼');
   expect(objective('oA1').description).toBe('A 지점 방문');
   expect(exits().map(p => p.label)).toEqual(
-    ['알피니스트', 'Shared Gate (EN)', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate'],
+    ['알피니스트', 'Shared Gate (EN)', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate', 'Bunker'],
   );
 });
 
@@ -105,7 +106,7 @@ test('좌표는 gameToSvg 값을 그대로 저장한다', () => {
 
 test('탈출구는 원본 이름 키를 exitKey로 갖는다', () => {
   expect(exits().map(p => p.exitKey)).toEqual(
-    ['Alpinist', 'Shared Gate', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate'],
+    ['Alpinist', 'Shared Gate', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate', 'Bunker'],
   );
 });
 
@@ -114,12 +115,33 @@ test('마커 아이템과 사격 조건', () => {
   expect(objective('oC1').optional).toBe(true);
   expect(objective('oE3').kind).toBe('onTheWay');
   expect(objective('oE3').shoot).toEqual({
-    targets: ['스캐브', '저격수', 'Boss Y', 'bossX'],
+    // 사격 대상 표가 한국어 사전보다 먼저다(Marksman: 사전 "저격수" → 표 "저격 스캐브").
+    targets: ['스캐브', '저격 스캐브', 'Boss Y', 'bossX'],
     count: 10,
     weapons: ['AKM'],
     wearing: [['UNTAR']],
     zoneNames: [],
   });
+});
+
+test('사격 대상 이름은 대상 표 → 한국어 사전 → 영어 → 키 순서', () => {
+  expect(objective('oE4').shoot?.targets).toEqual([
+    '아무 적', // 사전은 "아무 지역"
+    'PMC', // 사전은 "아무 PMC 대원"
+    'USEC',
+    'BEAR', // 사전은 "BEAR 대원"
+    '레이더', // 사전은 "스캐브"
+    '스톰트루퍼', // 사전은 키 그대로
+    '나이트', // 사전은 영어 "Knight"
+    '르샬라 경호원', // 사전에 없음
+    'The Wedge', // 한국어 이름이 없어 게임 영어 이름 그대로
+  ]);
+});
+
+test('목표 지점 이름은 "퀘스트 이름 · 목표 설명"', () => {
+  const labels = (id: string) => objective(id).candidates.map((c) => poi(c).label);
+  expect(labels('oA1')).toEqual(['퀘스트 A · A 지점 방문']);
+  expect(labels('oB1')).toEqual(['퀘스트 B · 의료 기록 찾기', '퀘스트 B · 의료 기록 찾기']);
 });
 
 test('출처와 맵 id', () => {

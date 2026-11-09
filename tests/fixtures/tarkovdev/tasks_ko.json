@@ -11,6 +11,13 @@
     "oE2": "물건 2개 건네기",
     "oE3": "적 10명 처치",
     "qi1 Name": "의료 기록",
-    "Marksman": "저격수"
+    "Marksman": "저격수",
+    "Any": "아무 지역",
+    "AnyPmc": "아무 PMC 대원",
+    "Bear": "BEAR 대원",
+    "assaultGroup": "스캐브",
+    "bossStormtrooper": "bossStormtrooper",
+    "bossKnight": "Knight",
+    "bossWedge": "The Wedge"
   }
 }

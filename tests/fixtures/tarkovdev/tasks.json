@@ -91,6 +91,12 @@
             "wearing": [[{ "id": "h1", "name": "Helmet" }]],
             "bodyParts": [], "zones": [],
             "maps": ["5704e554d2720bac5b8b456e"]
+          },
+          {
+            "id": "oE4", "type": "shoot", "description": "oE4", "optional": false, "count": 1,
+            "targetNames": ["Any", "AnyPmc", "Usec", "Bear", "assaultGroup", "bossStormtrooper", "bossKnight", "followerBully", "bossWedge"],
+            "usingWeapon": [], "wearing": [], "bodyParts": [], "zones": [],
+            "maps": ["5704e554d2720bac5b8b456e"]
           }
         ]
       }

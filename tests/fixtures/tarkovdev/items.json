@@ -6,7 +6,8 @@
       "m1": { "id": "m1", "name": "m1 Name", "shortName": "m1 ShortName" },
       "i1": { "id": "i1", "name": "i1 Name", "shortName": "i1 ShortName" },
       "w1": { "id": "w1", "name": "w1 Name", "shortName": "w1 ShortName" },
-      "h1": { "id": "h1", "name": "h1 Name", "shortName": "h1 ShortName" }
+      "h1": { "id": "h1", "name": "h1 Name", "shortName": "h1 ShortName" },
+      "5449016a4bdc2d6f028b456f": { "id": "5449016a4bdc2d6f028b456f", "name": "5449016a4bdc2d6f028b456f Name", "shortName": "5449016a4bdc2d6f028b456f ShortName" }
     }
   },
   "translations": ["$.data.items.*.name", "$.data.items.*.shortName"]
