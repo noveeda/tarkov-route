@@ -35,37 +35,134 @@ function element(tag: string, attrs: Attrs, children: XmlNode[]): XmlNode {
   return { [tag]: children, [ATTRS]: attrs };
 }
 
-// ids에 해당하는 <g>를 찾고, 그 조상들의 transform을 바깥부터 순서대로 모은다.
+// CSS 선언 목록("a:b; c:d")을 속성 객체로 바꾼다.
+type Decls = Record<string, string>;
+
+function parseDecls(text: string): Decls {
+  const decls: Decls = {};
+  for (const part of text.split(';')) {
+    const colon = part.indexOf(':');
+    if (colon > 0) decls[part.slice(0, colon).trim()] = part.slice(colon + 1).trim();
+  }
+  return decls;
+}
+
+// <style>의 단순 클래스 규칙(".a, .b { ... }")만 문서 순서대로 모은다. 다른 선택자는 무시한다.
+type StyleSheet = { classes: string[]; decls: Decls }[];
+
+function collectStyleSheet(nodes: XmlNode[], sheet: StyleSheet): StyleSheet {
+  for (const node of nodes) {
+    if (tagOf(node) !== 'style') {
+      collectStyleSheet(childrenOf(node), sheet);
+      continue;
+    }
+    const css = childrenOf(node)
+      .map((child) => String(child['#text'] ?? ''))
+      .join('')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const block of css.split('}')) {
+      const [selectors, body] = block.split('{');
+      if (body === undefined) continue;
+      const classes = selectors
+        .split(',')
+        .map((selector) => selector.trim())
+        .filter((selector) => /^\.[\w-]+$/.test(selector))
+        .map((selector) => selector.slice(1));
+      if (classes.length > 0) sheet.push({ classes, decls: parseDecls(body) });
+    }
+  }
+  return sheet;
+}
+
+// 래스터화에 쓰는 칠. 색은 검정(#000)과 none 둘뿐이다.
+type Paint = { fill: string; stroke: string; strokeWidth: string };
+
+const DEFAULT_PAINT: Paint = { fill: '#000', stroke: 'none', strokeWidth: '1' };
+
+function blacken(color: string): string {
+  return color === 'none' ? 'none' : '#000';
+}
+
+// 요소의 fill/stroke/stroke-width를 정한다. 우선순위: style 속성 > 클래스 규칙 > 표현 속성 > 부모에게 상속.
+function resolvePaint(node: XmlNode, inherited: Paint, sheet: StyleSheet): Paint {
+  const attrs = attrsOf(node);
+  const specified: Decls = {};
+  for (const prop of ['fill', 'stroke', 'stroke-width']) {
+    const value = attrs[`@_${prop}`];
+    if (value !== undefined) specified[prop] = value;
+  }
+  const classes = (attrs['@_class'] ?? '').split(/\s+/);
+  for (const rule of sheet) {
+    if (rule.classes.some((name) => classes.includes(name))) Object.assign(specified, rule.decls);
+  }
+  Object.assign(specified, parseDecls(attrs['@_style'] ?? ''));
+  return {
+    fill: specified.fill === undefined ? inherited.fill : blacken(specified.fill),
+    stroke: specified.stroke === undefined ? inherited.stroke : blacken(specified.stroke),
+    strokeWidth: specified['stroke-width'] ?? inherited.strokeWidth,
+  };
+}
+
+// 하위 트리의 모든 요소에 정해진 칠을 인라인 style로 박는다. 규칙에 strokeWidth가 있으면 검은 선을 강제한다.
+function paintSubtree(node: XmlNode, inherited: Paint, sheet: StyleSheet, rule: LayerRule): XmlNode {
+  const tag = tagOf(node);
+  if (tag.startsWith('#')) return node; // 텍스트 노드
+  const paint = resolvePaint(node, inherited, sheet);
+  const stroke = rule.strokeWidth === undefined ? paint.stroke : '#000';
+  const strokeWidth = rule.strokeWidth === undefined ? paint.strokeWidth : String(rule.strokeWidth);
+  const attrs = attrsOf(node);
+  const style = [
+    attrs['@_style'],
+    `fill:${paint.fill}`,
+    `stroke:${stroke}`,
+    `stroke-width:${strokeWidth}`,
+    'fill-opacity:1',
+    'stroke-opacity:1',
+    'opacity:1',
+  ]
+    .filter(Boolean)
+    .join(';');
+  const children = childrenOf(node).map((child) => paintSubtree(child, paint, sheet, rule));
+  return element(tag, { ...attrs, '@_style': style }, children);
+}
+
+type FoundLayer = { node: XmlNode; transforms: string[]; paint: Paint };
+
+// ids에 해당하는 <g>를 찾고, 그 조상들의 transform(바깥부터 순서대로)과 조상에게서 상속받는 칠을 모은다.
 // 찾은 <g> 안으로는 더 내려가지 않는다(같은 규칙 안에서 두 번 그리지 않도록).
 function findLayers(
   nodes: XmlNode[],
   ids: Set<string>,
   transforms: string[],
-  found: { node: XmlNode; transforms: string[] }[],
+  paint: Paint,
+  sheet: StyleSheet,
+  found: FoundLayer[],
 ): void {
   for (const node of nodes) {
     const attrs = attrsOf(node);
     if (tagOf(node) === 'g' && ids.has(attrs['@_id'] ?? '')) {
-      found.push({ node, transforms });
+      found.push({ node, transforms, paint });
       continue;
     }
     const transform = attrs['@_transform'];
-    findLayers(childrenOf(node), ids, transform ? [...transforms, transform] : transforms, found);
+    const nextTransforms = transform ? [...transforms, transform] : transforms;
+    findLayers(childrenOf(node), ids, nextTransforms, resolvePaint(node, paint, sheet), sheet, found);
   }
 }
 
-// 규칙 하나의 레이어만 검게 칠한 SVG 문서. 원본 <style>은 옮기지 않는다.
-function layerSvg(root: XmlNode, viewBox: { width: number; height: number }, rule: LayerRule): string {
-  const found: { node: XmlNode; transforms: string[] }[] = [];
-  findLayers(childrenOf(root), new Set(rule.ids), [], found);
+// 규칙 하나의 레이어만 검게 칠한 SVG 문서. 원본 <style>은 칠을 인라인으로 옮긴 뒤 버린다.
+function layerSvg(
+  root: XmlNode,
+  sheet: StyleSheet,
+  viewBox: { width: number; height: number },
+  rule: LayerRule,
+): string {
+  const found: FoundLayer[] = [];
+  const rootPaint = resolvePaint(root, DEFAULT_PAINT, sheet);
+  findLayers(childrenOf(root), new Set(rule.ids), [], rootPaint, sheet, found);
 
-  const forced = ['fill:#000', 'fill-opacity:1'];
-  if (rule.strokeWidth !== undefined) forced.push('stroke:#000', `stroke-width:${rule.strokeWidth}`);
-
-  const layers = found.map(({ node, transforms }) => {
-    const attrs = attrsOf(node);
-    const style = attrs['@_style'] ? `${attrs['@_style']};${forced.join(';')}` : forced.join(';');
-    let wrapped = element('g', { ...attrs, '@_style': style }, childrenOf(node));
+  const layers = found.map(({ node, transforms, paint }) => {
+    let wrapped = paintSubtree(node, paint, sheet, rule);
     for (const transform of transforms.toReversed()) {
       wrapped = element('g', { '@_transform': transform }, [wrapped]);
     }
@@ -90,6 +187,7 @@ export function buildCostGrid(
   const doc = new XMLParser(XML_OPTIONS).parse(svgText) as XmlNode[];
   const root = doc.find((node) => tagOf(node) === 'svg');
   if (!root) throw new Error('<svg> 루트 요소가 없습니다');
+  const sheet = collectStyleSheet(doc, []);
 
   const width = Math.ceil(viewBox.width / cellSize);
   const height = Math.ceil(viewBox.height / cellSize);
@@ -97,7 +195,7 @@ export function buildCostGrid(
 
   // 칠하기 순서대로 덮어쓴다.
   for (const rule of rules) {
-    const image = new Resvg(layerSvg(root, viewBox, rule), {
+    const image = new Resvg(layerSvg(root, sheet, viewBox, rule), {
       fitTo: { mode: 'width', value: width },
       font: { loadSystemFonts: false },
     }).render();
