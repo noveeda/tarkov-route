@@ -1,16 +1,6 @@
 // tests/engine/order.test.ts
 import { solveGroupedOrder, type GroupedOrderResult } from '../../src/engine/order';
-
-// 시드 고정 난수. [0, 1) 실수를 돌려준다.
-function mulberry32(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { mulberry32 } from './helpers';
 
 // 평면 위 점들의 유클리드 거리 행렬.
 function euclid(pts: number[][]): number[][] {
