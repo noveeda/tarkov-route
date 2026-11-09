@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10">
+  <style>
+    .land { fill:#1f5054 }
+    .trees { fill:#144043 }
+    .water { fill:#4a6b96 }
+    .wood { fill:#593700 }
+    .building { fill:#1a2632 }
+    .road_tarmac { fill:none;stroke:#888 }
+    .road_small { stroke-width:1 }
+    .fence { fill:none;stroke:#c4e3c3;stroke-width:1 }
+  </style>
+  <g id="Ground_Level">
+    <g id="Base_Terrain" class="land">
+      <rect x="0" y="0" width="10" height="10"/>
+    </g>
+    <g id="Forest" class="trees">
+      <rect x="0" y="0" width="5" height="5"/>
+    </g>
+    <g id="Water" class="water">
+      <rect x="5" y="0" width="5" height="5"/>
+    </g>
+    <g id="Docks" class="wood">
+      <rect x="6" y="1" width="2" height="2"/>
+    </g>
+    <!-- 물 위를 지나는 열린 ㄱ자 도로. 채우기 없이 CSS 클래스의 선으로만 그린다(색은 부모, 두께는 자식 클래스). -->
+    <g id="Roads" class="road_tarmac">
+      <g id="Roads_Small" class="road_small">
+        <path d="M5.5 0V4.5H9"/>
+      </g>
+    </g>
+    <g id="Buildings" transform="translate(0 4)">
+      <g id="Large_Buildings" class="building" transform="translate(0 2)">
+        <rect x="0" y="0" width="3" height="3"/>
+      </g>
+    </g>
+    <g id="Fences">
+      <path d="M5 5V10" fill="none"/>
+      <!-- 열린 ㄴ자 담장. fill="none" 없이 CSS 클래스로만 선을 그린다. -->
+      <path class="fence" d="M6.5 9.5V6.5H9.5"/>
+    </g>
+  </g>
+</svg>
