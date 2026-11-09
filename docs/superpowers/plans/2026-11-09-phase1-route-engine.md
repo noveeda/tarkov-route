@@ -361,7 +361,8 @@ git commit -m "feat: snap blocked points to nearest walkable cell"
   - `type OrderResult = { order: number[]; exit: number | null; total: number; unreachable: number[] }` (`order`는 도달 가능한 목표의 방문 순서, `total`은 시작부터 탈출구까지의 거리이며 탈출구가 없으면 마지막 목표까지)
   - `solveOrder(input: OrderInput): OrderResult`
   - `type RoutePoint = { x: number; z: number }` (게임 좌표)
-  - `type PlannedRoute = { order: number[]; exit: number | null; totalMeters: number; legs: Array<Array<{ sx: number; sy: number }>>; unreachableTargets: number[]; unreachableExits: number[]; snapped: number[] }`
+  - `type PlannedRoute = { order: number[]; exit: number | null; totalCost: number; totalMeters: number; legs: Array<Array<{ sx: number; sy: number }>>; unreachableTargets: number[]; unreachableExits: number[]; snapped: number[] }`
+    - `totalCost`는 순서를 고를 때 쓴 환산 거리(비용 가중치 포함)이고, `totalMeters`는 `legs` 점들을 이은 실제 길이(가중치 없음)다.
     - `order`, `exit`, `unreachableTargets`, `unreachableExits`의 숫자는 **입력 배열 안의 인덱스**다. `snapped`에는 옮긴 점이 `start`이면 `-1`, 목표이면 그 목표 인덱스가 들어간다.
     - `legs`는 구간별 SVG 좌표 점 목록이다(시작→첫 목표, …, 마지막 목표→탈출구).
   - `planRoute(map: MapConfig, grid: CostGrid, start: RoutePoint, targets: RoutePoint[], exits: RoutePoint[]): PlannedRoute`
@@ -424,6 +425,12 @@ test('벽 너머 목표를 돌아서 방문하고 탈출', () => {
   expect(r.legs).toHaveLength(2);
   expect(r.legs[1][0]).toEqual(r.legs[0][r.legs[0].length - 1]);
   expect(r.totalMeters).toBeCloseTo(4 + 2 * Math.SQRT2 + 2);
+  expect(r.totalCost).toBeCloseTo(4 + 2 * Math.SQRT2 + 2);   // 전부 비용 10이라 같음
+});
+test('숲을 지나면 환산 거리만 늘고 실제 길이는 그대로', () => {
+  const r = planRoute(TEST_MAP, gridFrom(['.ff']), at(0, 0), [at(2, 0)], []);
+  expect(r.totalMeters).toBeCloseTo(2);
+  expect(r.totalCost).toBeCloseTo(2.75);
 });
 test('막힌 칸에 찍힌 시작점은 옮기고 snapped에 -1', () => {
   const r = planRoute(TEST_MAP, gridFrom(['#....']), at(0, 0), [at(4, 0)], []);
@@ -480,7 +487,7 @@ git commit -m "feat: solve visit order and exit, add planRoute"
 - 지도 SVG는 설계 7장처럼 `grayscale(1) sepia(.35) brightness(.55) contrast(1.15)` 필터로 어둡게 깐다.
 - 상단 도구 막대에서 모드를 고른다: `시작점`(하나만), `목표`(여러 개), `탈출구`(여러 개), `지우기`. 지도를 클릭하면 그 모드의 점이 생긴다. 점은 게임 좌표로 저장한다.
 - `계산` 버튼을 누르면 Worker에 보낸다. 결과 경로는 구간마다 앰버 실선으로 그리고, 목표에 방문 순서 번호를 붙이고, 고른 탈출구를 녹색으로 강조한다. 도달 불가 점은 빨간 테두리로, 옮겨진 점은 원래 위치에서 옮긴 위치로 점선을 긋는다.
-- 계산 시간(ms)과 총 거리(m)를 표시한다.
+- 계산 시간(ms), 실제 이동 거리(`totalMeters`, m), 환산 거리(`totalCost`)를 표시한다.
 - `비용 격자 보기` 토글: 격자를 캔버스로 그려 반투명 오버레이로 겹친다(0 = 빨강, 10 = 투명, 15 = 초록, 30 = 파랑). 레이어 분류 문제를 눈으로 찾기 위한 것이다.
 - 점 배치를 `localStorage`에 저장하고 다시 불러온다(새로고침 후에도 같은 시나리오를 다시 계산할 수 있게).
 
