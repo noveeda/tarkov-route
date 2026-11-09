@@ -43,6 +43,98 @@ function routeCost(dist: number[][], start: number, order: number[], exit: numbe
 
 const nodes = (r: GroupedOrderResult) => r.visits.map((v) => v.node);
 
+// 노드 0 시작, 그룹 k개(후보 1~maxC개), 탈출구 3개를 평면 위 무작위 점으로 만든다.
+function groupedInstance(seed: number, k: number, maxC: number): { dist: number[][]; groups: number[][]; exits: number[] } {
+  const rand = mulberry32(seed);
+  const groups: number[][] = [];
+  let next = 1;
+  for (let g = 0; g < k; g++) {
+    const size = 1 + Math.floor(rand() * maxC);
+    groups.push(Array.from({ length: size }, () => next++));
+  }
+  const exits = [next, next + 1, next + 2];
+  return { dist: randomMatrix(rand, next + 3), groups, exits };
+}
+
+// 고정된 그룹 순서에서 후보와 탈출구를 고른 최소 총합(층별 동적 계획).
+function orderCost(dist: number[][], groups: number[][], exits: number[], order: number[]): number {
+  let cost = new Map(groups[order[0]].map((c) => [c, dist[0][c]]));
+  for (let i = 1; i < order.length; i++) {
+    const prev = [...cost];
+    cost = new Map(groups[order[i]].map((n) => [n, Math.min(...prev.map(([c, d]) => d + dist[c][n]))]));
+  }
+  return Math.min(...[...cost].flatMap(([c, d]) => exits.map((e) => d + dist[c][e])));
+}
+
+// 비교 기준: 최근접 이웃 + 2-opt만 쓴 총합(Or-opt 없음).
+function plainTwoOptTotal(dist: number[][], groups: number[][], exits: number[]): number {
+  const left = groups.map((_, g) => g);
+  let order: number[] = [];
+  let cur = 0;
+  while (left.length > 0) {
+    let bi = 0;
+    let bc = -1;
+    let bd = Infinity;
+    left.forEach((g, i) => {
+      for (const c of groups[g]) {
+        if (dist[cur][c] < bd) {
+          bi = i;
+          bc = c;
+          bd = dist[cur][c];
+        }
+      }
+    });
+    order.push(left[bi]);
+    left.splice(bi, 1);
+    cur = bc;
+  }
+  let cost = orderCost(dist, groups, exits, order);
+  let improved = true;
+  while (improved) {
+    improved = false;
+    for (let i = 0; i < order.length - 1; i++) {
+      for (let j = i + 1; j < order.length; j++) {
+        const cand = [...order.slice(0, i), ...order.slice(i, j + 1).reverse(), ...order.slice(j + 1)];
+        const c = orderCost(dist, groups, exits, cand);
+        if (c < cost - 1e-9) {
+          order = cand;
+          cost = c;
+          improved = true;
+        }
+      }
+    }
+  }
+  return cost;
+}
+
+// 그룹마다 후보 하나를 고르는 정확한 최적(후보 단위 Held-Karp). 시작은 노드 0.
+function exactTotal(dist: number[][], groups: number[][], exits: number[]): number {
+  const k = groups.length;
+  const cands = groups.flatMap((g, gi) => g.map((node) => ({ node, gi })));
+  const m = cands.length;
+  const full = (1 << k) - 1;
+  const dp = new Float64Array((full + 1) * m).fill(Infinity);
+  cands.forEach((c, i) => {
+    dp[(1 << c.gi) * m + i] = dist[0][c.node];
+  });
+  for (let mask = 1; mask <= full; mask++) {
+    for (let i = 0; i < m; i++) {
+      const cur = dp[mask * m + i];
+      if (cur === Infinity) continue;
+      for (let j = 0; j < m; j++) {
+        if (mask & (1 << cands[j].gi)) continue;
+        const idx = (mask | (1 << cands[j].gi)) * m + j;
+        dp[idx] = Math.min(dp[idx], cur + dist[cands[i].node][cands[j].node]);
+      }
+    }
+  }
+  let best = Infinity;
+  cands.forEach((c, i) => {
+    for (const e of exits) best = Math.min(best, dp[full * m + i] + dist[c.node][e]);
+  });
+  return best;
+}
+
 // visits의 group과 node가 groups와 맞는지, 그룹마다 한 번씩인지.
 function expectConsistent(r: GroupedOrderResult, groups: number[][]): void {
   for (const v of r.visits) expect(groups[v.group]).toContain(v.node);
@@ -138,6 +230,14 @@ test('목표 14개 중 2개가 도달 불가면 남은 12개는 정확한 해', 
   expect(r.unreachableGroups).toEqual([6, 13]); // 그룹 인덱스: 14는 6번째, 15는 13번째
   expect([...nodes(r)].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   expect(routeCost(dist, 0, nodes(r), r.exit)).toBe(26);
+  // visits의 group은 입력 groups의 인덱스이고 그 목록에 node가 있다. visits와 unreachableGroups가 그룹마다 정확히 한 번씩 덮는다.
+  const groups = singletons(targets);
+  for (const v of r.visits) {
+    expect(Number.isInteger(v.group) && v.group >= 0 && v.group < groups.length).toBe(true);
+    expect(groups[v.group]).toContain(v.node);
+  }
+  const covered = [...r.visits.map((v) => v.group), ...r.unreachableGroups].sort((a, b) => a - b);
+  expect(covered).toEqual(groups.map((_, g) => g));
 });
 
 test('후보 선택을 포함한 Held-Karp는 완전 탐색과 같은 총합', () => {
@@ -238,4 +338,31 @@ test('그룹 12개 × 후보 3개는 정확한 해로 1초 안에 끝난다', ()
   expectConsistent(r, groups);
   expect(exits).toContain(r.exit);
   expect(routeCost(dist, 0, nodes(r), r.exit)).toBeCloseTo(r.total, 9);
+});
+test('근사 해는 Or-opt로 최근접 이웃 + 2-opt보다 나빠지지 않고 정확한 최적의 5% 안', () => {
+  // 시드 3, 그룹 13개(후보 1~3개), 탈출구 3개. 2-opt만 쓰면 최적보다 약 16% 길다.
+  const { dist, groups, exits } = groupedInstance(3, 13, 3);
+  const exact = exactTotal(dist, groups, exits);
+  const plain = plainTwoOptTotal(dist, groups, exits);
+  expect(plain).toBeGreaterThan(exact * 1.05); // 이 배치가 2-opt만으로는 부족한 경우임을 확인
+  const r = solveGroupedOrder({ dist: fn(dist), start: 0, groups, exits });
+  expect(r.visits).toHaveLength(13);
+  expectConsistent(r, groups);
+  expect(r.total).toBeLessThanOrEqual(plain + 1e-9);
+  expect(r.total).toBeLessThanOrEqual(exact * 1.05);
+  expect(routeCost(dist, 0, nodes(r), r.exit)).toBeCloseTo(r.total, 9);
+});
+test('근사 해는 시작점에 가까운 함정 후보를 고르지 않는다', () => {
+  // 직선 위: 시작 0, 그룹 0의 후보는 함정 −1(시작점에서 가장 가깝다)과 14, 그룹 1~12는 2..13, 탈출구 15.
+  // 최적은 0→2→…→13→14→15 = 15. 함정을 고르면 최선이 1 + 3 + 11 + 2 = 17이다.
+  const xs = [0, -1, 14, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15];
+  const dist = xs.map((a) => xs.map((b) => Math.abs(a - b)));
+  const groups = [[1, 2], ...Array.from({ length: 12 }, (_, i) => [3 + i])];
+  const r = solveGroupedOrder({ dist: fn(dist), start: 0, groups, exits: [15] });
+  expect(r.visits).toHaveLength(13);
+  expectConsistent(r, groups);
+  expect(nodes(r)).not.toContain(1);
+  expect(r.visits.find((v) => v.group === 0)?.node).toBe(2);
+  expect(r.total).toBe(15);
+  expect(r.exit).toBe(15);
 });

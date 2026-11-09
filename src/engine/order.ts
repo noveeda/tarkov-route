@@ -188,25 +188,46 @@ function layered(p: Problem, order: number[]): Solved {
   return { path: path.reverse(), exit, total };
 }
 
-// 13개 이상: 그룹 순서를 최근접 이웃으로 만들고, 순서 비용(layered)으로 2-opt를 돌린다.
+// 13개 이상: 그룹 순서를 최근접 이웃으로 만들고, 순서 비용(layered)으로 개선한다.
+// 2-opt를 더 줄지 않을 때까지 돌린 뒤 Or-opt 한 바퀴를 돌고, Or-opt도 못 줄이면 멈춘다.
+// 첫 단계가 "최근접 이웃 + 2-opt" 그대로라서 결과는 그보다 나빠지지 않는다.
 function approximate(p: Problem): Solved {
   let order = nearestNeighbour(p);
   let cost = layered(p, order).total;
-  let improved = true;
-  while (improved) {
-    improved = false;
+  const tryOrder = (cand: number[]): boolean => {
+    const c = layered(p, cand).total;
+    if (c < cost - EPS) {
+      order = cand;
+      cost = c;
+      return true;
+    }
+    return false;
+  };
+  // 2-opt: 구간 [i, j]를 뒤집는다.
+  const twoOptPass = (): boolean => {
+    let improved = false;
     for (let i = 0; i < order.length - 1; i++) {
       for (let j = i + 1; j < order.length; j++) {
-        const cand = [...order.slice(0, i), ...order.slice(i, j + 1).reverse(), ...order.slice(j + 1)];
-        const c = layered(p, cand).total;
-        if (c < cost - EPS) {
-          order = cand;
-          cost = c;
-          improved = true;
-        }
+        if (tryOrder([...order.slice(0, i), ...order.slice(i, j + 1).reverse(), ...order.slice(j + 1)])) improved = true;
       }
     }
-  }
+    return improved;
+  };
+  // Or-opt: 그룹 하나를 빼서 다른 모든 자리에 넣어 본다.
+  const orOptPass = (): boolean => {
+    let improved = false;
+    for (let i = 0; i < order.length; i++) {
+      for (let j = 0; j < order.length; j++) {
+        if (i === j) continue;
+        const rest = order.filter((_, x) => x !== i);
+        if (tryOrder([...rest.slice(0, j), order[i], ...rest.slice(j)])) improved = true;
+      }
+    }
+    return improved;
+  };
+  do {
+    while (twoOptPass());
+  } while (orOptPass());
   return layered(p, order);
 }
 
