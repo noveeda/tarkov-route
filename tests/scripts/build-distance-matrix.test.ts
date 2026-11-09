@@ -1,0 +1,60 @@
+// tests/scripts/build-distance-matrix.test.ts
+import { buildDistanceMatrix } from '../../scripts/build-distance-matrix';
+import type { Poi, PoiKind } from '../../src/data/types';
+import { gridFrom } from '../engine/helpers';
+
+// 칸 (col,row)의 중심에 놓인 지점.
+function poi(id: number, kind: PoiKind, col: number, row: number): Poi {
+  return { id, kind, sx: col + 0.5, sy: row + 0.5, floor: '지상', label: `p${id}` };
+}
+
+const grid = gridFrom(['.....', '.###.', '.#.#.', '.###.', '.....']);
+const pois = [
+  poi(0, 'spawn', 0, 0),
+  poi(1, 'objective', 4, 0),
+  poi(2, 'objective', 2, 2), // 담에 둘러싸인 한 칸짜리 지역
+  poi(3, 'exit', 4, 4),
+  poi(4, 'spawn', 0, 4),
+];
+const { meta, dist } = buildDistanceMatrix(grid, pois);
+const n = pois.length;
+const at = (i: number, j: number) => dist[i * n + j];
+
+test('n과 행렬 크기', () => {
+  expect(meta.n).toBe(n);
+  expect(dist.length).toBe(n * n);
+});
+
+test('대칭이고 대각선 0', () => {
+  for (let i = 0; i < n; i++) {
+    expect(at(i, i)).toBe(0);
+    for (let j = 0; j < n; j++) expect(at(i, j)).toBe(at(j, i));
+  }
+});
+
+test('둘러싸인 목표는 보정 불가가 아니라 가장 큰 지역으로 옮겨진다', () => {
+  expect(meta.snapped[2]).not.toBeNull();
+  expect(meta.snapped[2]).not.toEqual({ col: 2, row: 2 });
+  expect(meta.snapped[2]).toEqual({ col: 2, row: 0 }); // 거리가 같으면 row가 작은 쪽
+  expect(meta.snapped[0]).toEqual({ col: 0, row: 0 });
+});
+
+test('스폰끼리는 Infinity', () => {
+  expect(at(0, 4)).toBe(Infinity);
+});
+
+test('거리 값', () => {
+  expect(at(0, 1)).toBeCloseTo(4);
+  expect(at(1, 3)).toBeCloseTo(4);
+  expect(at(0, 2)).toBeCloseTo(2); // 옮긴 칸 (2,0)까지
+  expect(at(4, 3)).toBeCloseTo(4);
+});
+
+test('반경 밖이면 null과 Infinity', () => {
+  // 막힌 칸 15개 뒤에야 통과 가능한 칸이 있다. 0번 지점에서 15칸이라 반경 10 밖이다.
+  const far = gridFrom(['#'.repeat(15) + '.']);
+  const r = buildDistanceMatrix(far, [poi(0, 'objective', 0, 0), poi(1, 'exit', 15, 0)]);
+  expect(r.meta.snapped[0]).toBeNull();
+  expect(r.meta.snapped[1]).toEqual({ col: 15, row: 0 });
+  expect([...r.dist]).toEqual([Infinity, Infinity, Infinity, 0]);
+});
