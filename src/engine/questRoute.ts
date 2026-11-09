@@ -1,0 +1,170 @@
+import type { ItemRef, MapData, MatrixMeta, Objective, Quest } from '../data/types.ts';
+import { astarPath } from './astar.ts';
+import { cellToSvg } from './coords.ts';
+import type { CostGrid } from './grid.ts';
+import { solveGroupedOrder } from './order.ts';
+
+// approx: 지점을 10 m 넘게 옮겼다("근사 위치").
+export type RouteStop = { objectiveId: string; taskId: string; poiId: number; approx: boolean };
+
+// legs: 스폰 → 정류장들 → 탈출구를 이은 경로선(칸 중심의 SVG 좌표). 연속한 두 leg는 끝점과 첫 점이 같다.
+// totalMeters: 경로선 점들을 이은 실제 길이의 합. onTheWay/offRaid/unreachable은 목표 id.
+export type QuestRoute = {
+  spawnPoiId: number;
+  stops: RouteStop[];
+  exitPoiId: number | null;
+  exitRestricted: boolean;
+  exitRestrictionMissing: boolean;
+  legs: Array<Array<{ sx: number; sy: number }>>;
+  totalMeters: number;
+  onTheWay: string[];
+  offRaid: string[];
+  unreachable: string[];
+};
+
+export type Kit = {
+  keys: string[][];
+  markers: ItemRef[];
+  plants: ItemRef[];
+  firItems: ItemRef[];
+  shootRules: Array<{ taskId: string; text: string }>;
+};
+
+const APPROX_SNAP_M = 10;
+
+function selectedQuests(data: MapData, taskIds: string[]): Quest[] {
+  const ids = new Set(taskIds);
+  return data.quests.filter((q) => ids.has(q.id));
+}
+
+// 행렬 인덱스는 Poi id다(빌드 스크립트가 pois 배열 순서대로 id를 매긴다).
+export function planQuestRoute(
+  data: MapData,
+  meta: MatrixMeta,
+  dist: Float32Array,
+  grid: CostGrid,
+  spawnPoiId: number,
+  taskIds: string[],
+  doneObjectiveIds: string[],
+): QuestRoute {
+  const done = new Set(doneObjectiveIds);
+  const objectives = selectedQuests(data, taskIds)
+    .flatMap((q) => q.objectives)
+    .filter((o) => !done.has(o.id));
+  const routeObjectives = objectives.filter((o) => o.kind === 'route');
+  const onTheWay = objectives.filter((o) => o.kind === 'onTheWay').map((o) => o.id);
+  const offRaid = objectives.filter((o) => o.kind === 'offRaid').map((o) => o.id);
+
+  // 탈출구 후보. 완료하지 않은 탈출 목표가 탈출구를 지정하면 그 탈출구만(조건부여도 퀘스트가 요구하므로 허용).
+  const exitPois = data.pois.filter((p) => p.kind === 'exit');
+  const exitKeys = new Set(objectives.flatMap((o) => (o.type === 'extract' && o.exitKey ? [o.exitKey] : [])));
+  const named = exitPois.filter((p) => p.exitKey !== undefined && exitKeys.has(p.exitKey));
+  const exitRestricted = named.length > 0;
+  const exitRestrictionMissing = exitKeys.size > 0 && !exitRestricted;
+  const exits = (exitRestricted ? named : exitPois.filter((p) => !p.conditional)).map((p) => p.id);
+
+  const base = { spawnPoiId, exitRestricted, exitRestrictionMissing, onTheWay, offRaid };
+  if (!meta.snapped[spawnPoiId]) {
+    return { ...base, stops: [], exitPoiId: null, legs: [], totalMeters: 0, unreachable: routeObjectives.map((o) => o.id) };
+  }
+
+  // 보정한 후보만 남긴다. 하나도 안 남는 목표는 풀이기에 넘기지 않고 바로 도달 불가로 둔다.
+  const unreachableIds = new Set<string>();
+  const grouped: Objective[] = []; // 풀이기 그룹 인덱스 → 목표
+  const groups: number[][] = [];
+  for (const o of routeObjectives) {
+    const cands = o.candidates.filter((id) => meta.snapped[id]);
+    if (cands.length === 0) {
+      unreachableIds.add(o.id);
+      continue;
+    }
+    grouped.push(o);
+    groups.push(cands);
+  }
+
+  const n = meta.n;
+  const result = solveGroupedOrder({ dist: (i, j) => dist[i * n + j], start: spawnPoiId, groups, exits });
+  for (const g of result.unreachableGroups) unreachableIds.add(grouped[g].id);
+
+  const stops: RouteStop[] = result.visits.map(({ group, node }) => ({
+    objectiveId: grouped[group].id,
+    taskId: grouped[group].taskId,
+    poiId: node,
+    approx: (meta.snapMeters[node] ?? 0) > APPROX_SNAP_M,
+  }));
+
+  const points = [spawnPoiId, ...stops.map((s) => s.poiId)];
+  if (result.exit !== null) points.push(result.exit);
+  const legs: QuestRoute['legs'] = [];
+  let totalMeters = 0;
+  for (let k = 1; k < points.length; k++) {
+    const path = astarPath(grid, meta.snapped[points[k - 1]]!, meta.snapped[points[k]]!);
+    // 행렬이 도달 가능하다고 한 쌍이므로, 없으면 행렬과 격자가 서로 다른 빌드다.
+    if (!path) throw new Error(`경로 없음: 지점 ${points[k - 1]} → ${points[k]} (거리 행렬과 비용 격자가 맞지 않음)`);
+    const leg = path.cells.map((c) => cellToSvg(c.col, c.row, grid.cellSize));
+    for (let i = 1; i < leg.length; i++) totalMeters += Math.hypot(leg[i].sx - leg[i - 1].sx, leg[i].sy - leg[i - 1].sy);
+    legs.push(leg);
+  }
+
+  return {
+    ...base,
+    stops,
+    exitPoiId: result.exit,
+    legs,
+    totalMeters,
+    unreachable: routeObjectives.filter((o) => unreachableIds.has(o.id)).map((o) => o.id),
+  };
+}
+
+// 같은 id의 아이템 개수를 더한다. 처음 나온 순서를 지킨다.
+function addItem(into: Map<string, ItemRef>, item: ItemRef): void {
+  const prev = into.get(item.id);
+  into.set(item.id, { id: item.id, name: item.name, count: (prev?.count ?? 0) + item.count });
+}
+
+const unique = (xs: string[]) => [...new Set(xs)];
+
+// 예: "스캐브 10명 · 무기: AKM, AK-74 · 착용: 6B43". 착용은 바깥이 "또는", 안쪽이 함께 입는 묶음.
+function shootText(shoot: NonNullable<Objective['shoot']>): string {
+  const parts = [[unique(shoot.targets).join(', '), `${shoot.count}명`].filter(Boolean).join(' ')];
+  if (shoot.weapons.length > 0) parts.push(`무기: ${unique(shoot.weapons).join(', ')}`);
+  if (shoot.wearing.length > 0) parts.push(`착용: ${shoot.wearing.map((g) => g.join(' + ')).join(' 또는 ')}`);
+  return parts.join(' · ');
+}
+
+// 선택한 퀘스트 전체(완료 여부와 무관)의 준비물.
+export function buildKit(data: MapData, taskIds: string[]): Kit {
+  const keys = new Map<string, string[]>(); // 내용(정렬) → 처음 나온 묶음
+  const markers = new Map<string, ItemRef>();
+  const plants = new Map<string, ItemRef>();
+  const firItems = new Map<string, ItemRef>();
+  const shootRules: Kit['shootRules'] = [];
+
+  for (const q of selectedQuests(data, taskIds)) {
+    // 한 퀘스트의 "찾기"와 "건네기"는 같은 아이템을 가리키므로, 퀘스트 안에서는 아이템별 가장 큰 수만 센다.
+    const questFir = new Map<string, ItemRef>();
+    for (const o of q.objectives) {
+      for (const group of o.keys) {
+        const key = JSON.stringify([...group].sort());
+        if (!keys.has(key)) keys.set(key, group);
+      }
+      if (o.markerItem) addItem(markers, o.markerItem);
+      for (const item of o.plantItems ?? []) addItem(plants, item);
+      for (const item of o.findItems ?? []) {
+        if (!item.fir) continue;
+        const prev = questFir.get(item.id);
+        if (!prev || item.count > prev.count) questFir.set(item.id, { id: item.id, name: item.name, count: item.count });
+      }
+      if (o.shoot) shootRules.push({ taskId: q.id, text: shootText(o.shoot) });
+    }
+    for (const item of questFir.values()) addItem(firItems, item);
+  }
+
+  return {
+    keys: [...keys.values()],
+    markers: [...markers.values()],
+    plants: [...plants.values()],
+    firItems: [...firItems.values()],
+    shootRules,
+  };
+}

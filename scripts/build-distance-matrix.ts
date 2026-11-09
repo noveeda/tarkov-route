@@ -1,19 +1,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import type { MapData, Poi } from '../src/data/types.ts';
+import type { MapData, MatrixMeta, Poi } from '../src/data/types.ts';
 import { walkableComponents } from '../src/engine/components.ts';
 import { cellToSvg, svgToCell } from '../src/engine/coords.ts';
 import { distancesFrom, snapToWalkable } from '../src/engine/dijkstra.ts';
 import { parseCostGrid, type CostGrid, type CostGridMeta } from '../src/engine/grid.ts';
-
-// snapped[i]: 지점 i를 옮긴 칸. 옮길 수 없으면 null.
-// snapMeters[i]: 지점 i의 원래 SVG 위치에서 옮긴 칸 중심까지의 직선 거리(m). 옮길 수 없으면 null.
-export type MatrixMeta = {
-  n: number;
-  builtAt: string;
-  snapped: Array<{ col: number; row: number } | null>;
-  snapMeters: Array<number | null>;
-};
 
 const SNAP_RADIUS_M = 10;
 // 목표 지점은 담으로 막힌 건물 안에 있는 일이 많아서, 10m 안에서 못 옮기면 30m까지 넓혀 다시 찾는다.
