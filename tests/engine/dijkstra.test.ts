@@ -1,18 +1,6 @@
 // tests/engine/dijkstra.test.ts
-import type { CostGrid } from '../../src/engine/grid';
 import { distancesFrom, pathTo } from '../../src/engine/dijkstra';
-
-const CELL: Record<string, number> = { '.': 10, '#': 0, f: 15 };
-
-function gridFrom(rows: string[]): CostGrid {
-  const width = rows[0].length;
-  const height = rows.length;
-  const costs = new Uint8Array(width * height);
-  rows.forEach((line, row) => {
-    for (let col = 0; col < width; col++) costs[row * width + col] = CELL[line[col]];
-  });
-  return { width, height, cellSize: 1, costs };
-}
+import { gridFrom } from './helpers';
 
 test('빈 격자에서 직선 거리', () => {
   const g = gridFrom(['.....']);

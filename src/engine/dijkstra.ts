@@ -1,4 +1,4 @@
-import type { CostGrid } from './grid';
+import { costAt, type CostGrid } from './grid';
 import { MinHeap } from './heap';
 
 // dist: 시작 칸에서의 가중 거리(도달 불가는 Infinity). prev: 직전 칸 인덱스(시작 칸은 -1).
@@ -72,4 +72,30 @@ export function pathTo(field: DistanceField, grid: CostGrid, col: number, row: n
     idx = field.prev[idx];
   }
   return path.reverse();
+}
+
+// (col,row)가 막혀 있으면 유클리드 거리 maxRadiusCells 이내(경계 포함)의 가장 가까운 통과 가능 칸으로 옮긴다.
+// 거리가 같으면 row가 작은 쪽, 그다음 col이 작은 쪽. 격자 밖 칸은 고르지 않는다. 없으면 null.
+export function snapToWalkable(
+  grid: CostGrid,
+  col: number,
+  row: number,
+  maxRadiusCells: number,
+): { col: number; row: number } | null {
+  if (costAt(grid, col, row) !== 0) return { col, row };
+  const r = Math.floor(maxRadiusCells);
+  const maxD2 = maxRadiusCells * maxRadiusCells;
+  let best: { col: number; row: number } | null = null;
+  let bestD2 = Infinity;
+  // row, col 오름차순으로 훑고 더 가까울 때만 바꾸므로 동점이면 먼저 본 칸이 남는다.
+  for (let dr = -r; dr <= r; dr++) {
+    for (let dc = -r; dc <= r; dc++) {
+      const d2 = dc * dc + dr * dr;
+      if (d2 > maxD2 || d2 >= bestD2) continue;
+      if (costAt(grid, col + dc, row + dr) === 0) continue;
+      best = { col: col + dc, row: row + dr };
+      bestD2 = d2;
+    }
+  }
+  return best;
 }
