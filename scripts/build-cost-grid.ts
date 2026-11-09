@@ -3,8 +3,8 @@ import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import { XMLBuilder, XMLParser } from 'fast-xml-parser';
-import type { CostGrid, CostGridMeta } from '../src/engine/grid';
-import { SHORELINE, SHORELINE_PAINT_ORDER, type LayerRule } from '../src/maps/shoreline';
+import type { CostGrid, CostGridMeta } from '../src/engine/grid.ts';
+import { SHORELINE, SHORELINE_PAINT_ORDER, type LayerRule } from '../src/maps/shoreline.ts';
 
 // fast-xml-parser preserveOrder 형식: { 태그: 자식[], ':@': { '@_속성': 값 } }
 type XmlNode = Record<string, unknown>;

@@ -1,4 +1,4 @@
-import type { LayerRule } from '../maps/shoreline';
+import type { LayerRule } from '../maps/shoreline.ts';
 
 // 행 우선. 인덱스 = row * width + col. 값은 비용 인코딩(0 = 통과 불가, 10/15/20).
 export type CostGrid = { width: number; height: number; cellSize: number; costs: Uint8Array };
