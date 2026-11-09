@@ -255,11 +255,53 @@ describe('buildKit', () => {
     const kit = buildKit(kitData, ['k1', 'k2']);
     expect(kit.keys).toEqual([['키1', '키2'], ['키3'], ['키4']]);
     expect(kit.markers).toEqual([{ id: 'm', name: '마커', count: 2 }]);
-    expect(kit.plants).toEqual([{ id: 'p', name: '설치', count: 3 }]);
-    expect(kit.firItems).toEqual([{ id: 'f', name: 'FIR', count: 5 }]);
+    expect(kit.plants).toEqual([{ items: [{ id: 'p', name: '설치' }], count: 3 }]);
+    expect(kit.firItems).toEqual([{ items: [{ id: 'f', name: 'FIR' }], count: 5 }]);
     expect(kit.shootRules).toEqual([
       { taskId: 'k1', text: '스캐브, 저격수 10명 · 무기: AKM, AK-74 · 착용: 6B43' },
       { taskId: 'k2', text: '스캐브 5명 · 착용: UNTAR + MF-UN 또는 6B43' },
+    ]);
+  });
+
+  test('대안 목록은 묶음 하나로 세고, 같은 묶음끼리 퀘스트 안에서는 큰 수, 퀘스트끼리는 합한다', () => {
+    const tags = (count: number, ids = ['d1', 'd2', 'd3']) =>
+      ids.map((id) => ({ id, name: `군번줄 ${id}`, count, fir: true }));
+    const altData: MapData = {
+      ...data,
+      quests: [
+        quest('a1', [
+          obj('f1', 'a1', 'onTheWay', { type: 'findItem', findItems: tags(20) }),
+          // 같은 묶음을 순서만 바꿔 건네기: 같은 묶음으로 본다.
+          obj('g1', 'a1', 'offRaid', { type: 'giveItem', findItems: tags(20, ['d3', 'd1', 'd2']) }),
+          obj('p1', 'a1', 'route', {
+            type: 'plantItem',
+            plantItems: [
+              { id: 'x', name: '설치 X', count: 1 },
+              { id: 'y', name: '설치 Y', count: 1 },
+            ],
+          }),
+        ]),
+        quest('a2', [
+          obj('f2', 'a2', 'onTheWay', { type: 'findItem', findItems: tags(5) }),
+          obj('f3', 'a2', 'onTheWay', { type: 'findItem', findItems: tags(2, ['d1']) }),
+          obj('p2', 'a2', 'route', {
+            type: 'plantItem',
+            plantItems: [
+              { id: 'y', name: '설치 Y', count: 2 },
+              { id: 'x', name: '설치 X', count: 2 },
+            ],
+          }),
+        ]),
+      ],
+    };
+    const kit = buildKit(altData, ['a1', 'a2']);
+    const d = (id: string) => ({ id, name: `군번줄 ${id}` });
+    expect(kit.firItems).toEqual([
+      { items: [d('d1'), d('d2'), d('d3')], count: 25 },
+      { items: [d('d1')], count: 2 },
+    ]);
+    expect(kit.plants).toEqual([
+      { items: [{ id: 'x', name: '설치 X' }, { id: 'y', name: '설치 Y' }], count: 3 },
     ]);
   });
 

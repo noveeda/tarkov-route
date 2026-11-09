@@ -230,8 +230,12 @@ describe('kitSections', () => {
       {
         keys: [['Key A', 'Key B'], ['Key C']],
         markers: [{ id: 'm', name: 'MS2000', count: 2 }],
-        plants: [],
-        firItems: [{ id: 'f', name: 'Salewa', count: 1 }],
+        plants: [{ items: [{ id: 'p', name: 'Plant' }], count: 3 }],
+        firItems: [
+          { items: [{ id: 'f', name: 'Salewa' }], count: 1 },
+          { items: [{ id: 'd1', name: 'BEAR 군번줄 1' }, { id: 'd2', name: 'BEAR 군번줄 2' }, { id: 'd3', name: 'BEAR 군번줄 3' }], count: 20 },
+          { items: [{ id: 'g1', name: 'Gas' }, { id: 'g2', name: 'Gas 2' }], count: 1 },
+        ],
         shootRules: [{ taskId: 't1', text: '스캐브 5명' }],
       },
       (id) => (id === 't1' ? '사냥꾼' : id),
@@ -245,7 +249,20 @@ describe('kitSections', () => {
         ],
       },
       { title: '마커', rows: [{ id: 'marker:m', text: 'MS2000 ×2' }] },
-      { title: 'FIR 획득', rows: [{ id: 'fir:f', text: 'Salewa' }] },
+      { title: '설치 아이템', rows: [{ id: 'plant:p', text: 'Plant ×3' }] },
+      {
+        title: 'FIR 획득',
+        rows: [
+          { id: 'fir:f', text: 'Salewa' },
+          // 대안 전체는 마우스를 올리면 보이는 설명으로 넘긴다.
+          {
+            id: 'fir:d1|d2|d3',
+            text: 'BEAR 군번줄 1 외 2종 중 하나 ×20',
+            detail: 'BEAR 군번줄 1\nBEAR 군번줄 2\nBEAR 군번줄 3',
+          },
+          { id: 'fir:g1|g2', text: 'Gas 외 1종 중 하나', detail: 'Gas\nGas 2' },
+        ],
+      },
       { title: '사격 조건', rows: [{ id: 'shoot:t1:0', text: '사냥꾼 · 스캐브 5명' }] },
     ]);
   });

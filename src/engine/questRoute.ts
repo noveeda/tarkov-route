@@ -22,11 +22,14 @@ export type QuestRoute = {
   unreachable: string[];
 };
 
+// 대안 묶음: items 중 아무 하나를 count개. items가 하나면 대안이 없다.
+export type KitGroup = { items: Array<Pick<ItemRef, 'id' | 'name'>>; count: number };
+
 export type Kit = {
   keys: string[][];
   markers: ItemRef[];
-  plants: ItemRef[];
-  firItems: ItemRef[];
+  plants: KitGroup[];
+  firItems: KitGroup[];
   shootRules: Array<{ taskId: string; text: string }>;
 };
 
@@ -122,6 +125,18 @@ function addItem(into: Map<string, ItemRef>, item: ItemRef): void {
   into.set(item.id, { id: item.id, name: item.name, count: (prev?.count ?? 0) + item.count });
 }
 
+// 같은 아이템 묶음(순서 무관)이면 같은 키.
+const groupKey = (items: ItemRef[]) => JSON.stringify(items.map((i) => i.id).sort());
+
+// 같은 묶음의 개수를 더한다. 처음 나온 순서를 지킨다.
+function addGroup(into: Map<string, KitGroup>, key: string, group: KitGroup): void {
+  const prev = into.get(key);
+  into.set(key, { items: prev?.items ?? group.items, count: (prev?.count ?? 0) + group.count });
+}
+
+// 묶음 안의 대안은 모두 같은 개수를 요구한다(빌드 스크립트가 목표의 count를 그대로 넣는다).
+const toGroup = (items: ItemRef[]): KitGroup => ({ items: items.map(({ id, name }) => ({ id, name })), count: items[0].count });
+
 const unique = (xs: string[]) => [...new Set(xs)];
 
 // 예: "스캐브 10명 · 무기: AKM, AK-74 · 착용: 6B43". 착용은 바깥이 "또는", 안쪽이 함께 입는 묶음.
@@ -136,28 +151,29 @@ function shootText(shoot: NonNullable<Objective['shoot']>): string {
 export function buildKit(data: MapData, taskIds: string[]): Kit {
   const keys = new Map<string, string[]>(); // 내용(정렬) → 처음 나온 묶음
   const markers = new Map<string, ItemRef>();
-  const plants = new Map<string, ItemRef>();
-  const firItems = new Map<string, ItemRef>();
+  const plants = new Map<string, KitGroup>(); // 묶음 키 → 묶음
+  const firItems = new Map<string, KitGroup>();
   const shootRules: Kit['shootRules'] = [];
 
   for (const q of selectedQuests(data, taskIds)) {
-    // 한 퀘스트의 "찾기"와 "건네기"는 같은 아이템을 가리키므로, 퀘스트 안에서는 아이템별 가장 큰 수만 센다.
-    const questFir = new Map<string, ItemRef>();
+    // 한 퀘스트의 "찾기"와 "건네기"는 같은 아이템 묶음을 가리키므로, 퀘스트 안에서는 묶음별 가장 큰 수만 센다.
+    const questFir = new Map<string, KitGroup>();
     for (const o of q.objectives) {
       for (const group of o.keys) {
         const key = JSON.stringify([...group].sort());
         if (!keys.has(key)) keys.set(key, group);
       }
       if (o.markerItem) addItem(markers, o.markerItem);
-      for (const item of o.plantItems ?? []) addItem(plants, item);
-      for (const item of o.findItems ?? []) {
-        if (!item.fir) continue;
-        const prev = questFir.get(item.id);
-        if (!prev || item.count > prev.count) questFir.set(item.id, { id: item.id, name: item.name, count: item.count });
+      if (o.plantItems?.length) addGroup(plants, groupKey(o.plantItems), toGroup(o.plantItems));
+      const fir = (o.findItems ?? []).filter((item) => item.fir);
+      if (fir.length > 0) {
+        const key = groupKey(fir);
+        const prev = questFir.get(key);
+        if (!prev || fir[0].count > prev.count) questFir.set(key, toGroup(fir));
       }
       if (o.shoot) shootRules.push({ taskId: q.id, text: shootText(o.shoot) });
     }
-    for (const item of questFir.values()) addItem(firItems, item);
+    for (const [key, group] of questFir) addGroup(firItems, key, group);
   }
 
   return {

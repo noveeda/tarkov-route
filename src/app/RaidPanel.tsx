@@ -132,7 +132,7 @@ function KitList({ kit, questName }: { kit: Kit; questName: (taskId: string) => 
           <ul className="list">
             {s.rows.map((r) => (
               <li key={r.id} className={checked.has(r.id) ? 'kit-row is-checked' : 'kit-row'}>
-                <button type="button" aria-pressed={checked.has(r.id)} onClick={() => toggle(r.id)}>
+                <button type="button" aria-pressed={checked.has(r.id)} title={r.detail} onClick={() => toggle(r.id)}>
                   <span className="kit-box">{checked.has(r.id) ? '[x]' : '[ ]'}</span>
                   <span>{r.text}</span>
                 </button>

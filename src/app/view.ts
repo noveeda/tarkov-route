@@ -1,5 +1,5 @@
 import type { MapData, Objective, Poi, Quest } from '../data/types.ts';
-import type { Kit, QuestRoute, RouteStop } from '../engine/questRoute.ts';
+import type { Kit, KitGroup, QuestRoute, RouteStop } from '../engine/questRoute.ts';
 import type { PlanRequest } from '../engine/questWorkerCore.ts';
 import type { AppState } from './state.ts';
 
@@ -124,17 +124,30 @@ export function questCompletion(quest: Quest, doneObjectiveIds: string[]): Quest
   return quest.otherMapObjectives > 0 ? { kind: 'otherMap', remaining: quest.otherMapObjectives } : { kind: 'ready' };
 }
 
-// 준비물 체크리스트 행. id는 화면 안 체크 상태의 키다.
-export type KitSection = { title: string; rows: Array<{ id: string; text: string }> };
+// 준비물 체크리스트 행. id는 화면 안 체크 상태의 키다. detail은 대안 아이템 전체 이름(줄바꿈으로 구분).
+export type KitRow = { id: string; text: string; detail?: string };
+export type KitSection = { title: string; rows: KitRow[] };
 
 const countText = (name: string, count: number) => (count > 1 ? `${name} ×${count}` : name);
+
+// 대안이 여럿이면 첫 이름만 적고 나머지는 종류 수로 줄인다("BEAR 군번줄 외 22종 중 하나 ×20").
+function groupRow(prefix: string, g: KitGroup): KitRow {
+  const [first, ...rest] = g.items;
+  const row: KitRow = { id: `${prefix}:${g.items.map((i) => i.id).join('|')}`, text: countText(first.name, g.count) };
+  if (rest.length === 0) return row;
+  return {
+    ...row,
+    text: countText(`${first.name} 외 ${rest.length}종 중 하나`, g.count),
+    detail: g.items.map((i) => i.name).join('\n'),
+  };
+}
 
 export function kitSections(kit: Kit, questName: (taskId: string) => string): KitSection[] {
   const sections: KitSection[] = [
     { title: '열쇠', rows: kit.keys.map((g) => ({ id: `key:${g.join('|')}`, text: g.join(' 또는 ') })) },
     { title: '마커', rows: kit.markers.map((m) => ({ id: `marker:${m.id}`, text: countText(m.name, m.count) })) },
-    { title: '설치 아이템', rows: kit.plants.map((m) => ({ id: `plant:${m.id}`, text: countText(m.name, m.count) })) },
-    { title: 'FIR 획득', rows: kit.firItems.map((m) => ({ id: `fir:${m.id}`, text: countText(m.name, m.count) })) },
+    { title: '설치 아이템', rows: kit.plants.map((g) => groupRow('plant', g)) },
+    { title: 'FIR 획득', rows: kit.firItems.map((g) => groupRow('fir', g)) },
     {
       title: '사격 조건',
       rows: kit.shootRules.map((r, i) => ({ id: `shoot:${r.taskId}:${i}`, text: `${questName(r.taskId)} · ${r.text}` })),
