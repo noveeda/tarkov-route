@@ -1,0 +1,144 @@
+import type { MapData, Objective, Poi, Quest } from '../data/types.ts';
+import type { Kit, QuestRoute, RouteStop } from '../engine/questRoute.ts';
+import type { PlanRequest } from '../engine/questWorkerCore.ts';
+import type { AppState } from './state.ts';
+
+// 화면에 보여 줄 값을 계산하는 순수 함수들. 컴포넌트는 이 결과를 그리기만 한다.
+
+export type DataIndex = {
+  quests: Map<string, Quest>;
+  objectives: Map<string, Objective>;
+  pois: Map<number, Poi>;
+};
+
+export function buildIndex(data: MapData): DataIndex {
+  return {
+    quests: new Map(data.quests.map((q) => [q.id, q])),
+    objectives: new Map(data.quests.flatMap((q) => q.objectives.map((o) => [o.id, o] as const))),
+    pois: new Map(data.pois.map((p) => [p.id, p])),
+  };
+}
+
+// 이름 부분 일치(대소문자 무시). 완료 기록한 퀘스트는 뒤로 보낸다. 같은 묶음 안에서는 원래 순서를 지킨다.
+export function questList(quests: Quest[], search: string, completedTaskIds: string[]): Quest[] {
+  const q = search.trim().toLowerCase();
+  const hits = q ? quests.filter((x) => x.name.toLowerCase().includes(q)) : quests;
+  const completed = new Set(completedTaskIds);
+  return [...hits.filter((x) => !completed.has(x.id)), ...hits.filter((x) => completed.has(x.id))];
+}
+
+export const stopNumber = (i: number) => String(i + 1).padStart(2, '0');
+
+export function floorText(floor: string, approx: boolean): string {
+  return approx ? `${floor} · 근사 위치` : floor;
+}
+
+// 복원 직후처럼 스폰은 있는데 루트도 대기 요청도 없으면 다시 계산해야 한다(Review Focus 4).
+export function needsReplan(s: AppState): boolean {
+  return s.spawnPoiId !== null && s.route === null && s.pendingRequestId === null;
+}
+
+// 루트는 (스폰, 퀘스트)만으로 정한다. 완료한 목표를 넘기지 않으므로 새로고침 뒤에도 같은 루트가 그려지고,
+// 완료한 정류장은 줄을 그은 채 제자리에 남는다(Review Focus 4).
+export function planRequest(requestId: number, spawnPoiId: number, selectedTaskIds: string[]): PlanRequest {
+  return { type: 'plan', requestId, spawnPoiId, taskIds: selectedTaskIds, doneObjectiveIds: [] };
+}
+
+// legs[k]는 points[k] → points[k + 1]이고 points = [스폰, ...정류장, 탈출구]다.
+// 지금 구간 = 다음 정류장으로 가는 구간. 정류장을 모두 마쳤으면 탈출구로 가는 구간.
+export function currentLegIndex(route: QuestRoute, nextIdx: number | null): number | null {
+  const k = nextIdx ?? route.stops.length;
+  return k < route.legs.length ? k : null;
+}
+
+export type LegState = 'passed' | 'current' | 'remaining';
+
+export function legStates(route: QuestRoute, nextIdx: number | null): LegState[] {
+  const cur = currentLegIndex(route, nextIdx) ?? route.legs.length;
+  return route.legs.map((_, k) => (k < cur ? 'passed' : k === cur ? 'current' : 'remaining'));
+}
+
+// SVG 1단위 = 1m.
+export function polylineMeters(points: Array<{ sx: number; sy: number }>): number {
+  let m = 0;
+  for (let i = 1; i < points.length; i++) m += Math.hypot(points[i].sx - points[i - 1].sx, points[i].sy - points[i - 1].sy);
+  return m;
+}
+
+export function nextLegMeters(route: QuestRoute, nextIdx: number | null): number | null {
+  const k = currentLegIndex(route, nextIdx);
+  return k === null ? null : polylineMeters(route.legs[k]);
+}
+
+// 지도 위 정류장 마커. 같은 자리(1m 단위로 반올림)의 정류장은 마커 하나로 합치고 번호를 이어 쓴다("3·4").
+// 서로 다른 Poi가 같은 좌표에 있는 경우가 있어서(같은 보트에 두 아이템 숨기기 등) id가 아니라 좌표로 묶는다.
+export type StopMarker = { poiId: number; indices: number[]; label: string; state: 'done' | 'next' | 'todo' };
+
+export function stopMarkers(
+  stops: RouteStop[],
+  nextIdx: number | null,
+  doneObjectiveIds: string[],
+  pois: Map<number, Pick<Poi, 'sx' | 'sy'>>,
+): StopMarker[] {
+  const done = new Set(doneObjectiveIds);
+  const groups = new Map<string, number[]>();
+  stops.forEach((s, i) => {
+    const p = pois.get(s.poiId);
+    const key = p ? `${Math.round(p.sx)},${Math.round(p.sy)}` : `#${s.poiId}`;
+    const list = groups.get(key);
+    if (list) list.push(i);
+    else groups.set(key, [i]);
+  });
+  return [...groups.values()].map((indices) => ({
+    poiId: stops[indices[0]].poiId,
+    indices,
+    label: indices.map((i) => String(i + 1)).join('·'),
+    state:
+      nextIdx !== null && indices.includes(nextIdx)
+        ? 'next'
+        : indices.every((i) => done.has(stops[i].objectiveId))
+          ? 'done'
+          : 'todo',
+  }));
+}
+
+// 스폰 전 지도에 보여 줄 후보 지점: 선택한 퀘스트의 route 목표 후보(중복 제거).
+export function candidatePoiIds(data: MapData, selectedTaskIds: string[]): number[] {
+  const ids = new Set(selectedTaskIds);
+  const out = new Set<number>();
+  for (const q of data.quests) {
+    if (!ids.has(q.id)) continue;
+    for (const o of q.objectives) if (o.kind === 'route') for (const c of o.candidates) out.add(c);
+  }
+  return [...out];
+}
+
+// 한 퀘스트를 "완료로 기록"할 수 있는지. 선택("optional") 목표는 따지지 않는다.
+// 이 맵에서 할 일(route·onTheWay)을 다 했어도 다른 맵 목표가 있으면 기록 버튼 대신 남은 수를 보여 준다.
+export type QuestCompletion = { kind: 'ready' } | { kind: 'otherMap'; remaining: number } | { kind: 'pending' };
+
+export function questCompletion(quest: Quest, doneObjectiveIds: string[]): QuestCompletion {
+  const done = new Set(doneObjectiveIds);
+  const inRaid = quest.objectives.filter((o) => o.kind !== 'offRaid' && !o.optional);
+  if (!inRaid.every((o) => done.has(o.id))) return { kind: 'pending' };
+  return quest.otherMapObjectives > 0 ? { kind: 'otherMap', remaining: quest.otherMapObjectives } : { kind: 'ready' };
+}
+
+// 준비물 체크리스트 행. id는 화면 안 체크 상태의 키다.
+export type KitSection = { title: string; rows: Array<{ id: string; text: string }> };
+
+const countText = (name: string, count: number) => (count > 1 ? `${name} ×${count}` : name);
+
+export function kitSections(kit: Kit, questName: (taskId: string) => string): KitSection[] {
+  const sections: KitSection[] = [
+    { title: '열쇠', rows: kit.keys.map((g) => ({ id: `key:${g.join('|')}`, text: g.join(' 또는 ') })) },
+    { title: '마커', rows: kit.markers.map((m) => ({ id: `marker:${m.id}`, text: countText(m.name, m.count) })) },
+    { title: '설치 아이템', rows: kit.plants.map((m) => ({ id: `plant:${m.id}`, text: countText(m.name, m.count) })) },
+    { title: 'FIR 획득', rows: kit.firItems.map((m) => ({ id: `fir:${m.id}`, text: countText(m.name, m.count) })) },
+    {
+      title: '사격 조건',
+      rows: kit.shootRules.map((r, i) => ({ id: `shoot:${r.taskId}:${i}`, text: `${questName(r.taskId)} · ${r.text}` })),
+    },
+  ];
+  return sections.filter((s) => s.rows.length > 0);
+}

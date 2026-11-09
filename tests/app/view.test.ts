@@ -1,0 +1,256 @@
+// tests/app/view.test.ts
+import type { MapData, Objective, Quest } from '../../src/data/types';
+import type { QuestRoute } from '../../src/engine/questRoute';
+import type { AppState } from '../../src/app/state';
+import {
+  buildIndex,
+  candidatePoiIds,
+  currentLegIndex,
+  floorText,
+  kitSections,
+  legStates,
+  needsReplan,
+  nextLegMeters,
+  planRequest,
+  polylineMeters,
+  questCompletion,
+  questList,
+  stopMarkers,
+  stopNumber,
+} from '../../src/app/view';
+
+function obj(id: string, taskId: string, kind: Objective['kind'], over: Partial<Objective> = {}): Objective {
+  return { id, taskId, type: 'visit', kind, description: id, optional: false, candidates: [], keys: [], ...over };
+}
+
+function quest(id: string, name: string, objectives: Objective[] = [], otherMapObjectives = 0): Quest {
+  return { id, name, trader: 'Prapor', minPlayerLevel: 1, kappa: false, wikiLink: '', objectives, otherMapObjectives };
+}
+
+// 구간 길이: 스폰→1 = 3, 1→2 = 4, 2→탈출 = 5.
+function route(over: Partial<QuestRoute> = {}): QuestRoute {
+  return {
+    spawnPoiId: 0,
+    stops: [
+      { objectiveId: 'a', taskId: 't1', poiId: 10, approx: false },
+      { objectiveId: 'b', taskId: 't1', poiId: 11, approx: true },
+    ],
+    exitPoiId: 99,
+    exitRestricted: false,
+    exitRestrictionMissing: false,
+    legs: [
+      [{ sx: 0, sy: 0 }, { sx: 3, sy: 0 }],
+      [{ sx: 3, sy: 0 }, { sx: 3, sy: 4 }],
+      [{ sx: 3, sy: 4 }, { sx: 6, sy: 8 }],
+    ],
+    totalMeters: 12,
+    onTheWay: [],
+    offRaid: [],
+    unreachable: [],
+    ...over,
+  };
+}
+
+function state(over: Partial<AppState> = {}): AppState {
+  return {
+    selectedTaskIds: [],
+    spawnPoiId: null,
+    doneObjectiveIds: [],
+    completedTaskIds: [],
+    route: null,
+    pendingRequestId: null,
+    search: '',
+    ...over,
+  };
+}
+
+describe('questList', () => {
+  const qs = [quest('1', 'Spa Tour'), quest('2', '구급차 확인'), quest('3', 'Spa Tour 2'), quest('4', 'Bad Rep')];
+
+  it('keeps data order when nothing is searched or completed', () => {
+    expect(questList(qs, '', []).map((q) => q.id)).toEqual(['1', '2', '3', '4']);
+  });
+
+  it('matches part of the name, ignoring case and surrounding spaces', () => {
+    expect(questList(qs, '  spa ', []).map((q) => q.id)).toEqual(['1', '3']);
+    expect(questList(qs, '구급', []).map((q) => q.id)).toEqual(['2']);
+  });
+
+  it('moves completed quests to the bottom', () => {
+    expect(questList(qs, '', ['1', '3']).map((q) => q.id)).toEqual(['2', '4', '1', '3']);
+  });
+});
+
+describe('labels', () => {
+  it('pads stop numbers and marks approximate locations', () => {
+    expect(stopNumber(0)).toBe('01');
+    expect(stopNumber(11)).toBe('12');
+    expect(floorText('3층', false)).toBe('3층');
+    expect(floorText('지상', true)).toBe('지상 · 근사 위치');
+  });
+});
+
+describe('replanning after restore', () => {
+  it('needs a new request only when a spawn has neither a route nor a pending request', () => {
+    expect(needsReplan(state({ spawnPoiId: 3 }))).toBe(true);
+    expect(needsReplan(state({ spawnPoiId: 3, pendingRequestId: 1 }))).toBe(false);
+    expect(needsReplan(state({ spawnPoiId: 3, route: route() }))).toBe(false);
+    expect(needsReplan(state())).toBe(false);
+  });
+
+  it('plans from spawn and quests only, so the same route comes back after a reload', () => {
+    expect(planRequest(7, 3, ['t1', 't2'])).toEqual({
+      type: 'plan',
+      requestId: 7,
+      spawnPoiId: 3,
+      taskIds: ['t1', 't2'],
+      doneObjectiveIds: [],
+    });
+  });
+});
+
+describe('legs', () => {
+  it('marks legs before the next stop passed, the leg into it current, the rest remaining', () => {
+    expect(legStates(route(), 0)).toEqual(['current', 'remaining', 'remaining']);
+    expect(legStates(route(), 1)).toEqual(['passed', 'current', 'remaining']);
+  });
+
+  it('makes the exit leg current once every stop is done', () => {
+    expect(currentLegIndex(route(), null)).toBe(2);
+    expect(legStates(route(), null)).toEqual(['passed', 'passed', 'current']);
+  });
+
+  it('has no current leg when there is no exit leg', () => {
+    const r = route({ exitPoiId: null, legs: route().legs.slice(0, 2) });
+    expect(currentLegIndex(r, null)).toBeNull();
+    expect(legStates(r, null)).toEqual(['passed', 'passed']);
+    expect(nextLegMeters(r, null)).toBeNull();
+  });
+
+  it('measures the leg into the next stop', () => {
+    expect(polylineMeters([{ sx: 0, sy: 0 }, { sx: 3, sy: 4 }, { sx: 3, sy: 6 }])).toBe(7);
+    expect(nextLegMeters(route(), 0)).toBe(3);
+    expect(nextLegMeters(route(), 1)).toBe(4);
+    expect(nextLegMeters(route(), null)).toBe(5);
+  });
+
+  it('handles a route without legs (spawn could not be placed)', () => {
+    const r = route({ stops: [], legs: [], exitPoiId: null });
+    expect(legStates(r, null)).toEqual([]);
+    expect(nextLegMeters(r, null)).toBeNull();
+  });
+});
+
+describe('stopMarkers', () => {
+  const stops = [
+    { objectiveId: 'a', taskId: 't1', poiId: 10, approx: false },
+    { objectiveId: 'b', taskId: 't1', poiId: 11, approx: false },
+    { objectiveId: 'c', taskId: 't2', poiId: 10, approx: false },
+    { objectiveId: 'd', taskId: 't2', poiId: 12, approx: false },
+  ];
+  const pois = new Map([
+    [10, { sx: 5, sy: 5 }],
+    [11, { sx: 20, sy: 5 }],
+    [12, { sx: 40, sy: 5 }],
+  ]);
+
+  it('numbers stops from 1 and merges stops at the same point', () => {
+    expect(stopMarkers(stops, 0, [], pois)).toEqual([
+      { poiId: 10, indices: [0, 2], label: '1·3', state: 'next' },
+      { poiId: 11, indices: [1], label: '2', state: 'todo' },
+      { poiId: 12, indices: [3], label: '4', state: 'todo' },
+    ]);
+  });
+
+  it('merges different points at the same position, and keeps unknown points apart', () => {
+    const same = new Map([...pois, [12, { sx: 20.3, sy: 4.8 }]]);
+    expect(stopMarkers(stops, 0, [], same).map((m) => m.label)).toEqual(['1·3', '2·4']);
+    expect(stopMarkers(stops, 0, [], new Map()).map((m) => m.label)).toEqual(['1·3', '2', '4']);
+  });
+
+  it('marks a point done only when all its stops are done', () => {
+    const m = stopMarkers(stops, 1, ['a'], pois);
+    expect(m.map((x) => x.state)).toEqual(['todo', 'next', 'todo']);
+    expect(stopMarkers(stops, 3, ['a', 'b', 'c'], pois).map((x) => x.state)).toEqual(['done', 'done', 'next']);
+    expect(stopMarkers(stops, null, ['a', 'b', 'c', 'd'], pois).map((x) => x.state)).toEqual(['done', 'done', 'done']);
+  });
+});
+
+describe('candidatePoiIds', () => {
+  it('lists route candidates of selected quests once', () => {
+    const data = {
+      quests: [
+        quest('t1', 'A', [obj('a', 't1', 'route', { candidates: [5, 6] }), obj('b', 't1', 'onTheWay')]),
+        quest('t2', 'B', [obj('c', 't2', 'route', { candidates: [6, 7] })]),
+        quest('t3', 'C', [obj('d', 't3', 'route', { candidates: [8] })]),
+      ],
+      pois: [],
+    } as unknown as MapData;
+    expect(candidatePoiIds(data, ['t1', 't2'])).toEqual([5, 6, 7]);
+    expect(candidatePoiIds(data, [])).toEqual([]);
+  });
+});
+
+describe('questCompletion', () => {
+  const q = quest('t1', 'A', [
+    obj('r', 't1', 'route'),
+    obj('w', 't1', 'onTheWay'),
+    obj('g', 't1', 'offRaid'),
+    obj('opt', 't1', 'route', { optional: true }),
+  ]);
+
+  it('waits until every required in-raid objective is done', () => {
+    expect(questCompletion(q, [])).toEqual({ kind: 'pending' });
+    expect(questCompletion(q, ['r'])).toEqual({ kind: 'pending' });
+  });
+
+  it('ignores off-raid and optional objectives', () => {
+    expect(questCompletion(q, ['r', 'w'])).toEqual({ kind: 'ready' });
+  });
+
+  it('reports other-map objectives instead of allowing completion', () => {
+    const other = { ...q, otherMapObjectives: 2 };
+    expect(questCompletion(other, ['r'])).toEqual({ kind: 'pending' });
+    expect(questCompletion(other, ['r', 'w'])).toEqual({ kind: 'otherMap', remaining: 2 });
+  });
+});
+
+describe('kitSections', () => {
+  it('turns the kit into checklist rows and drops empty sections', () => {
+    const sections = kitSections(
+      {
+        keys: [['Key A', 'Key B'], ['Key C']],
+        markers: [{ id: 'm', name: 'MS2000', count: 2 }],
+        plants: [],
+        firItems: [{ id: 'f', name: 'Salewa', count: 1 }],
+        shootRules: [{ taskId: 't1', text: '스캐브 5명' }],
+      },
+      (id) => (id === 't1' ? '사냥꾼' : id),
+    );
+    expect(sections).toEqual([
+      {
+        title: '열쇠',
+        rows: [
+          { id: 'key:Key A|Key B', text: 'Key A 또는 Key B' },
+          { id: 'key:Key C', text: 'Key C' },
+        ],
+      },
+      { title: '마커', rows: [{ id: 'marker:m', text: 'MS2000 ×2' }] },
+      { title: 'FIR 획득', rows: [{ id: 'fir:f', text: 'Salewa' }] },
+      { title: '사격 조건', rows: [{ id: 'shoot:t1:0', text: '사냥꾼 · 스캐브 5명' }] },
+    ]);
+  });
+});
+
+describe('buildIndex', () => {
+  it('looks up quests, objectives and points by id', () => {
+    const data = {
+      quests: [quest('t1', 'A', [obj('a', 't1', 'route')])],
+      pois: [{ id: 4, kind: 'exit', sx: 0, sy: 0, floor: '지상', label: 'X' }],
+    } as unknown as MapData;
+    const idx = buildIndex(data);
+    expect(idx.quests.get('t1')?.name).toBe('A');
+    expect(idx.objectives.get('a')?.taskId).toBe('t1');
+    expect(idx.pois.get(4)?.label).toBe('X');
+  });
+});

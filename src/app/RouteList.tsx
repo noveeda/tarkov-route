@@ -1,0 +1,100 @@
+import type { AppState } from './state.ts';
+import { floorText, stopNumber, type DataIndex } from './view.ts';
+
+type Props = {
+  index: DataIndex;
+  state: AppState;
+  nextIdx: number | null;
+  onToggleDone: (objectiveId: string) => void;
+};
+
+// 루트 화면: 정류장 → 탈출구 → 가는 길에 → 도달 불가. 행을 누르면 완료를 바꾼다.
+export function RouteList({ index, state, nextIdx, onToggleDone }: Props) {
+  const route = state.route;
+  if (state.spawnPoiId === null) return <p className="note">지도에서 스폰한 위치를 고르면 루트가 나옵니다.</p>;
+  if (!route) return <p className="note">루트 계산 중</p>;
+
+  const done = new Set(state.doneObjectiveIds);
+  const questName = (taskId: string) => index.quests.get(taskId)?.name ?? taskId;
+  const exit = route.exitPoiId !== null ? index.pois.get(route.exitPoiId) : undefined;
+
+  return (
+    <div className="route-list">
+      <ul className="list">
+        {route.stops.map((stop, i) => {
+          const o = index.objectives.get(stop.objectiveId);
+          const poi = index.pois.get(stop.poiId);
+          const cls = done.has(stop.objectiveId) ? 'stop is-done' : i === nextIdx ? 'stop is-next' : 'stop';
+          return (
+            <li key={stop.objectiveId} className={cls}>
+              <button type="button" onClick={() => onToggleDone(stop.objectiveId)}>
+                <span className="stop-n">{stopNumber(i)}</span>
+                <span className="stop-body">
+                  <span className="stop-quest">{questName(stop.taskId)}</span>
+                  <span className="stop-desc">
+                    {o?.description}
+                    {o?.optional && <span className="tag"> 선택</span>}
+                  </span>
+                  <span className="stop-floor">{poi && floorText(poi.floor, stop.approx)}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+        <li className={nextIdx === null ? 'stop stop-exit is-next' : 'stop stop-exit'}>
+          <div className="stop-static">
+            <span className="stop-n">EX</span>
+            <span className="stop-body">{exit ? `탈출: ${exit.label}` : '탈출구 없음'}</span>
+          </div>
+        </li>
+      </ul>
+
+      {route.onTheWay.length > 0 && (
+        <>
+          <h4>가는 길에</h4>
+          <ul className="list">
+            {route.onTheWay.map((id) => {
+              const o = index.objectives.get(id);
+              return (
+                <li key={id} className={done.has(id) ? 'stop is-done' : 'stop'}>
+                  <button type="button" onClick={() => onToggleDone(id)}>
+                    <span className="stop-n">··</span>
+                    <span className="stop-body">
+                      <span className="stop-quest">{o && questName(o.taskId)}</span>
+                      <span className="stop-desc">
+                        {o?.description}
+                        {o?.optional && <span className="tag"> 선택</span>}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+
+      {route.unreachable.length > 0 && (
+        <>
+          <h4 className="warn">도달 불가</h4>
+          <ul className="list">
+            {route.unreachable.map((id) => {
+              const o = index.objectives.get(id);
+              return (
+                <li key={id} className="stop is-unreachable">
+                  <div className="stop-static">
+                    <span className="stop-n">!!</span>
+                    <span className="stop-body">
+                      <span className="stop-quest">{o && questName(o.taskId)}</span>
+                      <span className="stop-desc">{o?.description}</span>
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

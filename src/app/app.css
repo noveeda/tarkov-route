@@ -1,0 +1,565 @@
+/* A안 "군용 PDA": 각진 모서리, 앰버 한 색, 그림자·그라데이션 없음. */
+:root {
+  --bg: #121110;
+  --fg: #c9c2a6;
+  --bright: #f1e9cc;
+  --amber: #e0a526;
+  --exit: #8fb573;
+  --warn: #d9534f;
+  --muted: #8a8268;
+  --dim: #5d5848;
+  --passed: #4d4838;
+  --rule: #3a362b;
+  --dash: #2e2b22;
+  --map-bg: #1a1813;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'IBM Plex Mono', 'IBM Plex Sans KR', monospace;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+h4 {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  font-weight: 600;
+  margin: 20px 0 8px;
+}
+
+h4.warn {
+  color: var(--warn);
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 360px;
+  height: 100%;
+}
+
+/* ---- 패널 ---- */
+.panel {
+  overflow-y: auto;
+  scrollbar-color: var(--rule) var(--bg);
+  scrollbar-width: thin;
+  padding: 14px 16px;
+}
+
+.panel-left {
+  border-right: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-right {
+  border-left: 1px solid var(--rule);
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.panel-head-count {
+  color: var(--amber);
+}
+
+.tabs {
+  display: flex;
+  margin: 10px 0;
+}
+
+.tabs button {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.tabs button + button {
+  border-left: none;
+}
+
+.tabs button[aria-selected='true'] {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--bg);
+}
+
+.search {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 4px 8px;
+  margin-bottom: 6px;
+  outline: none;
+}
+
+.search:focus {
+  border-color: var(--amber);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.list > li {
+  border-bottom: 1px dashed var(--dash);
+}
+
+.list-empty,
+.note,
+.muted {
+  color: var(--dim);
+}
+
+.note {
+  margin: 6px 0;
+}
+
+.tag {
+  color: var(--muted);
+}
+
+/* ---- 퀘스트 목록 ---- */
+.quest label {
+  display: flex;
+  gap: 8px;
+  padding: 5px 0;
+  cursor: pointer;
+}
+
+.quest input[type='checkbox'] {
+  appearance: none;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin: 4px 0 0;
+  border: 1px solid var(--muted);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.quest input[type='checkbox']:checked {
+  background: var(--amber);
+  border-color: var(--amber);
+}
+
+.quest-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.quest-meta {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.quest-kappa {
+  color: var(--amber);
+}
+
+.quest.is-completed {
+  color: var(--dim);
+}
+
+.quest.is-completed .quest-meta {
+  color: var(--dim);
+}
+
+/* ---- 루트 목록 ---- */
+.stop button,
+.stop-static {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 0;
+  text-align: left;
+  background: none;
+  border: none;
+}
+
+.stop button {
+  cursor: pointer;
+}
+
+.stop-n {
+  flex: none;
+  width: 22px;
+  color: var(--amber);
+}
+
+.stop-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stop-quest,
+.stop-floor {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.stop.is-next {
+  color: var(--bright);
+}
+
+.stop.is-next .stop-n {
+  background: var(--amber);
+  color: var(--bg);
+  text-align: center;
+}
+
+.stop.is-done,
+.stop.is-done .stop-quest,
+.stop.is-done .stop-floor,
+.stop.is-done .stop-n {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+
+.stop-exit .stop-n,
+.stop-exit .stop-body {
+  color: var(--exit);
+}
+
+.stop-exit.is-next .stop-n {
+  background: var(--exit);
+  color: var(--bg);
+}
+
+.stop.is-unreachable,
+.stop.is-unreachable .stop-n,
+.stop.is-unreachable .stop-quest {
+  color: var(--warn);
+}
+
+/* ---- 지도 ---- */
+.map-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.map-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.map-bar-msg {
+  flex: 1;
+  color: var(--amber);
+}
+
+.map-bar-msg.warn {
+  color: var(--warn);
+}
+
+.map-bar button,
+.line-btn {
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.map-bar button:disabled {
+  color: var(--dim);
+  cursor: default;
+}
+
+.map-warn {
+  padding: 6px 12px;
+  background: var(--warn);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.map-host {
+  flex: 1;
+  min-height: 0;
+}
+
+.leaflet-container {
+  background: var(--map-bg);
+  font: inherit;
+}
+
+.map-base {
+  filter: grayscale(1) sepia(0.35) brightness(0.55) contrast(1.15);
+}
+
+.leaflet-bar {
+  border: 1px solid var(--rule) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.leaflet-bar a,
+.leaflet-bar a:hover {
+  background: var(--bg);
+  color: var(--fg);
+  border-color: var(--rule);
+  border-radius: 0 !important;
+}
+
+.leaflet-container .leaflet-control-attribution {
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--fg);
+}
+
+.leaflet-tooltip.tip {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--amber);
+  border-radius: 0;
+  box-shadow: none;
+  font: inherit;
+  font-size: 12px;
+  white-space: pre-line;
+  max-width: 320px;
+  width: max-content;
+}
+
+.leaflet-tooltip-top.tip::before {
+  border-top-color: var(--amber);
+}
+
+/* 마커: 각진 사각형 */
+.pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.pin-spawn {
+  cursor: pointer;
+}
+
+.pin-spawn::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: var(--fg);
+  outline: 2px solid var(--bg);
+}
+
+.pin-spawn:hover::after {
+  width: 10px;
+  height: 10px;
+  background: var(--amber);
+}
+
+.pin-start {
+  border: 2px solid var(--fg);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+}
+
+.pin-candidate {
+  border: 2px solid var(--amber);
+  background: var(--bg);
+}
+
+.pin-stop {
+  border: 2px solid var(--amber);
+  background: var(--bg);
+  color: var(--amber);
+  font-size: 13px;
+}
+
+.pin-stop.is-next {
+  background: var(--amber);
+  color: var(--bg);
+  font-size: 15px;
+}
+
+.pin-stop.is-done {
+  border-color: var(--passed);
+  color: var(--passed);
+}
+
+.pin-exit {
+  border: 2px solid var(--exit);
+  background: var(--bg);
+}
+
+.pin-exit.is-conditional {
+  border-color: var(--dim);
+}
+
+.pin-exit.is-chosen {
+  background: var(--exit);
+  color: var(--bg);
+  font-size: 11px;
+}
+
+/* ---- 오른쪽 패널 ---- */
+.panel-right > section:first-of-type > h4:first-child {
+  margin-top: 0;
+}
+
+.next-title {
+  font-size: 22px;
+  line-height: 1.3;
+  color: var(--bright);
+}
+
+.next-n {
+  color: var(--amber);
+}
+
+.next-sub {
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+.next-dist {
+  margin-top: 4px;
+  color: var(--amber);
+  font-size: 16px;
+}
+
+.exit-note {
+  color: var(--exit);
+}
+
+.done-btn {
+  display: block;
+  width: 100%;
+  margin: 14px 0 6px;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--amber);
+  border-radius: 0;
+  color: var(--amber);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.done-btn:hover,
+.done-btn:active {
+  background: var(--amber);
+  color: var(--bg);
+}
+
+.complete-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+}
+
+.line-btn {
+  align-self: flex-start;
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.kit-title {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 8px;
+}
+
+.kit-row button {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 0;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.kit-box {
+  flex: none;
+  color: var(--amber);
+}
+
+.kit-row.is-checked {
+  color: var(--dim);
+}
+
+.error-box {
+  border: 1px solid var(--warn);
+  color: var(--warn);
+  padding: 8px;
+  margin-bottom: 12px;
+}
+
+.calc {
+  margin-top: 20px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+/* ---- 전체 화면 메시지 ---- */
+.screen-msg {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+}
+
+.screen-msg-title {
+  color: var(--warn);
+  font-size: 18px;
+}
+
+.screen-msg-detail {
+  color: var(--muted);
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 1px solid var(--amber);
+  outline-offset: 1px;
+}

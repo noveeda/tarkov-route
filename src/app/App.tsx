@@ -1,0 +1,52 @@
+import { useEffect, useState } from 'react';
+import type { MapData } from '../data/types.ts';
+import type { WorkerResponse } from '../engine/questWorkerCore.ts';
+import { Planner } from './Planner.tsx';
+import './app.css';
+
+type Loaded = { worker: Worker; data: MapData };
+
+// Worker를 띄우고 데이터가 오기를 기다린다. 데이터가 오면 Planner가 저장된 상태를 복원한다.
+export function App() {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const worker = new Worker(new URL('../engine/quest.worker.ts', import.meta.url), { type: 'module' });
+    let ready = false;
+    worker.addEventListener('message', (e: MessageEvent<WorkerResponse>) => {
+      const m = e.data;
+      if (m.type === 'ready') {
+        ready = true;
+        setLoaded({ worker, data: m.data });
+      } else if (m.type === 'error' && m.requestId === undefined) {
+        setLoadError(m.message);
+      }
+    });
+    // Worker 스크립트 자체를 못 불러온 경우. 데이터를 받은 뒤의 오류는 계산 요청별 error로 온다.
+    worker.addEventListener('error', (e) => {
+      if (!ready) setLoadError(e.message || 'Worker를 시작하지 못했습니다');
+    });
+    return () => {
+      worker.terminate();
+      setLoaded(null);
+    };
+  }, []);
+
+  if (loadError) {
+    return (
+      <div className="screen-msg">
+        <div className="screen-msg-title">데이터를 불러오지 못했습니다</div>
+        <div className="screen-msg-detail">{loadError}</div>
+      </div>
+    );
+  }
+  if (!loaded) {
+    return (
+      <div className="screen-msg">
+        <div className="screen-msg-detail">데이터 불러오는 중</div>
+      </div>
+    );
+  }
+  return <Planner data={loaded.data} worker={loaded.worker} />;
+}
