@@ -1,0 +1,251 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { Floor, MapData, Objective, Poi, PoiKind, Quest } from '../src/data/types.ts';
+import { gameToSvg } from '../src/engine/coords.ts';
+import { SHORELINE } from '../src/maps/shoreline.ts';
+
+// json.tarkov.dev/regular 원본 중 이 스크립트가 읽는 필드만 적는다. 문자열 이름·설명은 번역 키다.
+type Vec3 = { x: number; y: number; z: number };
+type RawZone = { id: string; map: string; position: Vec3; name?: string };
+type RawObjective = {
+  id: string;
+  type: string;
+  description: string;
+  optional: boolean;
+  maps?: string[]; // giveItem, traderLevel, traderStanding에는 없을 수 있다
+  count?: number;
+  zones?: RawZone[];
+  possibleLocations?: { map: string; positions: Vec3[] }[];
+  requiredKeys?: string[][] | null;
+  markerItem?: string;
+  items?: string[];
+  foundInRaid?: boolean;
+  targetNames?: string[];
+  usingWeapon?: string[];
+  wearing?: { id: string }[][];
+  exitName?: string | null;
+};
+type RawTask = {
+  id: string;
+  name: string;
+  trader: string;
+  map: string | null;
+  minPlayerLevel: number;
+  kappaRequired: boolean;
+  wikiLink: string;
+  objectives: RawObjective[];
+};
+type RawSpawn = { position: Vec3; sides: string[]; categories: string[] };
+type RawExtract = { name: string; faction: string; switches: unknown[]; transferItem?: unknown; position: Vec3 };
+type RawMap = { id: string; normalizedName: string; spawns: RawSpawn[]; extracts: RawExtract[] };
+type Dict = { data: Record<string, string> };
+
+export type RawBundle = {
+  tasks: { data: { tasks: Record<string, RawTask> } };
+  tasks_ko: Dict;
+  tasks_en: Dict;
+  maps: { data: { maps: Record<string, RawMap> } };
+  maps_ko: Dict;
+  maps_en: Dict;
+  items: { data: { items: Record<string, { name: string; shortName: string }> } };
+  items_ko: Dict;
+  items_en: Dict;
+  traders: { data: Record<string, { name: string }> };
+  traders_ko: Dict;
+  traders_en: Dict;
+};
+
+const RAW_NAMES:(keyof RawBundle)[] = [
+  'tasks', 'tasks_ko', 'tasks_en',
+  'maps', 'maps_ko', 'maps_en',
+  'items', 'items_ko', 'items_en',
+  'traders', 'traders_ko', 'traders_en',
+];
+
+const SOURCE = 'json.tarkov.dev/regular';
+const MAP_NAME = 'shoreline';
+const DUPLICATE_METERS = 1;
+const ON_THE_WAY_TYPES = new Set(['shoot', 'extract', 'findItem', 'useItem']);
+// 번역 사전에 없는 사격 대상 이름.
+const TARGET_NAMES: Record<string, string> = {
+  Savage: '스캐브',
+  AnyPmc: 'PMC',
+  Usec: 'USEC',
+  Bear: 'BEAR',
+  Marksman: '저격 스캐브',
+  assaultGroup: '레이더',
+};
+
+// 한국어 → (대체 사전) → 영어 → 키 문자열 순서로 찾는다.
+function translator(ko: Dict, en: Dict) {
+  return (key: string, fallback?: Record<string, string>): string =>
+    ko.data[key] ?? fallback?.[key] ?? en.data[key] ?? key;
+}
+
+// tarkov.dev maps.json의 쇼어라인 층 레이어 높이값.
+function floorOf(y: number): Floor {
+  if (y >= 2) return '3층';
+  if (y >= -1) return '2층';
+  if (y <= -5) return '지하';
+  return '지상';
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function distance(a: Vec3, b: Vec3): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
+// 쇼어라인 좌표만 모으고, 같은 zone id나 1m 안의 중복은 하나로 합친다.
+function candidatePositions(o: RawObjective, mapId: string): { zoneId?: string; position: Vec3 }[] {
+  const out: { zoneId?: string; position: Vec3 }[] = [];
+  const add = (position: Vec3, zoneId?: string) => {
+    const duplicate = out.some(
+      (c) => (zoneId !== undefined && c.zoneId === zoneId) || distance(c.position, position) <= DUPLICATE_METERS,
+    );
+    if (!duplicate) out.push({ zoneId, position });
+  };
+  for (const zone of o.zones ?? []) if (zone.map === mapId) add(zone.position, zone.id);
+  for (const location of o.possibleLocations ?? []) {
+    if (location.map === mapId) for (const position of location.positions) add(position);
+  }
+  return out;
+}
+
+export function buildMapData(raw: RawBundle): MapData {
+  const map = Object.values(raw.maps.data.maps).find((m) => m.normalizedName === MAP_NAME);
+  if (!map) throw new Error(`maps.json에 ${MAP_NAME} 맵이 없음`);
+
+  const tTask = translator(raw.tasks_ko, raw.tasks_en);
+  const tMap = translator(raw.maps_ko, raw.maps_en);
+  const tItem = translator(raw.items_ko, raw.items_en);
+  const tTrader = translator(raw.traders_ko, raw.traders_en);
+  const items = raw.items.data.items;
+  const itemName = (id: string) => (items[id] ? tItem(items[id].name) : id);
+  const itemShortName = (id: string) => (items[id] ? tItem(items[id].shortName) : id);
+  const itemRef = (id: string, count: number) => ({ id, name: itemName(id), count });
+
+  const pois: Poi[] = [];
+  const addPoi = (kind: PoiKind, position: Vec3, label: string, extra?: Partial<Poi>): number => {
+    const { sx, sy } = gameToSvg(SHORELINE, position.x, position.z);
+    const id = pois.length;
+    pois.push({ id, kind, sx: round2(sx), sy: round2(sy), floor: floorOf(position.y), label, ...extra });
+    return id;
+  };
+
+  map.spawns
+    .filter((s) => (s.sides.includes('pmc') || s.sides.includes('all')) && s.categories.includes('player'))
+    .forEach((s, i) => addPoi('spawn', s.position, `스폰 ${i + 1}`));
+
+  const buildObjective = (o: RawObjective, task: RawTask, questName: string): Objective => {
+    const description = tTask(o.description);
+    const candidates = candidatePositions(o, map.id).map((c) =>
+      addPoi('objective', c.position, `${questName} · ${c.zoneId ?? description}`),
+    );
+    const kind = candidates.length > 0 ? 'route' : ON_THE_WAY_TYPES.has(o.type) ? 'onTheWay' : 'offRaid';
+    const count = o.count ?? 1;
+    const objective: Objective = {
+      id: o.id,
+      taskId: task.id,
+      type: o.type,
+      kind,
+      description,
+      optional: o.optional,
+      candidates,
+      keys: (o.requiredKeys ?? []).map((group) => group.map(itemName)),
+    };
+    if (o.type === 'mark' && o.markerItem) objective.markerItem = itemRef(o.markerItem, count);
+    if (o.type === 'plantItem' && o.items) objective.plantItems = o.items.map((id) => itemRef(id, count));
+    if ((o.type === 'giveItem' || o.type === 'findItem') && o.items) {
+      objective.findItems = o.items.map((id) => ({ ...itemRef(id, count), fir: o.foundInRaid ?? false }));
+    }
+    if (o.type === 'shoot') {
+      const zones = (o.zones ?? []).filter((z) => z.map === map.id);
+      objective.shoot = {
+        targets: (o.targetNames ?? []).map((name) => tTask(name, TARGET_NAMES)),
+        count,
+        weapons: (o.usingWeapon ?? []).map(itemShortName),
+        wearing: (o.wearing ?? []).map((group) => group.map((item) => itemShortName(item.id))),
+        zoneNames: [...new Set(zones.map((z) => tTask(z.name ?? z.id)))],
+      };
+    }
+    if (o.type === 'extract' && o.exitName) objective.exitKey = o.exitName;
+    return objective;
+  };
+
+  const quests: Quest[] = Object.values(raw.tasks.data.tasks)
+    .filter((t) => t.map === map.id || t.objectives.some((o) => o.maps?.includes(map.id)))
+    .map((t) => {
+      const name = tTask(t.name);
+      const trader = raw.traders.data[t.trader];
+      return {
+        id: t.id,
+        name,
+        trader: trader ? tTrader(trader.name) : t.trader,
+        minPlayerLevel: t.minPlayerLevel,
+        kappa: t.kappaRequired,
+        wikiLink: t.wikiLink,
+        objectives: t.objectives.map((o) => buildObjective(o, t, name)),
+      };
+    });
+
+  for (const e of map.extracts) {
+    if (e.faction !== 'pmc' && e.faction !== 'shared') continue;
+    addPoi('exit', e.position, tMap(e.name), {
+      conditional: e.switches.length > 0 || Boolean(e.transferItem),
+      exitKey: e.name,
+    });
+  }
+
+  return { mapId: 'shoreline', builtAt: new Date().toISOString(), source: SOURCE, quests, pois };
+}
+
+export function readBundle(dir: string): RawBundle {
+  const bundle: Record<string, unknown> = {};
+  for (const name of RAW_NAMES) bundle[name] = JSON.parse(readFileSync(`${dir}/${name}.json`, 'utf8'));
+  return bundle as RawBundle;
+}
+
+const BASE_URL = `https://${SOURCE}`;
+const RAW_DIR = 'data/raw/json';
+const OUT_PATH = 'public/data/shoreline/quests.json';
+
+async function download(refresh: boolean): Promise<void> {
+  mkdirSync(RAW_DIR, { recursive: true });
+  for (const name of RAW_NAMES) {
+    const path = `${RAW_DIR}/${name}.json`;
+    if (!refresh && existsSync(path)) continue;
+    const url = `${BASE_URL}/${name}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`내려받기 실패: ${res.status} ${url}`);
+    writeFileSync(path, await res.text());
+  }
+}
+
+function countBy<T>(values: T[]): string {
+  const counts = new Map<T, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts].map(([value, count]) => `${value} ${count}`).join(', ');
+}
+
+async function main(): Promise<void> {
+  const start = performance.now();
+  await download(process.argv.includes('--refresh'));
+
+  const data = buildMapData(readBundle(RAW_DIR));
+  mkdirSync(dirname(OUT_PATH), { recursive: true });
+  writeFileSync(OUT_PATH, `${JSON.stringify(data)}\n`);
+
+  const objectives = data.quests.flatMap((q) => q.objectives);
+  console.log(`퀘스트 ${data.quests.length}개`);
+  console.log(`목표 ${objectives.length}개: ${countBy(objectives.map((o) => o.kind))}`);
+  console.log(`지점 ${data.pois.length}개: ${countBy(data.pois.map((p) => p.kind))}`);
+  console.log(`소요 시간: ${Math.round(performance.now() - start)} ms`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
+}

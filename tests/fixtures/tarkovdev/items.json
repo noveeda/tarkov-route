@@ -1,0 +1,13 @@
+{
+  "data": {
+    "items": {
+      "k1": { "id": "k1", "name": "k1 Name", "shortName": "k1 ShortName" },
+      "k2": { "id": "k2", "name": "k2 Name", "shortName": "k2 ShortName" },
+      "m1": { "id": "m1", "name": "m1 Name", "shortName": "m1 ShortName" },
+      "i1": { "id": "i1", "name": "i1 Name", "shortName": "i1 ShortName" },
+      "w1": { "id": "w1", "name": "w1 Name", "shortName": "w1 ShortName" },
+      "h1": { "id": "h1", "name": "h1 Name", "shortName": "h1 ShortName" }
+    }
+  },
+  "translations": ["$.data.items.*.name", "$.data.items.*.shortName"]
+}

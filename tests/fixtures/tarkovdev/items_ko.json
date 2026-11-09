@@ -1,0 +1,10 @@
+{
+  "data": {
+    "k1 Name": "열쇠1", "k1 ShortName": "K1",
+    "k2 Name": "열쇠2", "k2 ShortName": "K2",
+    "m1 Name": "표식기", "m1 ShortName": "MS2000",
+    "i1 Name": "가스 분석기", "i1 ShortName": "가스",
+    "w1 Name": "칼라시니코프 AKM 7.62x39 돌격소총", "w1 ShortName": "AKM",
+    "h1 Name": "UNTAR 헬멧", "h1 ShortName": "UNTAR"
+  }
+}

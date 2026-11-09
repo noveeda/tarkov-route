@@ -1,0 +1,6 @@
+{
+  "data": {
+    "T1": { "id": "T1", "name": "T1 Nickname", "normalizedName": "prapor" }
+  },
+  "translations": ["$.data.*.name"]
+}

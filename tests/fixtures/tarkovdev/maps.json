@@ -1,0 +1,30 @@
+{
+  "data": {
+    "maps": {
+      "5704e554d2720bac5b8b456e": {
+        "id": "5704e554d2720bac5b8b456e", "name": "5704e554d2720bac5b8b456e Name", "normalizedName": "shoreline",
+        "spawns": [
+          { "position": { "x": -100, "y": -55, "z": 100 }, "sides": ["pmc"], "categories": ["player"], "zoneName": "s1" },
+          { "position": { "x": 200, "y": -60, "z": -200 }, "sides": ["all"], "categories": ["player", "bot"], "zoneName": "s2" },
+          { "position": { "x": 0, "y": -55, "z": 0 }, "sides": ["scav"], "categories": ["player"], "zoneName": "s3" },
+          { "position": { "x": 10, "y": -55, "z": 10 }, "sides": ["pmc"], "categories": ["bot"], "zoneName": "s4" }
+        ],
+        "extracts": [
+          { "id": "e1", "name": "Alpinist", "faction": "pmc", "switches": [], "position": { "x": -300, "y": -40, "z": 400 } },
+          { "id": "e2", "name": "Scav Exit", "faction": "scav", "switches": [], "position": { "x": 300, "y": -40, "z": 400 } },
+          { "id": "e3", "name": "Shared Gate", "faction": "shared", "switches": [{ "id": "sw1" }], "position": { "x": 100, "y": -60, "z": -300 } }
+        ]
+      },
+      "56f40101d2720b2a4d8b45d6": {
+        "id": "56f40101d2720b2a4d8b45d6", "name": "56f40101d2720b2a4d8b45d6 Name", "normalizedName": "customs",
+        "spawns": [
+          { "position": { "x": 1, "y": 1, "z": 1 }, "sides": ["pmc"], "categories": ["player"], "zoneName": "c1" }
+        ],
+        "extracts": [
+          { "id": "c-e1", "name": "Crossroads", "faction": "pmc", "switches": [], "position": { "x": 1, "y": 1, "z": 1 } }
+        ]
+      }
+    }
+  },
+  "translations": ["$.data.maps.*.name", "$.data.maps.*.extracts[*].name"]
+}

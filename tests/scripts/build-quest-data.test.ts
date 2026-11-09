@@ -1,0 +1,98 @@
+// tests/scripts/build-quest-data.test.ts
+import { buildMapData, readBundle } from '../../scripts/build-quest-data';
+import type { Objective, Poi } from '../../src/data/types';
+
+const loadFixtureBundle = () => readBundle('tests/fixtures/tarkovdev');
+const data = buildMapData(loadFixtureBundle());
+
+function objective(id: string): Objective {
+  const found = data.quests.flatMap((q) => q.objectives).find((o) => o.id === id);
+  if (!found) throw new Error(`목표 없음: ${id}`);
+  return found;
+}
+
+function poi(id: number): Poi {
+  return data.pois[id];
+}
+
+test('쇼어라인 관련 퀘스트만', () => {
+  expect(data.quests.map(q => q.id).sort()).toEqual(['A', 'B', 'C', 'E']);
+});
+
+test('PMC 플레이어 스폰 2개, PMC/shared 탈출구 2개', () => {
+  expect(data.pois.filter(p => p.kind === 'spawn')).toHaveLength(2);
+  expect(data.pois.filter(p => p.kind === 'exit').map(p => p.conditional)).toEqual([false, true]);
+});
+
+test('지점 번호는 스폰 → 목표 후보 → 탈출구 순서로 0부터', () => {
+  expect(data.pois.map(p => p.id)).toEqual(data.pois.map((_, i) => i));
+  const kinds = data.pois.map(p => p.kind);
+  expect(kinds.indexOf('objective')).toBeGreaterThan(kinds.lastIndexOf('spawn'));
+  expect(kinds.indexOf('exit')).toBeGreaterThan(kinds.lastIndexOf('objective'));
+});
+
+test('중복 zone은 후보 1개로 합친다', () => {
+  expect(objective('oA1').candidates).toHaveLength(1);
+});
+
+test('possibleLocations는 후보 2개, 열쇠는 한국어 이름의 OR 묶음', () => {
+  const o = objective('oB1');
+  expect(o.candidates).toHaveLength(2);
+  expect(o.keys).toEqual([['열쇠1', '열쇠2']]);
+});
+
+test('목표 분류', () => {
+  expect(objective('oA1').kind).toBe('route');
+  expect(objective('oB2').kind).toBe('offRaid');
+  const extract = objective('oE1');
+  expect(extract.kind).toBe('onTheWay');
+  expect(extract.exitKey).toBe('Alpinist');
+  const give = objective('oE2');
+  expect(give.kind).toBe('offRaid');
+  expect(give.findItems?.[0].fir).toBe(true);
+  expect(give.findItems).toEqual([{ id: 'i1', name: '가스 분석기', count: 2, fir: true }]);
+});
+
+test('한국어 번역과 영어 대체', () => {
+  const quest = (id: string) => data.quests.find((q) => q.id === id);
+  expect(quest('A')?.name).toBe('퀘스트 A');
+  expect(quest('C')?.name).toBe('Quest C');
+  expect(quest('A')?.trader).toBe('프라퍼');
+  expect(objective('oA1').description).toBe('A 지점 방문');
+  expect(data.pois.filter(p => p.kind === 'exit').map(p => p.label)).toEqual(['알피니스트', 'Shared Gate (EN)']);
+});
+
+test('층 표시', () => {
+  const floorOf = (o: Objective) => o.candidates.map((id) => poi(id).floor);
+  expect(floorOf(objective('oA1'))).toEqual(['3층']); // y = 3
+  expect(floorOf(objective('oB1'))).toEqual(['2층', '지하']); // y = 0, y = -10
+  expect(floorOf(objective('oC1'))).toEqual(['지상']); // y = -3
+});
+
+test('좌표는 gameToSvg 값을 그대로 저장한다', () => {
+  // SHORELINE bounds[0] = [504, -415] → sx = 504 - x, sy = z + 415
+  expect(poi(0)).toMatchObject({ kind: 'spawn', sx: 604, sy: 515 });
+  expect(poi(objective('oA1').candidates[0])).toMatchObject({ kind: 'objective', sx: 504, sy: 415 });
+});
+
+test('탈출구는 원본 이름 키를 exitKey로 갖는다', () => {
+  expect(data.pois.filter(p => p.kind === 'exit').map(p => p.exitKey)).toEqual(['Alpinist', 'Shared Gate']);
+});
+
+test('마커 아이템과 사격 조건', () => {
+  expect(objective('oC1').markerItem).toEqual({ id: 'm1', name: '표식기', count: 1 });
+  expect(objective('oC1').optional).toBe(true);
+  expect(objective('oE3').kind).toBe('onTheWay');
+  expect(objective('oE3').shoot).toEqual({
+    targets: ['스캐브', '저격수', 'Boss Y', 'bossX'],
+    count: 10,
+    weapons: ['AKM'],
+    wearing: [['UNTAR']],
+    zoneNames: [],
+  });
+});
+
+test('출처와 맵 id', () => {
+  expect(data.mapId).toBe('shoreline');
+  expect(data.source).toBe('json.tarkov.dev/regular');
+});
