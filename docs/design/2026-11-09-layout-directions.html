@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>시안: 레이드 중 화면</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1b1c1e; color: #ddd; font-family: "IBM Plex Sans KR", sans-serif; padding: 24px; }
+  .intro { max-width: 1280px; margin: 0 auto 20px; }
+  .intro h1 { font-size: 20px; font-weight: 700; margin-bottom: 6px; color: #eee; }
+  .intro p { font-size: 14px; color: #9a9a9a; line-height: 1.6; }
+  .opt { max-width: 1280px; margin: 0 auto 36px; }
+  .opt-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+  .opt-head b, .opt-head button { white-space: nowrap; }
+  .opt-head b { font-size: 16px; color: #fff; }
+  .opt-head span { font-size: 13px; color: #8d8d8d; }
+  .opt-head button { margin-left: auto; background: none; border: 1px solid #555; color: #ccc; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .opt.selected .opt-head button { background: #ddd; color: #111; border-color: #ddd; }
+  .frame { width: 100%; aspect-ratio: 16 / 9; position: relative; overflow: hidden; border: 1px solid #333; }
+  .stage { width: 1600px; height: 900px; position: absolute; top: 0; left: 0; transform-origin: top left; }
+
+  /* 공통 지도 요소 */
+  .map { position: absolute; overflow: hidden; }
+  .map img.base { position: absolute; width: 118%; left: -9%; top: -8%; }
+  .map svg.route { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pin { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; cursor: default; }
+  .card { position: absolute; width: 340px; }
+  .card .shot { width: 100%; aspect-ratio: 16/9; display: grid; place-items: center; text-align: center; font-size: 13px; color: #777; background: repeating-linear-gradient(45deg, #1d1f21 0 10px, #232527 10px 20px); }
+
+  /* ===== A: PDA ===== */
+  .A { background: #121110; color: #c9c2a6; font-family: "IBM Plex Mono", monospace; }
+  .A .panel { position: absolute; top: 0; bottom: 0; border-color: #3a362b; border-style: solid; padding: 18px 16px; font-size: 14px; }
+  .A .left { left: 0; width: 300px; border-width: 0 1px 0 0; }
+  .A .right { right: 0; width: 360px; border-width: 0 0 0 1px; }
+  .A .map { left: 300px; right: 360px; top: 0; bottom: 0; background: #1a1813; }
+  .A .map img.base { filter: grayscale(1) sepia(.35) brightness(.55) contrast(1.15); }
+  .A h4 { font-size: 11px; letter-spacing: .12em; color: #8a8268; margin: 0 0 10px; font-weight: 600; }
+  .A .row { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px dashed #2e2b22; }
+  .A .row .n { color: #e0a526; width: 22px; }
+  .A .row.done { color: #5d5848; text-decoration: line-through; }
+  .A .row.next { color: #f1e9cc; }
+  .A .pin { width: 26px; height: 26px; border: 2px solid #e0a526; color: #e0a526; background: #121110; font-size: 13px; font-weight: 600; }
+  .A .pin.done { border-color: #4d4838; color: #4d4838; }
+  .A .pin.next { background: #e0a526; color: #121110; width: 32px; height: 32px; }
+  .A .pin.exit { border-color: #8fb573; color: #8fb573; width: auto; padding: 0 6px; height: 22px; font-size: 11px; }
+  .A .card { background: #121110; border: 1px solid #e0a526; padding: 10px; font-size: 13px; line-height: 1.5; }
+  .A .card .t { color: #e0a526; font-weight: 600; margin-bottom: 4px; }
+  .A .card .src { color: #6c6552; font-size: 11px; margin-top: 6px; }
+  .A .kit { color: #e0a526; }
+
+  /* ===== B: 고대비 신호 ===== */
+  .B { background: #0a0b0c; color: #b9bcc0; font-family: "IBM Plex Sans KR", sans-serif; }
+  .B .panel { position: absolute; top: 0; bottom: 0; padding: 20px 18px; font-size: 15px; background: #0f1112; }
+  .B .left { left: 0; width: 290px; border-right: 1px solid #222; }
+  .B .right { right: 0; width: 380px; border-left: 1px solid #222; }
+  .B .map { left: 290px; right: 380px; top: 0; bottom: 0; background: #0a0b0c; }
+  .B .map img.base { filter: grayscale(1) brightness(.42) contrast(1.3); }
+  .B h4 { font-size: 12px; color: #6b6f74; margin: 0 0 10px; font-weight: 600; }
+  .B .nextbox { border-left: 4px solid #ff6a1a; padding: 10px 12px; background: #17110c; margin-bottom: 18px; }
+  .B .nextbox .big { font-size: 26px; font-weight: 700; color: #fff; line-height: 1.2; }
+  .B .nextbox .sub { font-size: 14px; color: #ff9a5c; margin-top: 4px; }
+  .B .row { display: flex; gap: 10px; padding: 7px 0; }
+  .B .row .n { width: 22px; font-weight: 700; color: #fff; }
+  .B .row.done { color: #44484c; }
+  .B .row.done .n { color: #44484c; }
+  .B .pin { width: 24px; height: 24px; border-radius: 50%; background: #e8e8e8; color: #0a0b0c; font-size: 13px; font-weight: 700; }
+  .B .pin.done { background: #33363a; color: #6b6f74; }
+  .B .pin.next { background: #ff6a1a; color: #fff; width: 38px; height: 38px; font-size: 18px; box-shadow: 0 0 0 6px rgba(255,106,26,.25); }
+  .B .pin.exit { border-radius: 0; background: #2fd07a; color: #04150b; width: auto; padding: 0 8px; height: 24px; font-size: 12px; }
+  .B .card { background: #0f1112; border: 1px solid #ff6a1a; font-size: 14px; line-height: 1.55; }
+  .B .card .body { padding: 10px 12px; }
+  .B .card .t { color: #fff; font-weight: 700; margin-bottom: 4px; }
+  .B .card .src { color: #5d6166; font-size: 11px; margin-top: 6px; }
+  .B .kit { color: #fff; font-weight: 600; }
+
+  /* ===== C: 지도 우선 ===== */
+  .C { background: #0a0b0c; color: #b9bcc0; font-family: "IBM Plex Sans KR", sans-serif; }
+  .C .map { inset: 0; }
+  .C .map img.base { filter: grayscale(1) brightness(.42) contrast(1.3); width: 100%; left: 0; top: -10%; }
+  .C .hud { position: absolute; top: 0; left: 0; right: 0; height: 84px; background: rgba(10,11,12,.92); border-bottom: 1px solid #222; display: flex; align-items: center; gap: 28px; padding: 0 28px; }
+  .C .hud .step { font-size: 15px; color: #6b6f74; }
+  .C .hud .big { font-size: 30px; font-weight: 700; color: #fff; }
+  .C .hud .sub { font-size: 16px; color: #ff9a5c; }
+  .C .hud .btn { margin-left: auto; border: 1px solid #ff6a1a; color: #ff6a1a; padding: 8px 18px; font-size: 16px; font-weight: 600; }
+  .C .drawer { position: absolute; right: 0; top: 84px; bottom: 0; width: 46px; background: #0f1112; border-left: 1px solid #222; writing-mode: vertical-rl; display: flex; align-items: center; justify-content: center; gap: 28px; font-size: 13px; color: #6b6f74; }
+  .C .pin { width: 24px; height: 24px; border-radius: 50%; background: #e8e8e8; color: #0a0b0c; font-size: 13px; font-weight: 700; }
+  .C .pin.done { background: #33363a; color: #6b6f74; }
+  .C .pin.next { background: #ff6a1a; color: #fff; width: 44px; height: 44px; font-size: 20px; box-shadow: 0 0 0 8px rgba(255,106,26,.25); }
+  .C .pin.exit { border-radius: 0; background: #2fd07a; color: #04150b; width: auto; padding: 0 8px; height: 26px; font-size: 13px; }
+  .C .card { background: #0f1112; border: 1px solid #ff6a1a; font-size: 14px; line-height: 1.55; }
+  .C .card .body { padding: 10px 12px; }
+  .C .card .t { color: #fff; font-weight: 700; margin-bottom: 4px; }
+  .C .card .src { color: #5d6166; font-size: 11px; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<div class="intro">
+  <h1>레이드 중 화면: 세 가지 방향</h1>
+  <p>스폰을 찍은 뒤 레이드 중에 세컨드 모니터에 떠 있는 화면이에요. 2번 목표를 하러 가는 중이고, 2번 마커의 호버 카드를 열어 둔 상태입니다.<br>
+  퀘스트와 목표는 쇼어라인 예시이고 마커 위치는 대충 찍었어요. 실제로는 게임 공식 한국어 이름이 들어갑니다. 호버 카드의 줄무늬 칸은 위키 스크린샷이 들어갈 자리예요.<br>
+  기준은 하나예요. <b style="color:#fff">흘끗 봤을 때 "다음에 어디로 가지?"가 바로 읽히는가.</b> 마음에 드는 쪽의 [이걸로] 버튼을 누르거나 터미널에 답해 주세요. 섞어도 됩니다.</p>
+</div>
+
+<!-- ================= A ================= -->
+<div class="opt" data-choice="A">
+  <div class="opt-head"><b>A. 군용 PDA</b><span>고정폭 글꼴, 앰버 한 색, 3단 패널. 게임 속 장비 화면 느낌</span><button onclick="pick(this)">이걸로</button></div>
+  <div class="frame"><div class="stage A">
+    <div class="panel left">
+      <h4>SHORELINE · PMC · 4 QUESTS</h4>
+      <div class="row done"><span class="n">01</span>Health Care Privacy 1 · 구급차 1</div>
+      <div class="row next"><span class="n">02</span>Health Care Privacy 1 · 구급차 3</div>
+      <div class="row"><span class="n">03</span>Rigged Game · 마커 #1</div>
+      <div class="row"><span class="n">04</span>Spa Tour 1 · 리조트 동관</div>
+      <div class="row"><span class="n">05</span>Chemistry Closet · 리조트 서관</div>
+      <div class="row"><span class="n">EX</span>탈출: 도로 검문소</div>
+      <h4 style="margin-top:22px">가는 길에</h4>
+      <div class="row"><span class="n">··</span>스캐브 5명 사살 (어디서든)</div>
+    </div>
+    <div class="map">
+      <img class="base" src="https://assets.tarkov.dev/maps/svg/Shoreline.svg" alt="">
+      <svg class="route" viewBox="0 0 940 900" preserveAspectRatio="none">
+        <polyline points="120,720 210,640 300,610" fill="none" stroke="#4d4838" stroke-width="3"/>
+        <polyline points="300,610 380,520 470,470" fill="none" stroke="#e0a526" stroke-width="4"/>
+        <polyline points="470,470 560,400 640,300 700,250 760,330 830,380" fill="none" stroke="#e0a526" stroke-width="2" stroke-dasharray="8 6" opacity=".7"/>
+      </svg>
+      <div class="pin" style="left:120px;top:720px;color:#c9c2a6;border-color:#c9c2a6;width:18px;height:18px">S</div>
+      <div class="pin done" style="left:300px;top:610px">1</div>
+      <div class="pin next" style="left:470px;top:470px">2</div>
+      <div class="pin" style="left:640px;top:300px">3</div>
+      <div class="pin" style="left:700px;top:250px">4</div>
+      <div class="pin" style="left:760px;top:330px">5</div>
+      <div class="pin exit" style="left:830px;top:380px">EX</div>
+      <div class="card" style="left:500px;top:500px">
+        <div class="t">02 · 구급차 3 확인</div>
+        <div class="shot">위키 스크린샷 자리<br>(구급차 3 위치 사진)</div>
+        <div style="margin-top:6px">기상관측소 남쪽 도로변 구급차. 뒷문 쪽으로 접근.</div>
+        <div class="kit">필요: 없음</div>
+        <div class="src">출처: EFT Wiki · CC BY-NC-SA</div>
+      </div>
+    </div>
+    <div class="panel right">
+      <h4>준비물</h4>
+      <div class="row"><span class="n">[x]</span>MS2000 마커 ×1</div>
+      <div class="row"><span class="n">[ ]</span>리조트 동관 218호 키</div>
+      <div class="row"><span class="n">[ ]</span>리조트 서관 ??? 키</div>
+      <h4 style="margin-top:22px">다음</h4>
+      <div style="font-size:22px;color:#f1e9cc">02 구급차 3</div>
+      <div style="color:#e0a526;margin-top:4px">북동쪽 · 약 180m</div>
+      <div style="margin-top:14px;border:1px solid #e0a526;color:#e0a526;padding:8px;text-align:center">[ 완료 ]</div>
+    </div>
+  </div></div>
+</div>
+
+<!-- ================= B ================= -->
+<div class="opt" data-choice="B">
+  <div class="opt-head"><b>B. 고대비 신호</b><span>지도는 회색으로 죽이고, "다음 목표"에만 주황 신호색. 3단 패널</span><button onclick="pick(this)">이걸로</button></div>
+  <div class="frame"><div class="stage B">
+    <div class="panel left">
+      <h4>쇼어라인 · PMC · 퀘스트 4개</h4>
+      <div class="row done"><span class="n">1</span>Health Care Privacy 1 · 구급차 1</div>
+      <div class="row" style="color:#fff"><span class="n" style="color:#ff6a1a">2</span>Health Care Privacy 1 · 구급차 3</div>
+      <div class="row"><span class="n">3</span>Rigged Game · 마커 #1</div>
+      <div class="row"><span class="n">4</span>Spa Tour 1 · 리조트 동관</div>
+      <div class="row"><span class="n">5</span>Chemistry Closet · 리조트 서관</div>
+      <div class="row"><span class="n" style="color:#2fd07a">탈</span>도로 검문소</div>
+      <h4 style="margin-top:22px">가는 길에</h4>
+      <div class="row"><span class="n">·</span>스캐브 5명 사살 (어디서든)</div>
+    </div>
+    <div class="map">
+      <img class="base" src="https://assets.tarkov.dev/maps/svg/Shoreline.svg" alt="">
+      <svg class="route" viewBox="0 0 930 900" preserveAspectRatio="none">
+        <polyline points="120,720 210,640 300,610" fill="none" stroke="#33363a" stroke-width="3"/>
+        <polyline points="300,610 380,520 470,470" fill="none" stroke="#ff6a1a" stroke-width="5"/>
+        <polyline points="470,470 560,400 640,300 700,250 760,330 830,380" fill="none" stroke="#e8e8e8" stroke-width="2" opacity=".45"/>
+      </svg>
+      <div class="pin" style="left:120px;top:720px;width:14px;height:14px;background:#6b6f74"></div>
+      <div class="pin done" style="left:300px;top:610px">1</div>
+      <div class="pin next" style="left:470px;top:470px">2</div>
+      <div class="pin" style="left:640px;top:300px">3</div>
+      <div class="pin" style="left:700px;top:250px">4</div>
+      <div class="pin" style="left:760px;top:330px">5</div>
+      <div class="pin exit" style="left:830px;top:380px">탈출</div>
+      <div class="card" style="left:505px;top:500px">
+        <div class="shot">위키 스크린샷 자리<br>(구급차 3 위치 사진)</div>
+        <div class="body">
+          <div class="t">2 · 구급차 3 확인</div>
+          기상관측소 남쪽 도로변 구급차. 뒷문 쪽으로 접근.
+          <div class="src">출처: EFT Wiki · CC BY-NC-SA</div>
+        </div>
+      </div>
+    </div>
+    <div class="panel right">
+      <div class="nextbox">
+        <div style="font-size:12px;color:#ff9a5c;margin-bottom:4px">다음 목표</div>
+        <div class="big">2 · 구급차 3</div>
+        <div class="sub">북동쪽 약 180m · 필요한 것 없음</div>
+      </div>
+      <h4>준비물</h4>
+      <div class="row"><span class="n" style="color:#2fd07a">✓</span>MS2000 마커 ×1</div>
+      <div class="row"><span class="n">□</span>리조트 동관 218호 키</div>
+      <div class="row"><span class="n">□</span>리조트 서관 ??? 키</div>
+      <div style="margin-top:22px;background:#ff6a1a;color:#fff;padding:12px;text-align:center;font-weight:700;font-size:17px">2번 완료</div>
+    </div>
+  </div></div>
+</div>
+
+<!-- ================= C ================= -->
+<div class="opt" data-choice="C">
+  <div class="opt-head"><b>C. 지도 우선</b><span>B의 색 그대로, 패널을 접고 지도를 화면 전체로. 위 띠에 다음 목표만 크게</span><button onclick="pick(this)">이걸로</button></div>
+  <div class="frame"><div class="stage C">
+    <div class="map">
+      <img class="base" src="https://assets.tarkov.dev/maps/svg/Shoreline.svg" alt="">
+      <svg class="route" viewBox="0 0 1600 900" preserveAspectRatio="none">
+        <polyline points="260,760 400,680 540,640" fill="none" stroke="#33363a" stroke-width="3"/>
+        <polyline points="540,640 660,540 800,480" fill="none" stroke="#ff6a1a" stroke-width="6"/>
+        <polyline points="800,480 940,400 1060,290 1150,240 1240,320 1360,380" fill="none" stroke="#e8e8e8" stroke-width="2" opacity=".45"/>
+      </svg>
+      <div class="pin" style="left:260px;top:760px;width:14px;height:14px;background:#6b6f74"></div>
+      <div class="pin done" style="left:540px;top:640px">1</div>
+      <div class="pin next" style="left:800px;top:480px">2</div>
+      <div class="pin" style="left:1060px;top:290px">3</div>
+      <div class="pin" style="left:1150px;top:240px">4</div>
+      <div class="pin" style="left:1240px;top:320px">5</div>
+      <div class="pin exit" style="left:1360px;top:380px">탈출</div>
+      <div class="card" style="left:840px;top:510px">
+        <div class="shot">위키 스크린샷 자리<br>(구급차 3 위치 사진)</div>
+        <div class="body">
+          <div class="t">2 · 구급차 3 확인</div>
+          기상관측소 남쪽 도로변 구급차. 뒷문 쪽으로 접근.
+          <div class="src">출처: EFT Wiki · CC BY-NC-SA</div>
+        </div>
+      </div>
+    </div>
+    <div class="hud">
+      <div class="step">2 / 5</div>
+      <div><div class="big">구급차 3 확인</div></div>
+      <div class="sub">Health Care Privacy 1 · 북동쪽 약 180m · 필요한 것 없음</div>
+      <div class="btn">완료</div>
+    </div>
+    <div class="drawer"><span>퀘스트</span><span>준비물</span><span>가는 길에</span></div>
+  </div></div>
+</div>
+
+<script>
+  function fit() {
+    document.querySelectorAll('.frame').forEach(f => {
+      const s = f.querySelector('.stage');
+      s.style.transform = 'scale(' + (f.clientWidth / 1600) + ')';
+    });
+  }
+  window.addEventListener('resize', fit); fit();
+  function pick(btn) {
+    const opt = btn.closest('.opt');
+    document.querySelectorAll('.opt').forEach(o => o.classList.remove('selected'));
+    opt.classList.add('selected');
+    if (window.brainstorm) brainstorm.choice(opt.dataset.choice);
+  }
+</script>
+</body>
+</html>
