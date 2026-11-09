@@ -51,10 +51,39 @@ test('거리 값', () => {
 });
 
 test('반경 밖이면 null과 Infinity', () => {
-  // 막힌 칸 15개 뒤에야 통과 가능한 칸이 있다. 0번 지점에서 15칸이라 반경 10 밖이다.
-  const far = gridFrom(['#'.repeat(15) + '.']);
-  const r = buildDistanceMatrix(far, [poi(0, 'objective', 0, 0), poi(1, 'exit', 15, 0)]);
+  // 막힌 칸 35개 뒤에야 통과 가능한 칸이 있다. 0번 지점에서 35칸이라 목표 반경 30 밖이다.
+  const far = gridFrom(['#'.repeat(35) + '.']);
+  const r = buildDistanceMatrix(far, [poi(0, 'objective', 0, 0), poi(1, 'exit', 35, 0)]);
   expect(r.meta.snapped[0]).toBeNull();
-  expect(r.meta.snapped[1]).toEqual({ col: 15, row: 0 });
+  expect(r.meta.snapMeters[0]).toBeNull();
+  expect(r.meta.snapped[1]).toEqual({ col: 35, row: 0 });
   expect([...r.dist]).toEqual([Infinity, Infinity, Infinity, 0]);
+});
+
+describe('막힌 주머니 안의 지점 (큰 지역까지 16칸)', () => {
+  // 0열은 한 칸짜리 주머니, 16~20열이 가장 큰 지역이다. 0열 중심에서 16열 중심까지 16m.
+  const pocket = gridFrom(['.' + '#'.repeat(15) + '.....']);
+  const r = buildDistanceMatrix(pocket, [poi(0, 'objective', 0, 0), poi(1, 'spawn', 0, 0), poi(2, 'exit', 20, 0)]);
+  const d = (i: number, j: number) => r.dist[i * 3 + j];
+
+  test('목표는 30m 반경으로 다시 찾아 옮긴다', () => {
+    expect(r.meta.snapped[0]).toEqual({ col: 16, row: 0 });
+    expect(r.meta.snapMeters[0]).toBeCloseTo(16);
+    expect(r.meta.snapMeters[0]).toBeGreaterThan(10);
+    expect(d(0, 2)).toBeCloseTo(4);
+    expect(d(0, 0)).toBe(0);
+  });
+
+  test('스폰은 10m만 보므로 null과 Infinity', () => {
+    expect(r.meta.snapped[1]).toBeNull();
+    expect(r.meta.snapMeters[1]).toBeNull();
+    for (let j = 0; j < 3; j++) {
+      expect(d(1, j)).toBe(Infinity);
+      expect(d(j, 1)).toBe(Infinity);
+    }
+  });
+
+  test('제자리 지점의 snapMeters는 원래 위치에서 칸 중심까지 거리', () => {
+    expect(r.meta.snapMeters[2]).toBe(0);
+  });
 });
