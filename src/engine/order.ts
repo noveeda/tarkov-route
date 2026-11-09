@@ -1,150 +1,204 @@
-// dist[i][j]: 노드 i→j 거리(도달 불가는 Infinity). start/targets/exits는 행렬 노드 인덱스다.
-export type OrderInput = { dist: number[][]; start: number; targets: number[]; exits: number[] };
+// dist(i, j): 노드 i→j 거리(도달 불가는 Infinity). 행렬을 복사하지 않도록 함수로 받는다.
+// start/groups/exits는 행렬 노드 인덱스다. groups[g]는 목표 g의 후보 노드들이고, 그중 하나만 방문하면 된다.
+export type GroupedOrderInput = { dist: (i: number, j: number) => number; start: number; groups: number[][]; exits: number[] };
 
-// order: 도달 가능한 목표의 방문 순서. total: 시작부터 탈출구까지(탈출구가 없으면 마지막 목표까지).
-export type OrderResult = { order: number[]; exit: number | null; total: number; unreachable: number[] };
+// visits: 방문 순서. group은 groups의 인덱스, node는 그 그룹에서 고른 후보.
+// total: 시작부터 탈출구까지(탈출구가 없으면 마지막 방문까지). unreachableGroups: 후보가 하나도 도달 가능하지 않은 그룹.
+export type GroupedOrderResult = {
+  visits: Array<{ group: number; node: number }>;
+  exit: number | null;
+  total: number;
+  unreachableGroups: number[];
+};
 
 const EXACT_LIMIT = 12;
 const EPS = 1e-9;
 
-export function solveOrder(input: OrderInput): OrderResult {
-  const { dist, start, targets, exits } = input;
-  const reachable = targets.filter((t) => dist[start][t] !== Infinity);
-  const unreachable = targets.filter((t) => dist[start][t] === Infinity);
+// 도달 가능한 그룹의 후보를 한 줄로 편 문제. 후보 c는 cands[c]번 노드이고 그룹 cg[c](로컬 인덱스)에 속한다.
+type Problem = {
+  k: number; // 도달 가능한 그룹 수
+  m: number; // 후보 수
+  cands: number[];
+  cg: number[];
+  byGroup: number[][]; // 로컬 그룹 → 후보 인덱스들
+  fromStart: Float64Array; // [c]
+  between: Float64Array; // [a * m + b]
+  exitCost: Float64Array; // [c]: c에서 가장 가까운 도달 가능 탈출구까지(없으면 Infinity)
+  exitOf: Int32Array; // [c]: 그 탈출구 노드(없으면 -1)
+};
 
-  if (reachable.length === 0) {
-    const exit = nearestExit(dist, start, exits);
-    return { order: [], exit, total: exit === null ? 0 : dist[start][exit], unreachable };
+export function solveGroupedOrder(input: GroupedOrderInput): GroupedOrderResult {
+  const { dist, start, groups, exits } = input;
+
+  // 시작점에서 못 가는 후보는 버리고, 남는 후보가 없는 그룹은 도달 불가로 뺀다.
+  const groupIds: number[] = []; // 로컬 그룹 → 원래 그룹 인덱스
+  const unreachableGroups: number[] = [];
+  const cands: number[] = [];
+  const cg: number[] = [];
+  const byGroup: number[][] = [];
+  groups.forEach((group, g) => {
+    const ok = group.filter((n) => dist(start, n) !== Infinity);
+    if (ok.length === 0) {
+      unreachableGroups.push(g);
+      return;
+    }
+    const local = groupIds.length;
+    groupIds.push(g);
+    byGroup.push(ok.map((n) => {
+      cands.push(n);
+      cg.push(local);
+      return cands.length - 1;
+    }));
+  });
+
+  if (groupIds.length === 0) {
+    const [exit, d] = nearestExit(dist, start, exits);
+    return { visits: [], exit: exit === -1 ? null : exit, total: exit === -1 ? 0 : d, unreachableGroups };
   }
-  if (reachable.length <= EXACT_LIMIT) return { ...heldKarp(dist, start, reachable, exits), unreachable };
 
-  const order = twoOpt(dist, start, nearestNeighbour(dist, start, reachable), exits);
-  const exit = nearestExit(dist, order[order.length - 1], exits);
-  return { order, exit, total: routeCost(dist, start, order, exits), unreachable };
+  const p = buildProblem(dist, start, exits, cands, cg, byGroup);
+  const { path, exit, total } = p.k <= EXACT_LIMIT ? heldKarp(p) : approximate(p);
+  const visits = path.map((c) => ({ group: groupIds[p.cg[c]], node: p.cands[c] }));
+  return { visits, exit: exit === -1 ? null : exit, total, unreachableGroups };
 }
 
-// from에서 가장 가까운 도달 가능 탈출구. 같으면 앞의 것. 없으면 null.
-function nearestExit(dist: number[][], from: number, exits: number[]): number | null {
-  let best: number | null = null;
+// from에서 가장 가까운 도달 가능 탈출구와 그 거리. 같으면 앞의 것. 없으면 [-1, Infinity].
+function nearestExit(dist: (i: number, j: number) => number, from: number, exits: number[]): [number, number] {
+  let best = -1;
   let bestD = Infinity;
   for (const e of exits) {
-    if (dist[from][e] < bestD) {
+    const d = dist(from, e);
+    if (d < bestD) {
       best = e;
-      bestD = dist[from][e];
+      bestD = d;
     }
   }
-  return best;
+  return [best, bestD];
 }
 
-// "시작 → 모든 목표 → 탈출구 하나"의 최소 총합을 순서와 탈출구까지 함께 구한다.
-// 마지막 목표에서 갈 수 있는 탈출구가 하나도 없으면 마지막 목표에서 끝나는 최소 순서를 쓴다.
-function heldKarp(
-  dist: number[][],
+function buildProblem(
+  dist: (i: number, j: number) => number,
   start: number,
-  nodes: number[],
   exits: number[],
-): { order: number[]; exit: number | null; total: number } {
-  const k = nodes.length;
+  cands: number[],
+  cg: number[],
+  byGroup: number[][],
+): Problem {
+  const m = cands.length;
+  const fromStart = new Float64Array(m);
+  const between = new Float64Array(m * m);
+  const exitCost = new Float64Array(m);
+  const exitOf = new Int32Array(m);
+  for (let a = 0; a < m; a++) {
+    fromStart[a] = dist(start, cands[a]);
+    for (let b = 0; b < m; b++) between[a * m + b] = dist(cands[a], cands[b]);
+    const [e, d] = nearestExit(dist, cands[a], exits);
+    exitOf[a] = e;
+    exitCost[a] = d;
+  }
+  return { k: byGroup.length, m, cands, cg, byGroup, fromStart, between, exitCost, exitOf };
+}
+
+type Solved = { path: number[]; exit: number; total: number };
+
+// 마지막 후보 c까지의 비용 end[c]에 탈출구를 붙여 끝을 고른다.
+// 탈출구로 끝낼 수 있는 후보가 있으면 "끝 비용 + 가장 가까운 탈출구"의 최소를, 하나도 없으면 탈출구 없이 끝 비용의 최소를 쓴다.
+function pickEnd(p: Problem, ends: number[], end: (c: number) => number): { last: number; exit: number; total: number } {
+  let last = -1;
+  let best = Infinity;
+  for (const c of ends) {
+    const t = end(c) + p.exitCost[c];
+    if (t < best) {
+      best = t;
+      last = c;
+    }
+  }
+  if (last !== -1) return { last, exit: p.exitOf[last], total: best };
+  for (const c of ends) {
+    if (last === -1 || end(c) < best) {
+      best = end(c);
+      last = c;
+    }
+  }
+  return { last, exit: -1, total: best };
+}
+
+// 상태 (방문한 그룹 집합, 마지막 후보). "시작 → 그룹마다 후보 하나 → 탈출구 하나"의 최소 총합을 구한다.
+function heldKarp(p: Problem): Solved {
+  const { k, m, cg, byGroup, fromStart, between } = p;
   const full = (1 << k) - 1;
-  // dp[mask * k + j]: mask의 목표를 모두 거쳐 nodes[j]에서 끝나는 최소 거리.
-  const dp = new Float64Array((full + 1) * k).fill(Infinity);
-  const parent = new Int8Array((full + 1) * k).fill(-1);
-  for (let j = 0; j < k; j++) dp[(1 << j) * k + j] = dist[start][nodes[j]];
+  // dp[mask * m + c]: mask의 그룹을 모두 거쳐 후보 c에서 끝나는 최소 거리. c의 그룹은 mask에 들어 있다.
+  const dp = new Float64Array((full + 1) * m).fill(Infinity);
+  const parent = new Int32Array((full + 1) * m).fill(-1);
+  for (let c = 0; c < m; c++) dp[(1 << cg[c]) * m + c] = fromStart[c];
 
   for (let mask = 1; mask <= full; mask++) {
-    for (let j = 0; j < k; j++) {
-      const cur = dp[mask * k + j];
-      if (!(mask & (1 << j)) || cur === Infinity) continue;
-      for (let n = 0; n < k; n++) {
-        if (mask & (1 << n)) continue;
-        const next = (mask | (1 << n)) * k + n;
-        const nd = cur + dist[nodes[j]][nodes[n]];
-        if (nd < dp[next]) {
-          dp[next] = nd;
-          parent[next] = j;
+    for (let c = 0; c < m; c++) {
+      const cur = dp[mask * m + c];
+      if (!(mask & (1 << cg[c])) || cur === Infinity) continue;
+      for (let g = 0; g < k; g++) {
+        if (mask & (1 << g)) continue;
+        const base = (mask | (1 << g)) * m;
+        for (const n of byGroup[g]) {
+          const nd = cur + between[c * m + n];
+          if (nd < dp[base + n]) {
+            dp[base + n] = nd;
+            parent[base + n] = c;
+          }
         }
       }
     }
   }
 
-  let bestLast = -1;
-  let bestExit: number | null = null;
-  let best = Infinity;
-  for (let j = 0; j < k; j++) {
-    for (const e of exits) {
-      const total = dp[full * k + j] + dist[nodes[j]][e];
-      if (total < best) {
-        best = total;
-        bestLast = j;
-        bestExit = e;
-      }
-    }
-  }
-  if (bestLast === -1) {
-    for (let j = 0; j < k; j++) {
-      if (bestLast === -1 || dp[full * k + j] < best) {
-        best = dp[full * k + j];
-        bestLast = j;
-      }
-    }
-  }
+  const all = Array.from({ length: m }, (_, c) => c);
+  const { last, exit, total } = pickEnd(p, all, (c) => dp[full * m + c]);
 
-  const order: number[] = [];
+  const path: number[] = [];
   let mask = full;
-  let j = bestLast;
-  while (j !== -1) {
-    order.push(nodes[j]);
-    const p = parent[mask * k + j];
-    mask ^= 1 << j;
-    j = p;
+  let c = last;
+  while (c !== -1) {
+    path.push(c);
+    const prev = parent[mask * m + c];
+    mask ^= 1 << cg[c];
+    c = prev;
   }
-  return { order: order.reverse(), exit: bestExit, total: best };
+  return { path: path.reverse(), exit, total };
 }
 
-// 시작점에서 매번 가장 가까운 미방문 목표로 간다.
-function nearestNeighbour(dist: number[][], start: number, nodes: number[]): number[] {
-  const left = [...nodes];
-  const order: number[] = [];
-  let cur = start;
-  while (left.length > 0) {
-    let bi = 0;
-    for (let i = 1; i < left.length; i++) if (dist[cur][left[i]] < dist[cur][left[bi]]) bi = i;
-    cur = left[bi];
-    order.push(cur);
-    left.splice(bi, 1);
+// 고정된 그룹 순서에서 층마다 후보 하나와 마지막 탈출구를 동적 계획으로 고른 최소 총합.
+function layered(p: Problem, order: number[]): Solved {
+  const { m, byGroup, fromStart, between } = p;
+  const cost = new Float64Array(m).fill(Infinity);
+  const parent = new Int32Array(m).fill(-1);
+  for (const c of byGroup[order[0]]) cost[c] = fromStart[c];
+  for (let i = 1; i < order.length; i++) {
+    for (const n of byGroup[order[i]]) {
+      for (const c of byGroup[order[i - 1]]) {
+        const nd = cost[c] + between[c * m + n];
+        if (nd < cost[n]) {
+          cost[n] = nd;
+          parent[n] = c;
+        }
+      }
+    }
   }
-  return order;
+  const { last, exit, total } = pickEnd(p, byGroup[order[order.length - 1]], (c) => cost[c]);
+  const path: number[] = [];
+  for (let c = last; c !== -1; c = parent[c]) path.push(c);
+  return { path: path.reverse(), exit, total };
 }
 
-function pathCost(dist: number[][], start: number, order: number[]): number {
-  let total = 0;
-  let prev = start;
-  for (const n of order) {
-    total += dist[prev][n];
-    prev = n;
-  }
-  return total;
-}
-
-// 2-opt의 목적값: 경로 길이 + 마지막 목표에서 가장 가까운 도달 가능 탈출구까지(없으면 경로 길이만).
-function routeCost(dist: number[][], start: number, order: number[], exits: number[]): number {
-  const last = order[order.length - 1];
-  const exit = nearestExit(dist, last, exits);
-  return pathCost(dist, start, order) + (exit === null ? 0 : dist[last][exit]);
-}
-
-// 시작점은 고정, 끝은 자유인 열린 경로에 대한 2-opt. 구간을 뒤집어 탈출구까지 포함한 총합이 줄면 받아들인다.
-// 행렬이 비대칭일 수 있어 뒤집은 경로 전체를 다시 잰다.
-function twoOpt(dist: number[][], start: number, initial: number[], exits: number[]): number[] {
-  let order = initial;
-  let cost = routeCost(dist, start, order, exits);
+// 13개 이상: 그룹 순서를 최근접 이웃으로 만들고, 순서 비용(layered)으로 2-opt를 돌린다.
+function approximate(p: Problem): Solved {
+  let order = nearestNeighbour(p);
+  let cost = layered(p, order).total;
   let improved = true;
   while (improved) {
     improved = false;
     for (let i = 0; i < order.length - 1; i++) {
       for (let j = i + 1; j < order.length; j++) {
         const cand = [...order.slice(0, i), ...order.slice(i, j + 1).reverse(), ...order.slice(j + 1)];
-        const c = routeCost(dist, start, cand, exits);
+        const c = layered(p, cand).total;
         if (c < cost - EPS) {
           order = cand;
           cost = c;
@@ -152,6 +206,34 @@ function twoOpt(dist: number[][], start: number, initial: number[], exits: numbe
         }
       }
     }
+  }
+  return layered(p, order);
+}
+
+// 시작점에서 매번 가장 가까운 미방문 그룹(그 그룹 후보 중 최솟값)의 그 후보로 간다. 그룹 순서를 돌려준다.
+function nearestNeighbour(p: Problem): number[] {
+  const { k, m, byGroup, fromStart, between } = p;
+  const visited = new Uint8Array(k);
+  const order: number[] = [];
+  let cur = -1; // -1 = 시작점
+  for (let step = 0; step < k; step++) {
+    let bestG = -1;
+    let bestC = -1;
+    let bestD = Infinity;
+    for (let g = 0; g < k; g++) {
+      if (visited[g]) continue;
+      for (const c of byGroup[g]) {
+        const d = cur === -1 ? fromStart[c] : between[cur * m + c];
+        if (bestG === -1 || d < bestD) {
+          bestG = g;
+          bestC = c;
+          bestD = d;
+        }
+      }
+    }
+    visited[bestG] = 1;
+    order.push(bestG);
+    cur = bestC;
   }
   return order;
 }
