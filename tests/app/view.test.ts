@@ -98,13 +98,13 @@ describe('replanning after restore', () => {
     expect(needsReplan(state())).toBe(false);
   });
 
-  it('re-plans from the same spawn after recording one of several selected quests complete', () => {
+  it('does not re-plan after recording a selected quest complete mid-raid', () => {
     const inRaid = state({ selectedTaskIds: ['t1', 't2'], spawnPoiId: 3, route: route() });
-    expect(needsReplan(inRaid)).toBe(false);
     const s = reducer(inRaid, { type: 'markTaskCompleted', taskId: 't1' });
-    expect(needsReplan(s)).toBe(true);
-    expect(s.spawnPoiId).toBe(3);
-    expect(needsReplan(reducer(s, { type: 'markTaskCompleted', taskId: 't2' }))).toBe(false);
+    expect(needsReplan(s)).toBe(false);
+    const last = reducer(s, { type: 'markTaskCompleted', taskId: 't2' });
+    expect(needsReplan(last)).toBe(false);
+    expect(last.route).toBe(inRaid.route);
   });
 
   it('plans from spawn and quests only, so the same route comes back after a reload', () => {

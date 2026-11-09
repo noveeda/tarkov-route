@@ -59,21 +59,12 @@ export function reducer(s: AppState, a: Action): AppState {
     case 'toggleObjectiveDone':
       return { ...s, doneObjectiveIds: toggle(s.doneObjectiveIds, a.objectiveId) };
     case 'markTaskCompleted': {
-      const completed = s.completedTaskIds.includes(a.taskId)
-        ? s
-        : { ...s, completedTaskIds: [...s.completedTaskIds, a.taskId] };
-      // 선택하지 않은 퀘스트라면 선택이 그대로이므로 진행 중인 루트를 지우지 않는다.
-      if (!s.selectedTaskIds.includes(a.taskId)) return completed;
-      // 레이드 중에 기록하므로 스폰은 남기고 루트만 지운다. 화면이 같은 스폰에서 남은 퀘스트로 다시 계산한다.
-      // 대기 요청도 비워서 빠진 퀘스트가 든 이전 결과가 들어오지 못하게 한다. 선택이 비면 스폰도 지운다.
-      const selectedTaskIds = s.selectedTaskIds.filter((x) => x !== a.taskId);
-      return {
-        ...completed,
-        selectedTaskIds,
-        route: null,
-        pendingRequestId: null,
-        spawnPoiId: selectedTaskIds.length > 0 ? s.spawnPoiId : null,
-      };
+      // 레이드 중에 기록하므로 스폰·루트·대기 요청은 그대로 두고 다시 계산하지 않는다.
+      // 루트에 남은 정류장과 탈출구는 그대로 보이고, 비우는 일은 레이드 종료가 맡는다.
+      const completedTaskIds = s.completedTaskIds.includes(a.taskId)
+        ? s.completedTaskIds
+        : [...s.completedTaskIds, a.taskId];
+      return { ...s, completedTaskIds, selectedTaskIds: s.selectedTaskIds.filter((x) => x !== a.taskId) };
     }
     case 'endRaid':
       return { ...s, spawnPoiId: null, route: null, doneObjectiveIds: [], pendingRequestId: null };

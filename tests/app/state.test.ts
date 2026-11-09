@@ -133,27 +133,24 @@ describe('reducer', () => {
     expect(off.route).toBe(inRaid.route);
   });
 
-  test('markTaskCompleted: 완료 목록에 넣고 선택에서 빼며, 스폰은 남기고 루트·대기 요청을 지운다', () => {
-    const s = reducer(
-      { ...inRaid, selectedTaskIds: ['t1', 't2'], pendingRequestId: 5 },
-      { type: 'markTaskCompleted', taskId: 't1' },
-    );
+  test('markTaskCompleted: 완료 목록에 넣고 선택에서 빼며, 스폰·루트·대기 요청은 그대로 둔다', () => {
+    const before = { ...inRaid, selectedTaskIds: ['t1', 't2'], pendingRequestId: 5 };
+    const s = reducer(before, { type: 'markTaskCompleted', taskId: 't1' });
     expect(s.completedTaskIds).toEqual(['t1']);
     expect(s.selectedTaskIds).toEqual(['t2']);
-    expect(s.route).toBeNull();
+    expect(s.route).toBe(inRaid.route);
     expect(s.spawnPoiId).toBe(3);
-    expect(s.pendingRequestId).toBeNull();
+    expect(s.pendingRequestId).toBe(5);
     expect(s.doneObjectiveIds).toEqual(['o1']);
-    // 남은 퀘스트로 다시 계산할 요청이 늦게 온 이전 결과로 채워지지 않는다(Review Focus 1).
-    expect(reducer(s, { type: 'routeResult', requestId: 5, route: route(3) }).route).toBeNull();
   });
 
-  test('markTaskCompleted: 마지막 선택 퀘스트를 기록하면 스폰도 지운다', () => {
-    const s = reducer({ ...inRaid, pendingRequestId: 5 }, { type: 'markTaskCompleted', taskId: 't1' });
+  test('markTaskCompleted: 마지막 선택 퀘스트를 기록해도 스폰·루트·탈출구가 남는다', () => {
+    const s = reducer(inRaid, { type: 'markTaskCompleted', taskId: 't1' });
     expect(s.completedTaskIds).toEqual(['t1']);
     expect(s.selectedTaskIds).toEqual([]);
-    expect(s.route).toBeNull();
-    expect(s.spawnPoiId).toBeNull();
+    expect(s.route).toBe(inRaid.route);
+    expect(s.route?.exitPoiId).toBe(99);
+    expect(s.spawnPoiId).toBe(3);
     expect(s.pendingRequestId).toBeNull();
   });
 

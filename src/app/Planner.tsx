@@ -67,7 +67,8 @@ export function Planner({ data, worker }: Props) {
     [worker, state.selectedTaskIds],
   );
 
-  // 복원한 스폰이 있으면 바로 다시 계산한다(Review Focus 4).
+  // 루트는 저장하지 않으므로, 새로고침으로 스폰만 복원된 상태면 바로 다시 계산한다(Review Focus 4).
+  // 퀘스트 완료 기록은 루트를 그대로 두므로 여기서 다시 계산하지 않는다.
   useEffect(() => {
     if (needsReplan(state) && state.spawnPoiId !== null) pickSpawn(state.spawnPoiId);
   }, [state, pickSpawn]);
