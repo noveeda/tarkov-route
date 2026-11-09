@@ -1,7 +1,7 @@
 import type { MapData } from '../data/types.ts';
 import { RouteList } from './RouteList.tsx';
 import type { AppState } from './state.ts';
-import { questList, type DataIndex } from './view.ts';
+import { objectiveGroups, questList, type DataIndex } from './view.ts';
 
 export type Tab = 'quests' | 'route';
 
@@ -74,6 +74,24 @@ function QuestList({ data, state, onSearch, onToggleTask }: ListProps) {
                 </span>
               </span>
             </label>
+            {/* 고른 퀘스트는 무엇을 해야 하는지 스폰 전에 펼쳐 보인다. */}
+            {selected.has(q.id) && (
+              <div className="quest-objs">
+                {objectiveGroups(q).map((g) => (
+                  <div key={g.kind}>
+                    <div className="quest-objs-title">{g.title}</div>
+                    <ul>
+                      {g.objectives.map((o) => (
+                        <li key={o.id}>
+                          {o.description}
+                          {o.optional && <span className="tag"> 선택</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
           </li>
         ))}
         {quests.length === 0 && <li className="list-empty">일치하는 퀘스트 없음</li>}

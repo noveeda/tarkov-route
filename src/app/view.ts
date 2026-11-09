@@ -1,4 +1,4 @@
-import type { MapData, Objective, Poi, Quest } from '../data/types.ts';
+import type { MapData, Objective, ObjectiveKind, Poi, Quest } from '../data/types.ts';
 import type { Kit, KitGroup, QuestRoute, RouteStop } from '../engine/questRoute.ts';
 import type { PlanRequest } from '../engine/questWorkerCore.ts';
 import type { AppState } from './state.ts';
@@ -111,6 +111,42 @@ export function candidatePoiIds(data: MapData, selectedTaskIds: string[]): numbe
     for (const o of q.objectives) if (o.kind === 'route') for (const c of o.candidates) out.add(c);
   }
   return [...out];
+}
+
+// 루트가 고르지 않은 후보 지점(설계 6.3: 흐리게 표시). 다른 정류장이 고른 지점은 빼고, 지점마다 한 번만.
+export function otherCandidates(
+  route: QuestRoute,
+  objectives: Map<string, Objective>,
+): Array<{ poiId: number; objectiveId: string }> {
+  const seen = new Set(route.stops.map((s) => s.poiId));
+  const out: Array<{ poiId: number; objectiveId: string }> = [];
+  for (const stop of route.stops) {
+    for (const poiId of objectives.get(stop.objectiveId)?.candidates ?? []) {
+      if (seen.has(poiId)) continue;
+      seen.add(poiId);
+      out.push({ poiId, objectiveId: stop.objectiveId });
+    }
+  }
+  return out;
+}
+
+// 퀘스트 목표를 루트 / 가는 길에 / 레이드 밖으로 나눈다. 빈 묶음은 뺀다.
+const OBJECTIVE_GROUPS: Array<{ kind: ObjectiveKind; title: string }> = [
+  { kind: 'route', title: '루트' },
+  { kind: 'onTheWay', title: '가는 길에' },
+  { kind: 'offRaid', title: '레이드 밖' },
+];
+
+export function objectiveGroups(quest: Quest): Array<{ kind: ObjectiveKind; title: string; objectives: Objective[] }> {
+  return OBJECTIVE_GROUPS.map((g) => ({ ...g, objectives: quest.objectives.filter((o) => o.kind === g.kind) })).filter(
+    (g) => g.objectives.length > 0,
+  );
+}
+
+// 지도에 그릴 탈출구. 루트가 있으면 고른 탈출구 하나만, "모든 탈출구"를 켜면 전부(설계 7).
+export function exitPoisToShow(pois: Poi[], route: QuestRoute | null, showAll: boolean): Poi[] {
+  const exits = pois.filter((p) => p.kind === 'exit');
+  return route && !showAll ? exits.filter((p) => p.id === route.exitPoiId) : exits;
 }
 
 // 한 퀘스트를 "완료로 기록"할 수 있는지. 선택("optional") 목표는 따지지 않는다.

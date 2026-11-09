@@ -38,6 +38,10 @@ export function App() {
       <div className="screen-msg">
         <div className="screen-msg-title">데이터를 불러오지 못했습니다</div>
         <div className="screen-msg-detail">{loadError}</div>
+        {/* 파일이 없거나 서로 다른 빌드면 데이터를 다시 만들어야 한다. 오류 문장에 이미 있으면 되풀이하지 않는다. */}
+        {!loadError.includes('npm run build:data') && (
+          <div className="screen-msg-detail">데이터 파일이 없거나 서로 맞지 않으면 npm run build:data로 다시 만드세요.</div>
+        )}
       </div>
     );
   }

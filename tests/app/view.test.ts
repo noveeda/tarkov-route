@@ -1,16 +1,19 @@
 // tests/app/view.test.ts
-import type { MapData, Objective, Quest } from '../../src/data/types';
+import type { MapData, Objective, Poi, Quest } from '../../src/data/types';
 import type { QuestRoute } from '../../src/engine/questRoute';
 import { reducer, type AppState } from '../../src/app/state';
 import {
   buildIndex,
   candidatePoiIds,
   currentLegIndex,
+  exitPoisToShow,
   floorText,
   kitSections,
   legStates,
   needsReplan,
   nextLegMeters,
+  objectiveGroups,
+  otherCandidates,
   planRequest,
   polylineMeters,
   questCompletion,
@@ -197,6 +200,66 @@ describe('candidatePoiIds', () => {
     } as unknown as MapData;
     expect(candidatePoiIds(data, ['t1', 't2'])).toEqual([5, 6, 7]);
     expect(candidatePoiIds(data, [])).toEqual([]);
+  });
+});
+
+describe('otherCandidates', () => {
+  it('lists the candidates each stop did not choose, once, skipping spots another stop chose', () => {
+    const objectives = new Map([
+      ['a', obj('a', 't1', 'route', { candidates: [10, 20, 21] })],
+      ['b', obj('b', 't1', 'route', { candidates: [11] })],
+      ['c', obj('c', 't2', 'route', { candidates: [30, 10, 31] })],
+    ]);
+    const r = route({
+      stops: [
+        { objectiveId: 'a', taskId: 't1', poiId: 10, approx: false },
+        { objectiveId: 'b', taskId: 't1', poiId: 11, approx: false },
+        { objectiveId: 'c', taskId: 't2', poiId: 31, approx: false },
+      ],
+    });
+    expect(otherCandidates(r, objectives)).toEqual([
+      { poiId: 20, objectiveId: 'a' },
+      { poiId: 21, objectiveId: 'a' },
+      { poiId: 30, objectiveId: 'c' },
+    ]);
+  });
+
+  it('is empty when every stop had a single candidate or the objective is unknown', () => {
+    const objectives = new Map([['a', obj('a', 't1', 'route', { candidates: [10] })]]);
+    expect(otherCandidates(route(), objectives)).toEqual([]);
+  });
+});
+
+describe('objectiveGroups', () => {
+  it('groups objectives as route / on the way / off raid, dropping empty groups', () => {
+    const q = quest('t1', 'A', [
+      obj('w', 't1', 'onTheWay'),
+      obj('r1', 't1', 'route'),
+      obj('g', 't1', 'offRaid', { optional: true }),
+      obj('r2', 't1', 'route'),
+    ]);
+    expect(objectiveGroups(q).map((g) => [g.title, g.objectives.map((o) => o.id)])).toEqual([
+      ['루트', ['r1', 'r2']],
+      ['가는 길에', ['w']],
+      ['레이드 밖', ['g']],
+    ]);
+    expect(objectiveGroups(quest('t2', 'B', [obj('w', 't2', 'onTheWay')])).map((g) => g.title)).toEqual(['가는 길에']);
+    expect(objectiveGroups(quest('t3', 'C'))).toEqual([]);
+  });
+});
+
+describe('exitPoisToShow', () => {
+  const p = (id: number, kind: Poi['kind']) => ({ id, kind, sx: 0, sy: 0, floor: '지상', label: `p${id}` }) as Poi;
+  const pois = [p(0, 'spawn'), p(97, 'exit'), p(98, 'exit'), p(99, 'exit')];
+
+  it('shows every exit before a route exists', () => {
+    expect(exitPoisToShow(pois, null, false).map((x) => x.id)).toEqual([97, 98, 99]);
+  });
+
+  it('shows only the chosen exit once a route exists, unless all exits are asked for', () => {
+    expect(exitPoisToShow(pois, route(), false).map((x) => x.id)).toEqual([99]);
+    expect(exitPoisToShow(pois, route(), true).map((x) => x.id)).toEqual([97, 98, 99]);
+    expect(exitPoisToShow(pois, route({ exitPoiId: null }), false)).toEqual([]);
   });
 });
 

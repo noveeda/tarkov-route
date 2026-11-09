@@ -1,10 +1,19 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MapData, Poi } from '../data/types.ts';
 import { SHORELINE } from '../maps/shoreline.ts';
 import type { AppState } from './state.ts';
-import { candidatePoiIds, legStates, stopMarkers, stopNumber, type DataIndex, type LegState } from './view.ts';
+import {
+  candidatePoiIds,
+  exitPoisToShow,
+  legStates,
+  otherCandidates,
+  stopMarkers,
+  stopNumber,
+  type DataIndex,
+  type LegState,
+} from './view.ts';
 
 type Props = {
   data: MapData;
@@ -51,6 +60,7 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
   const pickRef = useRef(onPickSpawn);
+  const [showAllExits, setShowAllExits] = useState(false);
   useEffect(() => {
     pickRef.current = onPickSpawn;
   }, [onPickSpawn]);
@@ -94,8 +104,8 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
       return m.addTo(layer);
     };
 
-    for (const p of data.pois) {
-      if (p.kind !== 'exit') continue;
+    // 루트가 있으면 고른 탈출구만 보인다. "모든 탈출구"를 켜면 나머지도 작게 보인다.
+    for (const p of exitPoisToShow(data.pois, route, showAllExits)) {
       if (route && route.exitPoiId === p.id) add(p, pin('pin-exit is-chosen', 22, 'EX'), exitTip(p), 500);
       else add(p, pin(p.conditional ? 'pin-exit is-conditional' : 'pin-exit', 12), exitTip(p));
     }
@@ -118,6 +128,12 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
       return;
     }
 
+    // 루트가 고르지 않은 후보 지점은 번호 없이 흐리게 둔다(설계 6.3).
+    for (const c of otherCandidates(route, index.objectives)) {
+      const p = index.pois.get(c.poiId);
+      if (p) add(p, pin('pin-candidate is-other', 10), [p.label, '다른 후보 위치'], -200);
+    }
+
     const states = legStates(route, nextIdx);
     route.legs.forEach((leg, k) => {
       L.polyline(leg.map(latLng), { ...LEG_STYLE[states[k]], interactive: false }).addTo(layer);
@@ -132,17 +148,29 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
       const icon = L.divIcon({ className: `pin pin-stop is-${m.state}`, html: m.label, iconSize: [width, size] });
       add(p, icon, lines, m.state === 'next' ? 1000 : m.state === 'done' ? -100 : 0);
     }
-  }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, nextIdx]);
+  }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, nextIdx, showAllExits]);
 
   return (
     <section className="map-col">
       <div className="map-bar">
         <span className={error ? 'map-bar-msg warn' : 'map-bar-msg'}>{barText(state, error)}</span>
+        {route && (
+          <button type="button" aria-pressed={showAllExits} onClick={() => setShowAllExits((v) => !v)}>
+            모든 탈출구
+          </button>
+        )}
         <button type="button" disabled={spawnPoiId === null} onClick={onResetSpawn}>
           스폰 다시 선택
         </button>
         {/* 완료 목표를 비우는 유일한 방법이라 스폰이 없어도 완료 기록이 있으면 누를 수 있다. */}
-        <button type="button" disabled={spawnPoiId === null && doneObjectiveIds.length === 0} onClick={onEndRaid}>
+        {/* 잘못 누르면 완료 표시가 모두 지워지므로 한 번 더 묻는다. */}
+        <button
+          type="button"
+          disabled={spawnPoiId === null && doneObjectiveIds.length === 0}
+          onClick={() => {
+            if (window.confirm('레이드를 끝낼까요? 이번 레이드의 완료 표시가 모두 지워집니다.')) onEndRaid();
+          }}
+        >
           레이드 종료
         </button>
       </div>

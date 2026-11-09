@@ -9,7 +9,7 @@ type Props = {
   onToggleDone: (objectiveId: string) => void;
 };
 
-// 루트 화면: 정류장 → 탈출구 → 가는 길에 → 도달 불가. 행을 누르면 완료를 바꾼다.
+// 루트 화면: 정류장 → 탈출구 → 가는 길에 → 도달 불가 → 레이드 밖(접힘). 행을 누르면 완료를 바꾼다.
 export function RouteList({ index, state, nextIdx, error, onToggleDone }: Props) {
   const route = state.route;
   if (state.spawnPoiId === null) return <p className="note">지도에서 스폰한 위치를 고르면 루트가 나옵니다.</p>;
@@ -96,6 +96,31 @@ export function RouteList({ index, state, nextIdx, error, onToggleDone }: Props)
             })}
           </ul>
         </>
+      )}
+
+      {route.offRaid.length > 0 && (
+        <details className="offraid">
+          <summary>레이드 밖 {route.offRaid.length}</summary>
+          <ul className="list">
+            {route.offRaid.map((id) => {
+              const o = index.objectives.get(id);
+              return (
+                <li key={id} className="stop">
+                  <div className="stop-static">
+                    <span className="stop-n">--</span>
+                    <span className="stop-body">
+                      <span className="stop-quest">{o && questName(o.taskId)}</span>
+                      <span className="stop-desc">
+                        {o?.description}
+                        {o?.optional && <span className="tag"> 선택</span>}
+                      </span>
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
       )}
     </div>
   );
