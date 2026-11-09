@@ -18,11 +18,9 @@ export function solveOrder(input: OrderInput): OrderResult {
   }
   if (reachable.length <= EXACT_LIMIT) return { ...heldKarp(dist, start, reachable, exits), unreachable };
 
-  const order = twoOpt(dist, start, nearestNeighbour(dist, start, reachable));
-  const last = order[order.length - 1];
-  const exit = nearestExit(dist, last, exits);
-  const total = pathCost(dist, start, order) + (exit === null ? 0 : dist[last][exit]);
-  return { order, exit, total, unreachable };
+  const order = twoOpt(dist, start, nearestNeighbour(dist, start, reachable), exits);
+  const exit = nearestExit(dist, order[order.length - 1], exits);
+  return { order, exit, total: routeCost(dist, start, order, exits), unreachable };
 }
 
 // from에서 가장 가까운 도달 가능 탈출구. 같으면 앞의 것. 없으면 null.
@@ -128,18 +126,25 @@ function pathCost(dist: number[][], start: number, order: number[]): number {
   return total;
 }
 
-// 시작점은 고정, 끝은 자유인 열린 경로에 대한 2-opt. 구간을 뒤집어 총합이 줄면 받아들인다.
+// 2-opt의 목적값: 경로 길이 + 마지막 목표에서 가장 가까운 도달 가능 탈출구까지(없으면 경로 길이만).
+function routeCost(dist: number[][], start: number, order: number[], exits: number[]): number {
+  const last = order[order.length - 1];
+  const exit = nearestExit(dist, last, exits);
+  return pathCost(dist, start, order) + (exit === null ? 0 : dist[last][exit]);
+}
+
+// 시작점은 고정, 끝은 자유인 열린 경로에 대한 2-opt. 구간을 뒤집어 탈출구까지 포함한 총합이 줄면 받아들인다.
 // 행렬이 비대칭일 수 있어 뒤집은 경로 전체를 다시 잰다.
-function twoOpt(dist: number[][], start: number, initial: number[]): number[] {
+function twoOpt(dist: number[][], start: number, initial: number[], exits: number[]): number[] {
   let order = initial;
-  let cost = pathCost(dist, start, order);
+  let cost = routeCost(dist, start, order, exits);
   let improved = true;
   while (improved) {
     improved = false;
     for (let i = 0; i < order.length - 1; i++) {
       for (let j = i + 1; j < order.length; j++) {
         const cand = [...order.slice(0, i), ...order.slice(i, j + 1).reverse(), ...order.slice(j + 1)];
-        const c = pathCost(dist, start, cand);
+        const c = routeCost(dist, start, cand, exits);
         if (c < cost - EPS) {
           order = cand;
           cost = c;

@@ -94,3 +94,29 @@ test('도달 가능한 목표가 없으면 시작점에서 가장 가까운 탈�
   expect(solveOrder({ dist: [[0, I], [I, 0]], start: 0, targets: [1], exits: [] }))
     .toEqual({ order: [], exit: null, total: 0, unreachable: [1] });
 });
+test('근사 해도 탈출구까지 포함한 총합으로 순서를 고친다', () => {
+  // 직선 위: 시작 0, 목표 −1..−4와 1..9(13개), 탈출구 −4.5. 동쪽 끝까지 갔다가 서쪽 탈출구로 가는 22.5가 최적.
+  const xs = [0, -1, -2, -3, -4, 1, 2, 3, 4, 5, 6, 7, 8, 9, -4.5];
+  const dist = xs.map((a) => xs.map((b) => Math.abs(a - b)));
+  const targets = Array.from({ length: 13 }, (_, i) => i + 1);
+  const r = solveOrder({ dist, start: 0, targets, exits: [14] });
+  expect(r.total).toBeCloseTo(22.5);
+  expect(r.exit).toBe(14);
+});
+test('목표 14개 중 2개가 도달 불가면 남은 12개는 정확한 해', () => {
+  // 노드 0 시작, 1~12 목표, 13 탈출구는 1~9 정수 대칭 무작위 비용(시드 2). 14, 15는 어디서도 못 가는 목표.
+  // 이 12개의 최적 총합 26은 별도 완전 탐색(분기 한정)으로 확인했다. 근사 해는 같은 배치에서 27이 나온다.
+  const rand = mulberry32(2);
+  const I = Infinity;
+  const dist = Array.from({ length: 16 }, (_, i) => Array.from({ length: 16 }, (_, j) => (i === j ? 0 : I)));
+  for (let i = 0; i < 14; i++) {
+    for (let j = i + 1; j < 14; j++) dist[i][j] = dist[j][i] = 1 + Math.floor(rand() * 9);
+  }
+  const targets = [1, 2, 3, 4, 5, 6, 14, 7, 8, 9, 10, 11, 12, 15];
+  const r = solveOrder({ dist, start: 0, targets, exits: [13] });
+  expect(r.total).toBe(26);
+  expect(r.exit).toBe(13);
+  expect(r.unreachable).toEqual([14, 15]);
+  expect([...r.order].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  expect(routeCost(dist, 0, r.order, r.exit)).toBe(26);
+});
