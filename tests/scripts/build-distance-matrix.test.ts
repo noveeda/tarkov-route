@@ -16,12 +16,13 @@ const pois = [
   poi(3, 'exit', 4, 4),
   poi(4, 'spawn', 0, 4),
 ];
-const { meta, dist } = buildDistanceMatrix(grid, pois);
+const { meta, dist } = buildDistanceMatrix(grid, pois, '2026-11-10T00:00:00.000Z');
 const n = pois.length;
 const at = (i: number, j: number) => dist[i * n + j];
 
-test('n과 행렬 크기', () => {
+test('n과 행렬 크기, 짝이 되는 quests.json의 빌드 시각', () => {
   expect(meta.n).toBe(n);
+  expect(meta.questsBuiltAt).toBe('2026-11-10T00:00:00.000Z');
   expect(dist.length).toBe(n * n);
 });
 
@@ -53,7 +54,7 @@ test('거리 값', () => {
 test('반경 밖이면 null과 Infinity', () => {
   // 막힌 칸 35개 뒤에야 통과 가능한 칸이 있다. 0번 지점에서 35칸이라 목표 반경 30 밖이다.
   const far = gridFrom(['#'.repeat(35) + '.']);
-  const r = buildDistanceMatrix(far, [poi(0, 'objective', 0, 0), poi(1, 'exit', 35, 0)]);
+  const r = buildDistanceMatrix(far, [poi(0, 'objective', 0, 0), poi(1, 'exit', 35, 0)], '');
   expect(r.meta.snapped[0]).toBeNull();
   expect(r.meta.snapMeters[0]).toBeNull();
   expect(r.meta.snapped[1]).toEqual({ col: 35, row: 0 });
@@ -63,7 +64,7 @@ test('반경 밖이면 null과 Infinity', () => {
 describe('막힌 주머니 안의 지점 (큰 지역까지 16칸)', () => {
   // 0열은 한 칸짜리 주머니, 16~20열이 가장 큰 지역이다. 0열 중심에서 16열 중심까지 16m.
   const pocket = gridFrom(['.' + '#'.repeat(15) + '.....']);
-  const r = buildDistanceMatrix(pocket, [poi(0, 'objective', 0, 0), poi(1, 'spawn', 0, 0), poi(2, 'exit', 20, 0)]);
+  const r = buildDistanceMatrix(pocket, [poi(0, 'objective', 0, 0), poi(1, 'spawn', 0, 0), poi(2, 'exit', 20, 0)], '');
   const d = (i: number, j: number) => r.dist[i * 3 + j];
 
   test('목표는 30m 반경으로 다시 찾아 옮긴다', () => {

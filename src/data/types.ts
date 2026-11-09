@@ -27,9 +27,11 @@ export type MapData = { mapId: 'shoreline'; builtAt: string; source: string; que
 // distance-matrix.json(거리 행렬 메타). 행렬 인덱스 = Poi id.
 // snapped[i]: 지점 i를 옮긴 칸. 옮길 수 없으면 null.
 // snapMeters[i]: 지점 i의 원래 SVG 위치에서 옮긴 칸 중심까지의 직선 거리(m). 옮길 수 없으면 null.
+// questsBuiltAt: 행렬을 만들 때 읽은 quests.json의 builtAt. 앱은 두 파일이 같은 빌드인지 이것으로 확인한다.
 export type MatrixMeta = {
   n: number;
   builtAt: string;
+  questsBuiltAt: string;
   snapped: Array<{ col: number; row: number } | null>;
   snapMeters: Array<number | null>;
 };

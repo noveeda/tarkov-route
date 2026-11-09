@@ -14,6 +14,8 @@ export type LoadedData = { data: MapData; meta: MatrixMeta; dist: Float32Array; 
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+const REBUILD_HINT = 'npm run build:data로 데이터를 다시 만드세요';
+
 // 받기·읽기 실패를 파일 이름을 붙인 오류로 바꾼다.
 async function fetchFile<T>(fetchFn: typeof fetch, baseUrl: string, name: string, read: (res: Response) => Promise<T>): Promise<T> {
   try {
@@ -36,11 +38,26 @@ export async function loadData(fetchFn: typeof fetch, baseUrl: string): Promise<
     json<CostGridMeta>('cost-grid.json'),
     bin('cost-grid.bin'),
   ]);
+  // 행렬 인덱스 = Poi id이므로, quests.json만 다시 만들고 행렬을 안 만들면 엉뚱한 지점끼리 거리를 읽는다.
+  if (meta.n !== data.pois.length) {
+    throw new Error(`distance-matrix.json이 quests.json과 맞지 않음: 지점 ${meta.n}개, quests.json은 ${data.pois.length}개. ${REBUILD_HINT}`);
+  }
+  if (meta.questsBuiltAt !== data.builtAt) {
+    throw new Error(
+      `distance-matrix.json이 다른 quests.json 빌드에서 나옴: ${meta.questsBuiltAt ?? '기록 없음'}, quests.json은 ${data.builtAt}. ${REBUILD_HINT}`,
+    );
+  }
   // Float32 리틀 엔디언, n × n.
   if (distBuf.byteLength !== meta.n * meta.n * 4) {
-    throw new Error(`distance-matrix.bin 크기 불일치: ${distBuf.byteLength} 바이트, 기대값 ${meta.n * meta.n * 4}`);
+    throw new Error(`distance-matrix.bin 크기 불일치: ${distBuf.byteLength} 바이트, 기대값 ${meta.n * meta.n * 4}. ${REBUILD_HINT}`);
   }
-  return { data, meta, dist: new Float32Array(distBuf), grid: parseCostGrid(gridMeta, gridBuf) };
+  let grid: CostGrid;
+  try {
+    grid = parseCostGrid(gridMeta, gridBuf);
+  } catch (err) {
+    throw new Error(`cost-grid.bin: ${errorMessage(err)}. ${REBUILD_HINT}`);
+  }
+  return { data, meta, dist: new Float32Array(distBuf), grid };
 }
 
 export function handlePlan(state: LoadedData, req: PlanRequest): QuestRoute {

@@ -21,7 +21,7 @@ const poi = (id: number, kind: Poi['kind'], col: number): Poi => ({
 const pois: Poi[] = [poi(0, 'spawn', 0), poi(1, 'objective', 3), poi(2, 'objective', 6), poi(3, 'exit', 8)];
 const data: MapData = {
   mapId: 'shoreline',
-  builtAt: '',
+  builtAt: '2026-11-10T00:00:00.000Z',
   source: '',
   pois,
   quests: [
@@ -34,7 +34,7 @@ const data: MapData = {
     },
   ],
 };
-const { meta, dist } = buildDistanceMatrix(grid, pois);
+const { meta, dist } = buildDistanceMatrix(grid, pois, data.builtAt);
 const gridMeta: CostGridMeta = { mapId: 'shoreline', width: 9, height: 3, cellSize: 1, builtAt: '', paintOrder: [] };
 
 const BASE = '/data/shoreline/';
@@ -78,6 +78,26 @@ describe('loadData', () => {
 
   test('JSON이 깨져 있으면 그 파일 이름을 담아 거부한다', async () => {
     await expect(loadData(fakeFetch({ ...files(), 'quests.json': '{' }), BASE)).rejects.toThrow(/quests\.json/);
+  });
+
+  test('행렬의 지점 수가 quests.json과 다르면 build:data 안내와 함께 거부한다', async () => {
+    const other = { ...meta, n: meta.n + 1 };
+    const bigger = new Float32Array(other.n * other.n).buffer;
+    const served = { ...files(), 'distance-matrix.json': JSON.stringify(other), 'distance-matrix.bin': bigger };
+    await expect(loadData(fakeFetch(served), BASE)).rejects.toThrow(/distance-matrix\.json.*quests\.json.*npm run build:data/);
+  });
+
+  test('행렬이 다른 quests.json 빌드에서 나왔으면 build:data 안내와 함께 거부한다', async () => {
+    const stale = { ...meta, questsBuiltAt: '2026-11-01T00:00:00.000Z' };
+    const served = { ...files(), 'distance-matrix.json': JSON.stringify(stale) };
+    await expect(loadData(fakeFetch(served), BASE)).rejects.toThrow(/distance-matrix\.json.*quests\.json.*npm run build:data/);
+  });
+
+  test('격자 바이트 수가 맞지 않으면 cost-grid.bin 이름과 build:data 안내를 담아 거부한다', async () => {
+    const short = grid.costs.slice(1).buffer;
+    await expect(loadData(fakeFetch({ ...files(), 'cost-grid.bin': short }), BASE)).rejects.toThrow(
+      /cost-grid\.bin.*npm run build:data/,
+    );
   });
 
   test('행렬 바이트 수가 n·n·4가 아니면 거부한다', async () => {

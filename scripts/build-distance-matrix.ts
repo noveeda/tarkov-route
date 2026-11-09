@@ -13,7 +13,12 @@ const OBJECTIVE_SNAP_RADIUS_M = 30;
 // dist는 n × n 행 우선. dist[i * n + j] = 지점 i에서 j까지의 환산 거리.
 // 옮긴 지점의 대각선은 0, 스폰끼리와 도달 불가는 Infinity, 옮길 수 없는 지점의 행·열은 대각선까지 Infinity.
 // 다익스트라는 스폰이 아닌 지점에서만 돌리고, 각 쌍은 한 번만 읽어 양쪽에 넣으므로 행렬은 정확히 대칭이다.
-export function buildDistanceMatrix(grid: CostGrid, pois: Poi[]): { meta: MatrixMeta; dist: Float32Array } {
+// questsBuiltAt은 pois를 읽은 quests.json의 builtAt이다.
+export function buildDistanceMatrix(
+  grid: CostGrid,
+  pois: Poi[],
+  questsBuiltAt: string,
+): { meta: MatrixMeta; dist: Float32Array } {
   const n = pois.length;
   const { cellSize } = grid;
   // 1단계와 같이 가장 큰 덩어리 안의 칸으로만 옮긴다.
@@ -52,7 +57,7 @@ export function buildDistanceMatrix(grid: CostGrid, pois: Poi[]): { meta: Matrix
     }
   }
 
-  return { meta: { n, builtAt: new Date().toISOString(), snapped, snapMeters }, dist };
+  return { meta: { n, builtAt: new Date().toISOString(), questsBuiltAt, snapped, snapMeters }, dist };
 }
 
 const OUT_DIR = 'public/data/shoreline';
@@ -62,9 +67,9 @@ function main(): void {
   const gridMeta = JSON.parse(readFileSync(`${OUT_DIR}/cost-grid.json`, 'utf8')) as CostGridMeta;
   const bin = readFileSync(`${OUT_DIR}/cost-grid.bin`);
   const grid = parseCostGrid(gridMeta, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength));
-  const { pois } = JSON.parse(readFileSync(`${OUT_DIR}/quests.json`, 'utf8')) as MapData;
+  const { pois, builtAt } = JSON.parse(readFileSync(`${OUT_DIR}/quests.json`, 'utf8')) as MapData;
 
-  const { meta, dist } = buildDistanceMatrix(grid, pois);
+  const { meta, dist } = buildDistanceMatrix(grid, pois, builtAt);
   writeFileSync(`${OUT_DIR}/distance-matrix.bin`, Buffer.from(dist.buffer));
   writeFileSync(`${OUT_DIR}/distance-matrix.json`, `${JSON.stringify(meta)}\n`);
 

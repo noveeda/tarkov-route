@@ -61,7 +61,7 @@ const data: MapData = {
   ],
 };
 
-const built = buildDistanceMatrix(grid, pois);
+const built = buildDistanceMatrix(grid, pois, data.builtAt);
 const n = pois.length;
 
 // 시험마다 고칠 수 있게 복사본을 만든다.
