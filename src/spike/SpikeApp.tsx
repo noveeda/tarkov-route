@@ -25,6 +25,8 @@ const STORAGE_KEY = 'tarkov-route.spike.points';
 const EMPTY: Points = { start: null, targets: [], exits: [] };
 const ERASE_PX = 12;
 const AMBER = '#e0a526';
+const BASE_PANE = 'spikeBase';
+const GRID_PANE = 'spikeGrid';
 
 const H = SHORELINE.viewBox.height;
 const MAP_BOUNDS: L.LatLngBoundsExpression = [[0, 0], [H, SHORELINE.viewBox.width]];
@@ -120,8 +122,18 @@ export function SpikeApp() {
   const current = result && result.points === points ? result : null;
 
   useEffect(() => {
-    const map = L.map(hostRef.current!, { crs: L.CRS.Simple, minZoom: -2, maxZoom: 3, zoomSnap: 0.25 });
+    const map = L.map(hostRef.current!, {
+      crs: L.CRS.Simple,
+      minZoom: -2,
+      maxZoom: 3,
+      zoomSnap: 0.25,
+      doubleClickZoom: false, // 두 번 누르면 점이 두 개 찍히므로 끈다.
+    });
+    // 쌓는 순서: 지도 그림(300) < 비용 격자(350) < 루트 선(overlayPane 400) < 마커(markerPane 600).
+    map.createPane(BASE_PANE).style.zIndex = '300';
+    map.createPane(GRID_PANE).style.zIndex = '350';
     L.imageOverlay(SHORELINE.svgUrl, MAP_BOUNDS, {
+      pane: BASE_PANE,
       className: 'spike-map',
       attribution: '지도: tarkov.dev (CC BY-NC-SA 4.0)',
     }).addTo(map);
@@ -191,7 +203,7 @@ export function SpikeApp() {
           svgLatLng(0, grid.height * grid.cellSize),
           svgLatLng(grid.width * grid.cellSize, 0),
         ];
-        overlay = L.imageOverlay(url, bounds, { className: 'spike-grid', opacity: 0.45 }).addTo(map);
+        overlay = L.imageOverlay(url, bounds, { pane: GRID_PANE, className: 'spike-grid', opacity: 0.45 }).addTo(map);
       },
       (err: unknown) => setError(`비용 격자 불러오기 실패: ${String(err)}`),
     );
