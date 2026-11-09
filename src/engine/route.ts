@@ -1,4 +1,5 @@
 import type { MapConfig } from '../maps/shoreline';
+import { walkableComponents } from './components';
 import { cellToSvg, gameToSvg, svgToCell } from './coords';
 import { distancesFrom, pathTo, snapToWalkable, type DistanceField } from './dijkstra';
 import type { CostGrid } from './grid';
@@ -33,10 +34,13 @@ export function planRoute(
   exits: RoutePoint[],
 ): PlannedRoute {
   const radius = SNAP_RADIUS_M / grid.cellSize;
+  // 모든 점은 가장 큰 덩어리 안의 칸으로만 옮긴다. 울타리 사이 같은 작은 주머니에 갇히지 않게 하려는 것이다.
+  const { labels, largest } = walkableComponents(grid);
+  const inLargest = (idx: number) => largest !== -1 && labels[idx] === largest;
   const snap = (p: RoutePoint): { cell: Cell | null; moved: boolean } => {
     const { sx, sy } = gameToSvg(map, p.x, p.z);
     const raw = svgToCell(sx, sy, grid.cellSize);
-    const cell = snapToWalkable(grid, raw.col, raw.row, radius);
+    const cell = snapToWalkable(grid, raw.col, raw.row, radius, inLargest);
     return { cell, moved: cell !== null && (cell.col !== raw.col || cell.row !== raw.row) };
   };
 

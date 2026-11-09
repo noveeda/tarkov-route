@@ -1,4 +1,4 @@
-import { costAt, type CostGrid } from './grid';
+import type { CostGrid } from './grid';
 import { MinHeap } from './heap';
 
 // dist: 시작 칸에서의 가중 거리(도달 불가는 Infinity). prev: 직전 칸 인덱스(시작 칸은 -1).
@@ -74,26 +74,33 @@ export function pathTo(field: DistanceField, grid: CostGrid, col: number, row: n
   return path.reverse();
 }
 
-// (col,row)가 막혀 있으면 유클리드 거리 maxRadiusCells 이내(경계 포함)의 가장 가까운 통과 가능 칸으로 옮긴다.
-// 거리가 같으면 row가 작은 쪽, 그다음 col이 작은 쪽. 격자 밖 칸은 고르지 않는다. 없으면 null.
+// (col,row)가 고를 수 없는 칸이면 유클리드 거리 maxRadiusCells 이내(경계 포함)의 가장 가까운 고를 수 있는 칸으로 옮긴다.
+// 고를 수 있는 칸: 격자 안이고 accept(인덱스)가 참인 칸. accept를 주지 않으면 통과 가능한 칸.
+// 거리가 같으면 row가 작은 쪽, 그다음 col이 작은 쪽. 없으면 null. 훑는 범위는 격자 안으로 자르므로 반경이 Infinity여도 끝난다.
 export function snapToWalkable(
   grid: CostGrid,
   col: number,
   row: number,
   maxRadiusCells: number,
+  accept: (idx: number) => boolean = (idx) => grid.costs[idx] !== 0,
 ): { col: number; row: number } | null {
-  if (costAt(grid, col, row) !== 0) return { col, row };
+  const { width, height } = grid;
+  if (col >= 0 && row >= 0 && col < width && row < height && accept(row * width + col)) return { col, row };
   const r = Math.floor(maxRadiusCells);
   const maxD2 = maxRadiusCells * maxRadiusCells;
+  const rowLo = Math.max(0, row - r);
+  const rowHi = Math.min(height - 1, row + r);
+  const colLo = Math.max(0, col - r);
+  const colHi = Math.min(width - 1, col + r);
   let best: { col: number; row: number } | null = null;
   let bestD2 = Infinity;
   // row, col 오름차순으로 훑고 더 가까울 때만 바꾸므로 동점이면 먼저 본 칸이 남는다.
-  for (let dr = -r; dr <= r; dr++) {
-    for (let dc = -r; dc <= r; dc++) {
-      const d2 = dc * dc + dr * dr;
+  for (let rr = rowLo; rr <= rowHi; rr++) {
+    for (let cc = colLo; cc <= colHi; cc++) {
+      const d2 = (cc - col) * (cc - col) + (rr - row) * (rr - row);
       if (d2 > maxD2 || d2 >= bestD2) continue;
-      if (costAt(grid, col + dc, row + dr) === 0) continue;
-      best = { col: col + dc, row: row + dr };
+      if (!accept(rr * width + cc)) continue;
+      best = { col: cc, row: rr };
       bestD2 = d2;
     }
   }
