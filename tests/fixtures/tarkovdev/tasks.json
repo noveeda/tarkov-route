@@ -23,7 +23,7 @@
             "id": "oB1", "type": "findQuestItem", "description": "oB1", "optional": false, "count": 1,
             "questItem": "qi1",
             "possibleLocations": [
-              { "map": "5704e554d2720bac5b8b456e", "positions": [{ "x": 10, "y": 0, "z": 10 }, { "x": 50, "y": -10, "z": 50 }] }
+              { "map": "5704e554d2720bac5b8b456e", "positions": [{ "x": 10, "y": 0, "z": 10 }, { "x": -180, "y": -10, "z": -80 }] }
             ],
             "requiredKeys": [["k1", "k2"]],
             "maps": ["5704e554d2720bac5b8b456e"]
@@ -39,17 +39,20 @@
         "minPlayerLevel": 1, "kappaRequired": false, "wikiLink": "https://wiki/C", "taskRequirements": [],
         "objectives": [
           {
-            "id": "oC0", "type": "giveItem", "description": "oC0", "optional": false, "count": 1,
-            "items": ["i1"], "foundInRaid": false
-          },
-          {
             "id": "oC1", "type": "mark", "description": "oC1", "optional": true, "count": 1,
             "markerItem": "m1",
             "zones": [
-              { "id": "zC", "map": "5704e554d2720bac5b8b456e", "position": { "x": -20, "y": -3, "z": 30 }, "top": -2, "bottom": -4 }
+              { "id": "zC", "map": "5704e554d2720bac5b8b456e", "position": { "x": -20, "y": -48, "z": 30 }, "top": -47, "bottom": -49 }
             ],
             "requiredKeys": null,
             "maps": ["5704e554d2720bac5b8b456e"]
+          },
+          {
+            "id": "oC2", "type": "visit", "description": "oC2", "optional": false,
+            "zones": [
+              { "id": "zCustoms", "map": "56f40101d2720b2a4d8b45d6", "position": { "x": 5, "y": 1, "z": 5 }, "top": 2, "bottom": 0 }
+            ],
+            "maps": ["56f40101d2720b2a4d8b45d6"]
           }
         ]
       },
@@ -57,6 +60,10 @@
         "id": "D", "name": "D name", "trader": "T1", "map": null,
         "minPlayerLevel": 1, "kappaRequired": false, "wikiLink": "https://wiki/D", "taskRequirements": [],
         "objectives": [
+          {
+            "id": "oD0", "type": "giveItem", "description": "oD0", "optional": false, "count": 1,
+            "items": ["i1"], "foundInRaid": false
+          },
           {
             "id": "oD1", "type": "shoot", "description": "oD1", "optional": false, "count": 5,
             "targetNames": ["Savage"], "usingWeapon": [], "wearing": [], "bodyParts": [], "zones": [],

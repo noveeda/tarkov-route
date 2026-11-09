@@ -14,5 +14,8 @@ export type Objective = {
   shoot?: { targets: string[]; count: number; weapons: string[]; wearing: string[][]; zoneNames: string[] };
   exitKey?: string;              // extract 목표의 exitName (번역 전 키)
 };
-export type Quest = { id: string; name: string; trader: string; minPlayerLevel: number; kappa: boolean; wikiLink: string; objectives: Objective[] };
+export type Quest = {
+  id: string; name: string; trader: string; minPlayerLevel: number; kappa: boolean; wikiLink: string; objectives: Objective[];
+  otherMapObjectives: number;    // maps에 쇼어라인이 없어서 뺀 목표 수
+};
 export type MapData = { mapId: 'shoreline'; builtAt: string; source: string; quests: Quest[]; pois: Poi[] };

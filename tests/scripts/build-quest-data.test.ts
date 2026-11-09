@@ -65,8 +65,20 @@ test('한국어 번역과 영어 대체', () => {
 test('층 표시', () => {
   const floorOf = (o: Objective) => o.candidates.map((id) => poi(id).floor);
   expect(floorOf(objective('oA1'))).toEqual(['3층']); // y = 3
-  expect(floorOf(objective('oB1'))).toEqual(['2층', '지하']); // y = 0, y = -10
-  expect(floorOf(objective('oC1'))).toEqual(['지상']); // y = -3
+  // y = 0 → 2층, y = -10이고 서관 지하 범위(x -237~-137, z -104~-68) 안 → 지하
+  expect(floorOf(objective('oB1'))).toEqual(['2층', '지하']);
+  expect(floorOf(objective('oC1'))).toEqual(['지상']); // y = -48, 지하 범위 밖
+  expect(poi(0).floor).toBe('지상'); // 스폰 y = -55, 지하 범위 밖
+});
+
+test('다른 맵 전용 목표는 빼고 개수만 센다', () => {
+  const c = data.quests.find((q) => q.id === 'C');
+  expect(c?.objectives.map((o) => o.id)).toEqual(['oC1']);
+  expect(c?.otherMapObjectives).toBe(1);
+  // maps가 비었거나 없는 목표는 남긴다
+  expect(objective('oB2').type).toBe('giveQuestItem');
+  expect(objective('oE2').type).toBe('giveItem');
+  expect(data.quests.find((q) => q.id === 'E')?.otherMapObjectives).toBe(0);
 });
 
 test('좌표는 gameToSvg 값을 그대로 저장한다', () => {

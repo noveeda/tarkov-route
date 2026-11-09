@@ -83,11 +83,22 @@ function translator(ko: Dict, en: Dict) {
     ko.data[key] ?? fallback?.[key] ?? en.data[key] ?? key;
 }
 
-// tarkov.dev maps.json의 쇼어라인 층 레이어 높이값.
-function floorOf(y: number): Floor {
+// tarkov-dev src/data/maps.json의 쇼어라인 Underground 레이어 bounds. 두 모서리 [x, z]로 정한 축 정렬 사각형이다.
+const UNDERGROUND_BOUNDS: [[number, number], [number, number]][] = [
+  [[-137, -68], [-237, -104]], // 리조트 서관
+  [[-234, -134], [-268, -163]], // 관리동
+];
+
+function inUnderground(x: number, z: number): boolean {
+  return UNDERGROUND_BOUNDS.some(([[x1, z1], [x2, z2]]) =>
+    x >= Math.min(x1, x2) && x <= Math.max(x1, x2) && z >= Math.min(z1, z2) && z <= Math.max(z1, z2));
+}
+
+// tarkov-dev maps.json의 쇼어라인 층 레이어 높이값과 범위.
+function floorOf({ x, y, z }: Vec3): Floor {
   if (y >= 2) return '3층';
   if (y >= -1) return '2층';
-  if (y <= -5) return '지하';
+  if (y <= -5 && inUnderground(x, z)) return '지하';
   return '지상';
 }
 
@@ -132,7 +143,7 @@ export function buildMapData(raw: RawBundle): MapData {
   const addPoi = (kind: PoiKind, position: Vec3, label: string, extra?: Partial<Poi>): number => {
     const { sx, sy } = gameToSvg(SHORELINE, position.x, position.z);
     const id = pois.length;
-    pois.push({ id, kind, sx: round2(sx), sy: round2(sy), floor: floorOf(position.y), label, ...extra });
+    pois.push({ id, kind, sx: round2(sx), sy: round2(sy), floor: floorOf(position), label, ...extra });
     return id;
   };
 
@@ -181,6 +192,8 @@ export function buildMapData(raw: RawBundle): MapData {
     .map((t) => {
       const name = tTask(t.name);
       const trader = raw.traders.data[t.trader];
+      // maps가 없거나 비었으면 어느 맵에서나 하는 목표로 보고 남긴다.
+      const kept = t.objectives.filter((o) => !o.maps?.length || o.maps.includes(map.id));
       return {
         id: t.id,
         name,
@@ -188,7 +201,8 @@ export function buildMapData(raw: RawBundle): MapData {
         minPlayerLevel: t.minPlayerLevel,
         kappa: t.kappaRequired,
         wikiLink: t.wikiLink,
-        objectives: t.objectives.map((o) => buildObjective(o, t, name)),
+        objectives: kept.map((o) => buildObjective(o, t, name)),
+        otherMapObjectives: t.objectives.length - kept.length,
       };
     });
 
