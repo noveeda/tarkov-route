@@ -129,7 +129,7 @@ Escape from Tarkov에서 같은 맵의 퀘스트 여러 개를 레이드 한 번
 |---|---|---|
 | 통과 불가 | `Water`, `Fences`, `Limit`, `Rocks`, `Mines`, `Powerline_Towers`, `Floors-Locked-N`(키가 없을 때) | 막힘 |
 | 보통 | `Roads*`, `Path`, `Pavement*`, `Docks`, `Railroad`, `Base_Terrain` | 비용 1 |
-| 느림 | `Forest` | 비용 1.3 [사용자, 2026-11-09] (시험판에서 조정) |
+| 느림 | `Forest` | 비용 1.5 [사용자, 2026-11-09] (시험판에서 조정) |
 | 건물 | `Small/Medium/Large_Buildings`, `Terminal` | 비용 2로 통과 허용 [사용자, 2026-11-09], 결과를 보고 조정 |
 
 - 격자 크기, 비용 값, 레이어 분류는 시험판에서 정한다.
