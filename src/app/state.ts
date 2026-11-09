@@ -64,7 +64,16 @@ export function reducer(s: AppState, a: Action): AppState {
         : { ...s, completedTaskIds: [...s.completedTaskIds, a.taskId] };
       // 선택하지 않은 퀘스트라면 선택이 그대로이므로 진행 중인 루트를 지우지 않는다.
       if (!s.selectedTaskIds.includes(a.taskId)) return completed;
-      return withSelection(completed, s.selectedTaskIds.filter((x) => x !== a.taskId));
+      // 레이드 중에 기록하므로 스폰은 남기고 루트만 지운다. 화면이 같은 스폰에서 남은 퀘스트로 다시 계산한다.
+      // 대기 요청도 비워서 빠진 퀘스트가 든 이전 결과가 들어오지 못하게 한다. 선택이 비면 스폰도 지운다.
+      const selectedTaskIds = s.selectedTaskIds.filter((x) => x !== a.taskId);
+      return {
+        ...completed,
+        selectedTaskIds,
+        route: null,
+        pendingRequestId: null,
+        spawnPoiId: selectedTaskIds.length > 0 ? s.spawnPoiId : null,
+      };
     }
     case 'endRaid':
       return { ...s, spawnPoiId: null, route: null, doneObjectiveIds: [], pendingRequestId: null };

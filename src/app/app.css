@@ -69,6 +69,16 @@ h4.warn {
   border-right: 1px solid var(--rule);
   display: flex;
   flex-direction: column;
+  padding-top: 0;
+}
+
+/* 퀘스트 목록이 길어도 머리글과 탭은 위에 붙어 있다. */
+.panel-top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  padding: 14px 0 10px;
 }
 
 .panel-right {
@@ -90,7 +100,7 @@ h4.warn {
 
 .tabs {
   display: flex;
-  margin: 10px 0;
+  margin-top: 10px;
 }
 
 .tabs button {
@@ -144,6 +154,10 @@ h4.warn {
 
 .note {
   margin: 6px 0;
+}
+
+.note.warn {
+  color: var(--warn);
 }
 
 .tag {
@@ -217,6 +231,11 @@ h4.warn {
   flex: none;
   width: 22px;
   color: var(--amber);
+}
+
+.stop .stop-n.stop-box {
+  width: auto;
+  text-decoration: none;
 }
 
 .stop-body {

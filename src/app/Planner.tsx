@@ -92,6 +92,7 @@ export function Planner({ data, worker }: Props) {
         state={state}
         tab={tab}
         nextIdx={nextIdx}
+        error={currentError}
         onTab={setTabChoice}
         onSearch={(text) => dispatch({ type: 'setSearch', text })}
         onToggleTask={(taskId) => dispatch({ type: 'toggleTask', taskId })}

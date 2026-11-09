@@ -5,13 +5,15 @@ type Props = {
   index: DataIndex;
   state: AppState;
   nextIdx: number | null;
+  error: string | null;
   onToggleDone: (objectiveId: string) => void;
 };
 
 // 루트 화면: 정류장 → 탈출구 → 가는 길에 → 도달 불가. 행을 누르면 완료를 바꾼다.
-export function RouteList({ index, state, nextIdx, onToggleDone }: Props) {
+export function RouteList({ index, state, nextIdx, error, onToggleDone }: Props) {
   const route = state.route;
   if (state.spawnPoiId === null) return <p className="note">지도에서 스폰한 위치를 고르면 루트가 나옵니다.</p>;
+  if (error) return <p className="note warn">계산 실패: {error}</p>;
   if (!route) return <p className="note">루트 계산 중</p>;
 
   const done = new Set(state.doneObjectiveIds);
@@ -58,7 +60,7 @@ export function RouteList({ index, state, nextIdx, onToggleDone }: Props) {
               return (
                 <li key={id} className={done.has(id) ? 'stop is-done' : 'stop'}>
                   <button type="button" onClick={() => onToggleDone(id)}>
-                    <span className="stop-n">··</span>
+                    <span className="stop-n stop-box">{done.has(id) ? '[x]' : '[ ]'}</span>
                     <span className="stop-body">
                       <span className="stop-quest">{o && questName(o.taskId)}</span>
                       <span className="stop-desc">

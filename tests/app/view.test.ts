@@ -1,7 +1,7 @@
 // tests/app/view.test.ts
 import type { MapData, Objective, Quest } from '../../src/data/types';
 import type { QuestRoute } from '../../src/engine/questRoute';
-import type { AppState } from '../../src/app/state';
+import { reducer, type AppState } from '../../src/app/state';
 import {
   buildIndex,
   candidatePoiIds,
@@ -96,6 +96,15 @@ describe('replanning after restore', () => {
     expect(needsReplan(state({ spawnPoiId: 3, pendingRequestId: 1 }))).toBe(false);
     expect(needsReplan(state({ spawnPoiId: 3, route: route() }))).toBe(false);
     expect(needsReplan(state())).toBe(false);
+  });
+
+  it('re-plans from the same spawn after recording one of several selected quests complete', () => {
+    const inRaid = state({ selectedTaskIds: ['t1', 't2'], spawnPoiId: 3, route: route() });
+    expect(needsReplan(inRaid)).toBe(false);
+    const s = reducer(inRaid, { type: 'markTaskCompleted', taskId: 't1' });
+    expect(needsReplan(s)).toBe(true);
+    expect(s.spawnPoiId).toBe(3);
+    expect(needsReplan(reducer(s, { type: 'markTaskCompleted', taskId: 't2' }))).toBe(false);
   });
 
   it('plans from spawn and quests only, so the same route comes back after a reload', () => {

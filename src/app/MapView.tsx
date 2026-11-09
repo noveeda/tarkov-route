@@ -48,6 +48,7 @@ function exitTip(p: Poi): HTMLElement {
 
 export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onResetSpawn, onEndRaid }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
   const pickRef = useRef(onPickSpawn);
   useEffect(() => {
@@ -69,13 +70,20 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
     L.control.attribution({ prefix: false, position: 'bottomright' }).addAttribution(ATTRIBUTION).addTo(map);
     map.fitBounds(BOUNDS);
     layerRef.current = L.layerGroup().addTo(map);
+    mapRef.current = map;
     return () => {
       map.remove();
       layerRef.current = null;
+      mapRef.current = null;
     };
   }, []);
 
   const { route, spawnPoiId, doneObjectiveIds, selectedTaskIds } = state;
+  const showExitWarning = route?.exitRestrictionMissing ?? false;
+  // 경고 띠가 생기거나 없어지면 지도 칸 높이가 바뀌므로 Leaflet에 알린다.
+  useEffect(() => {
+    mapRef.current?.invalidateSize();
+  }, [showExitWarning]);
   useEffect(() => {
     const layer = layerRef.current;
     if (!layer) return;
@@ -133,11 +141,12 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
         <button type="button" disabled={spawnPoiId === null} onClick={onResetSpawn}>
           스폰 다시 선택
         </button>
-        <button type="button" disabled={spawnPoiId === null} onClick={onEndRaid}>
+        {/* 완료 목표를 비우는 유일한 방법이라 스폰이 없어도 완료 기록이 있으면 누를 수 있다. */}
+        <button type="button" disabled={spawnPoiId === null && doneObjectiveIds.length === 0} onClick={onEndRaid}>
           레이드 종료
         </button>
       </div>
-      {route?.exitRestrictionMissing && (
+      {showExitWarning && (
         <div className="map-warn">경고: 퀘스트가 지정한 탈출구를 지도에서 찾지 못해 일반 탈출구 중에서 골랐습니다.</div>
       )}
       <div ref={hostRef} className="map-host" />
