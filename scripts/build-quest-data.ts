@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Floor, MapData, Objective, Poi, PoiKind, Quest } from '../src/data/types.ts';
 import { gameToSvg } from '../src/engine/coords.ts';
-import { SHORELINE } from '../src/maps/shoreline.ts';
+import { SHORELINE, SHORELINE_EXIT_REQUIREMENTS } from '../src/maps/shoreline.ts';
 
 // json.tarkov.dev/regular 원본 중 이 스크립트가 읽는 필드만 적는다. 문자열 이름·설명은 번역 키다.
 type Vec3 = { x: number; y: number; z: number };
@@ -126,6 +126,16 @@ function candidatePositions(o: RawObjective, mapId: string): { zoneId?: string; 
   return out;
 }
 
+// 기본 후보로 쓸 수 없는 탈출구의 이유들. 빈 배열이면 조건 없는 탈출구다.
+function exitConditionReasons(e: RawExtract): string[] {
+  const reasons: string[] = [];
+  if (e.switches.length > 0) reasons.push('스위치 필요');
+  if (e.transferItem) reasons.push('통행료 필요');
+  if (/coop/i.test(e.name)) reasons.push('협동 탈출(스캐브 필요)');
+  if (SHORELINE_EXIT_REQUIREMENTS[e.name]) reasons.push(SHORELINE_EXIT_REQUIREMENTS[e.name]);
+  return reasons;
+}
+
 export function buildMapData(raw: RawBundle): MapData {
   const map = Object.values(raw.maps.data.maps).find((m) => m.normalizedName === MAP_NAME);
   if (!map) throw new Error(`maps.json에 ${MAP_NAME} 맵이 없음`);
@@ -208,9 +218,11 @@ export function buildMapData(raw: RawBundle): MapData {
 
   for (const e of map.extracts) {
     if (e.faction !== 'pmc' && e.faction !== 'shared') continue;
+    const reasons = exitConditionReasons(e);
     addPoi('exit', e.position, tMap(e.name), {
-      conditional: e.switches.length > 0 || Boolean(e.transferItem),
+      conditional: reasons.length > 0,
       exitKey: e.name,
+      ...(reasons.length > 0 && { conditionReason: reasons.join(' · ') }),
     });
   }
 

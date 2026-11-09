@@ -19,9 +19,22 @@ test('쇼어라인 관련 퀘스트만', () => {
   expect(data.quests.map(q => q.id).sort()).toEqual(['A', 'B', 'C', 'E']);
 });
 
-test('PMC 플레이어 스폰 2개, PMC/shared 탈출구 2개', () => {
+const exits = () => data.pois.filter(p => p.kind === 'exit');
+
+test('PMC 플레이어 스폰 2개, PMC/shared 탈출구 5개', () => {
   expect(data.pois.filter(p => p.kind === 'spawn')).toHaveLength(2);
-  expect(data.pois.filter(p => p.kind === 'exit').map(p => p.conditional)).toEqual([false, true]);
+  expect(exits().map(p => p.conditional)).toEqual([false, true, true, true, true]);
+});
+
+test('조건부 탈출구의 이유', () => {
+  expect(exits().map(p => [p.exitKey, p.conditionReason])).toEqual([
+    ['Alpinist', undefined], // 조건 없음
+    ['Shared Gate', '스위치 필요'],
+    ['Smugglers_Trail_coop', '협동 탈출(스캐브 필요)'],
+    ['RedRebel_alp', '레드 레벨 + 파라코드 필요'], // SHORELINE_EXIT_REQUIREMENTS
+    ['Paid Gate', '스위치 필요 · 통행료 필요'],
+  ]);
+  expect(exits()[0]).not.toHaveProperty('conditionReason');
 });
 
 test('지점 번호는 스폰 → 목표 후보 → 탈출구 순서로 0부터', () => {
@@ -59,7 +72,9 @@ test('한국어 번역과 영어 대체', () => {
   expect(quest('C')?.name).toBe('Quest C');
   expect(quest('A')?.trader).toBe('프라퍼');
   expect(objective('oA1').description).toBe('A 지점 방문');
-  expect(data.pois.filter(p => p.kind === 'exit').map(p => p.label)).toEqual(['알피니스트', 'Shared Gate (EN)']);
+  expect(exits().map(p => p.label)).toEqual(
+    ['알피니스트', 'Shared Gate (EN)', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate'],
+  );
 });
 
 test('층 표시', () => {
@@ -69,6 +84,7 @@ test('층 표시', () => {
   expect(floorOf(objective('oB1'))).toEqual(['2층', '지하']);
   expect(floorOf(objective('oC1'))).toEqual(['지상']); // y = -48, 지하 범위 밖
   expect(poi(0).floor).toBe('지상'); // 스폰 y = -55, 지하 범위 밖
+  expect(exits()[3].floor).toBe('지상'); // RedRebel_alp y = -3, 지하 범위 밖
 });
 
 test('다른 맵 전용 목표는 빼고 개수만 센다', () => {
@@ -88,7 +104,9 @@ test('좌표는 gameToSvg 값을 그대로 저장한다', () => {
 });
 
 test('탈출구는 원본 이름 키를 exitKey로 갖는다', () => {
-  expect(data.pois.filter(p => p.kind === 'exit').map(p => p.exitKey)).toEqual(['Alpinist', 'Shared Gate']);
+  expect(exits().map(p => p.exitKey)).toEqual(
+    ['Alpinist', 'Shared Gate', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate'],
+  );
 });
 
 test('마커 아이템과 사격 조건', () => {

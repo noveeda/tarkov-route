@@ -2,7 +2,10 @@
 
 export type Floor = '지상' | '2층' | '3층' | '지하';
 export type PoiKind = 'spawn' | 'objective' | 'exit';
-export type Poi = { id: number; kind: PoiKind; sx: number; sy: number; floor: Floor; label: string; conditional?: boolean; exitKey?: string };
+export type Poi = {
+  id: number; kind: PoiKind; sx: number; sy: number; floor: Floor; label: string; conditional?: boolean; exitKey?: string;
+  conditionReason?: string;      // 조건부 탈출구의 이유(여러 개면 " · "로 이음). 조건 없는 탈출구에는 없음
+};
 export type ObjectiveKind = 'route' | 'onTheWay' | 'offRaid';
 export type ItemRef = { id: string; name: string; count: number };
 export type FindItemRef = ItemRef & { fir: boolean };
@@ -10,6 +13,7 @@ export type Objective = {
   id: string; taskId: string; type: string; kind: ObjectiveKind; description: string; optional: boolean;
   candidates: number[];          // Poi id 목록 (kind 'route'일 때만 비어 있지 않음)
   keys: string[][];              // 바깥 AND, 안쪽 OR. 아이템 한국어 이름
+  // plantItems/findItems는 대안 목록이다: 그중 아무 아이템 하나를 각자의 count만큼.
   markerItem?: ItemRef; plantItems?: ItemRef[]; findItems?: FindItemRef[];
   shoot?: { targets: string[]; count: number; weapons: string[]; wearing: string[][]; zoneNames: string[] };
   exitKey?: string;              // extract 목표의 exitName (번역 전 키)
