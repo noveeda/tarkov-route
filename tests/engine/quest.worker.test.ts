@@ -1,0 +1,177 @@
+// tests/engine/quest.worker.test.ts
+import { buildDistanceMatrix } from '../../scripts/build-distance-matrix';
+import type { MapData, Poi } from '../../src/data/types';
+import type { CostGridMeta } from '../../src/engine/grid';
+import { planQuestRoute } from '../../src/engine/questRoute';
+import {
+  createHandler,
+  handlePlan,
+  loadData,
+  type LoadedData,
+  type PlanRequest,
+  type WorkerResponse,
+} from '../../src/engine/questWorkerCore';
+import { gridFrom } from './helpers';
+
+// 9 × 3 빈 격자. 스폰(왼쪽) → 목표 두 개 → 탈출구(오른쪽).
+const grid = gridFrom(['.........', '.........', '.........']);
+const poi = (id: number, kind: Poi['kind'], col: number): Poi => ({
+  id, kind, sx: col + 0.5, sy: 1.5, floor: '지상', label: `p${id}`,
+});
+const pois: Poi[] = [poi(0, 'spawn', 0), poi(1, 'objective', 3), poi(2, 'objective', 6), poi(3, 'exit', 8)];
+const data: MapData = {
+  mapId: 'shoreline',
+  builtAt: '',
+  source: '',
+  pois,
+  quests: [
+    {
+      id: 'q1', name: 'q1', trader: 't', minPlayerLevel: 1, kappa: false, wikiLink: '', otherMapObjectives: 0,
+      objectives: [
+        { id: 'o1', taskId: 'q1', type: 'visit', kind: 'route', description: '', optional: false, candidates: [1], keys: [] },
+        { id: 'o2', taskId: 'q1', type: 'visit', kind: 'route', description: '', optional: false, candidates: [2], keys: [] },
+      ],
+    },
+  ],
+};
+const { meta, dist } = buildDistanceMatrix(grid, pois);
+const gridMeta: CostGridMeta = { mapId: 'shoreline', width: 9, height: 3, cellSize: 1, builtAt: '', paintOrder: [] };
+
+const BASE = '/data/shoreline/';
+
+function files(): Record<string, BodyInit> {
+  return {
+    'quests.json': JSON.stringify(data),
+    'distance-matrix.json': JSON.stringify(meta),
+    'distance-matrix.bin': dist.slice().buffer,
+    'cost-grid.json': JSON.stringify(gridMeta),
+    'cost-grid.bin': grid.costs.slice().buffer,
+  };
+}
+
+// baseUrl 아래 파일만 내주고, 없는 파일은 404.
+function fakeFetch(served: Record<string, BodyInit>): typeof fetch {
+  return (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    const name = url.startsWith(BASE) ? url.slice(BASE.length) : null;
+    if (name === null || !(name in served)) return new Response('not found', { status: 404 });
+    return new Response(served[name]);
+  }) as typeof fetch;
+}
+
+const loaded = (): LoadedData => ({ data, meta, dist, grid });
+
+describe('loadData', () => {
+  test('다섯 파일을 받아 MapData·행렬·격자로 만든다', async () => {
+    const state = await loadData(fakeFetch(files()), BASE);
+    expect(state.data).toEqual(data);
+    expect(state.meta).toEqual(meta);
+    expect(state.dist).toEqual(dist);
+    expect(state.grid).toEqual(grid);
+  });
+
+  test('파일 하나가 404면 그 파일 이름을 담아 거부한다', async () => {
+    const served = files();
+    delete served['cost-grid.bin'];
+    await expect(loadData(fakeFetch(served), BASE)).rejects.toThrow(/cost-grid\.bin.*404/);
+  });
+
+  test('JSON이 깨져 있으면 그 파일 이름을 담아 거부한다', async () => {
+    await expect(loadData(fakeFetch({ ...files(), 'quests.json': '{' }), BASE)).rejects.toThrow(/quests\.json/);
+  });
+
+  test('행렬 바이트 수가 n·n·4가 아니면 거부한다', async () => {
+    const short = dist.slice(0, dist.length - 1).buffer;
+    await expect(loadData(fakeFetch({ ...files(), 'distance-matrix.bin': short }), BASE)).rejects.toThrow(
+      /distance-matrix\.bin/,
+    );
+  });
+});
+
+describe('handlePlan', () => {
+  test('인자를 그대로 넘겨 planQuestRoute 결과를 돌려준다', () => {
+    const req: PlanRequest = { type: 'plan', requestId: 7, spawnPoiId: 0, taskIds: ['q1'], doneObjectiveIds: ['o1'] };
+    const route = handlePlan(loaded(), req);
+    expect(route).toEqual(planQuestRoute(data, meta, dist, grid, 0, ['q1'], ['o1']));
+    // 완료한 o1은 빠지고 o2만 간다.
+    expect(route.spawnPoiId).toBe(0);
+    expect(route.stops.map((s) => s.objectiveId)).toEqual(['o2']);
+    expect(route.exitPoiId).toBe(3);
+  });
+});
+
+describe('createHandler', () => {
+  function deferred() {
+    let resolve!: (s: LoadedData) => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<LoadedData>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const req = (requestId: number, extra?: Partial<PlanRequest>): PlanRequest => ({
+    type: 'plan', requestId, spawnPoiId: 0, taskIds: ['q1'], doneObjectiveIds: [], ...extra,
+  });
+
+  test('로드 전 요청은 모아 두었다가 ready 다음에 순서대로 답한다', async () => {
+    const posted: WorkerResponse[] = [];
+    const load = deferred();
+    const onPlan = createHandler((m) => posted.push(m), load.promise);
+    onPlan(req(1));
+    onPlan(req(2, { doneObjectiveIds: ['o1'] }));
+    await flush();
+    expect(posted).toEqual([]);
+
+    load.resolve(loaded());
+    await flush();
+    expect(posted.map((m) => m.type)).toEqual(['ready', 'result', 'result']);
+    const [ready, r1, r2] = posted;
+    expect(ready).toEqual({ type: 'ready', data });
+    if (r1.type !== 'result' || r2.type !== 'result') throw new Error('unreachable');
+    expect(r1.requestId).toBe(1);
+    expect(r1.route.stops.map((s) => s.objectiveId)).toEqual(['o1', 'o2']);
+    expect(r1.ms).toBeGreaterThanOrEqual(0);
+    expect(r2.requestId).toBe(2);
+    expect(r2.route.stops.map((s) => s.objectiveId)).toEqual(['o2']);
+
+    // 로드 뒤에 온 요청도 답한다.
+    onPlan(req(3));
+    await flush();
+    expect(posted).toHaveLength(4);
+    expect(posted[3]).toMatchObject({ type: 'result', requestId: 3 });
+  });
+
+  test('handlePlan이 던지면 requestId를 담은 error로 답하고 다음 요청을 계속 받는다', async () => {
+    const posted: WorkerResponse[] = [];
+    // 행렬은 도달 가능하다는데 격자는 전부 막혀서 A*가 실패한다(빌드 불일치).
+    const blocked = gridFrom(['#########', '#########', '#########']);
+    const load = deferred();
+    const onPlan = createHandler((m) => posted.push(m), load.promise);
+    load.resolve({ ...loaded(), grid: blocked });
+    await flush();
+    onPlan(req(5));
+    onPlan(req(6, { taskIds: [] }));
+    await flush();
+    expect(posted[1]).toEqual({ type: 'error', requestId: 5, message: expect.stringContaining('경로 없음') });
+    // 퀘스트 없이 탈출구로만 가는 요청도 같은 이유로 실패한다. 중요한 건 응답이 온다는 것.
+    expect(posted[2]).toMatchObject({ type: 'error', requestId: 6 });
+  });
+
+  test('로드가 실패하면 requestId 없는 error를 보내고, 이후 요청에는 "데이터를 불러오지 못했습니다"로 답한다', async () => {
+    const posted: WorkerResponse[] = [];
+    const load = deferred();
+    const onPlan = createHandler((m) => posted.push(m), load.promise);
+    onPlan(req(1));
+    load.reject(new Error('cost-grid.bin 불러오기 실패: HTTP 404'));
+    await flush();
+    onPlan(req(2));
+    await flush();
+    expect(posted).toEqual([
+      { type: 'error', message: 'cost-grid.bin 불러오기 실패: HTTP 404' },
+      { type: 'error', requestId: 1, message: '데이터를 불러오지 못했습니다' },
+      { type: 'error', requestId: 2, message: '데이터를 불러오지 못했습니다' },
+    ]);
+  });
+});
