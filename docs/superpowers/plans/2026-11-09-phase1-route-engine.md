@@ -22,7 +22,7 @@
 - 지도 SVG 출처: `https://assets.tarkov.dev/maps/svg/Shoreline.svg` (CC BY-NC-SA 4.0). 내려받은 원본은 `data/raw/`에 두고 git에 넣지 않는다.
 - 쇼어라인 맵 설정 값(설계 5.2, tarkov-dev `maps.json`): `bounds = [[504, -415], [-1056, 618]]`, `coordinateRotation = 180`, `transform = [0.16, 83.2, 0.16, 111.1]`, SVG viewBox `0 0 1559.5717 1032.4935`
 - 게임 좌표 `(x, z)`를 SVG 좌표로 바꾸는 식(rotation 180 기준): `svgX = bounds[0][0] − x`, `svgY = z − bounds[0][1]`. 즉 쇼어라인은 `svgX = 504 − x`, `svgY = z + 415`이고, SVG 1단위는 1m로 본다.
-- 비용 인코딩(`Uint8`): `0` = 통과 불가, `10` = 보통(비용 1), `15` = 숲(비용 1.5), `30` = 건물(비용 3)
+- 비용 인코딩(`Uint8`): `0` = 통과 불가, `10` = 보통(비용 1), `13` = 숲(비용 1.3), `20` = 건물(비용 2)
 - 격자 해상도 기본값: 1칸 = 1m (`cellSize = 1`)
 - 8방향 이동. 대각선으로 갈 때 양옆 두 칸 중 하나라도 막혀 있으면 갈 수 없다(모서리 뚫기 금지).
 - 방문 순서: 목표 12개 이하면 정확한 해(Held-Karp), 13개 이상이면 근사 해(최근접 이웃 + 2-opt)
@@ -70,7 +70,7 @@
 **Interfaces:**
 - Produces:
   - `type MapConfig = { id: string; svgUrl: string; bounds: [[number, number], [number, number]]; rotation: 180; viewBox: { width: number; height: number } }`
-  - `type LayerRule = { ids: string[]; cost: 0 | 10 | 15 | 30; strokeWidth?: number }`
+  - `type LayerRule = { ids: string[]; cost: 0 | 10 | 13 | 20; strokeWidth?: number }`
   - `SHORELINE: MapConfig`, `SHORELINE_PAINT_ORDER: LayerRule[]` (`src/maps/shoreline.ts`)
   - `gameToSvg(map: MapConfig, x: number, z: number): { sx: number; sy: number }`
   - `svgToGame(map: MapConfig, sx: number, sy: number): { x: number; z: number }`
@@ -117,11 +117,11 @@ Expected: FAIL (모듈 없음)
 | 순서 | ids | cost | strokeWidth |
 |---|---|---|---|
 | 1 | `Base_Terrain` | 10 | |
-| 2 | `Forest` | 15 | |
+| 2 | `Forest` | 13 | |
 | 3 | `Rocks` | 0 | |
 | 4 | `Water` | 0 | |
 | 5 | `Roads`, `Roads_Unpaved`, `Roads_Small`, `Roads_Medium`, `Path`, `Pavement`, `Pavement_over_Rocks`, `Docks`, `Railroad` | 10 | |
-| 6 | `Small_Buildings`, `Medium_Buildings`, `Large_Buildings`, `Terminal` | 30 | |
+| 6 | `Small_Buildings`, `Medium_Buildings`, `Large_Buildings`, `Terminal` | 20 | |
 | 7 | `Floors-Locked-1`, `Powerline_Towers`, `Mines` | 0 | |
 | 8 | `Fences`, `Limit` | 0 | 1.5 |
 
@@ -180,10 +180,10 @@ const svg = readFileSync('tests/fixtures/mini.svg', 'utf8');
 const grid = buildCostGrid(svg, { width: 10, height: 10 }, SHORELINE_PAINT_ORDER, 1);
 
 test('크기', () => { expect([grid.width, grid.height]).toEqual([10, 10]); });
-test('숲은 15', () => { expect(costAt(grid, 2, 2)).toBe(15); });
+test('숲은 13', () => { expect(costAt(grid, 2, 2)).toBe(13); });
 test('물은 막힘', () => { expect(costAt(grid, 9, 4)).toBe(0); });
 test('물 위 부두는 덮어써서 10', () => { expect(costAt(grid, 7, 2)).toBe(10); });
-test('건물은 30', () => { expect(costAt(grid, 1, 7)).toBe(30); });
+test('건물은 20', () => { expect(costAt(grid, 1, 7)).toBe(20); });
 test('fill 없는 담장 선도 strokeWidth로 막힘', () => { expect(costAt(grid, 5, 7)).toBe(0); });
 test('그 밖의 지형은 10', () => { expect(costAt(grid, 8, 8)).toBe(10); });
 test('격자 밖은 0', () => { expect(costAt(grid, -1, 0)).toBe(0); });
@@ -213,7 +213,7 @@ Expected: PASS (8개)
 - [ ] **Step 6: 실제 쇼어라인으로 실행한다**
 
 Run: `npm run build:grid`
-Expected: `public/data/shoreline/cost-grid.bin` 크기가 `1560 × 1033 = 1,611,480` 바이트이고, 출력에 비용 0, 10, 15, 30이 모두 0보다 큰 칸 수로 나온다.
+Expected: `public/data/shoreline/cost-grid.bin` 크기가 `1560 × 1033 = 1,611,480` 바이트이고, 출력에 비용 0, 10, 13, 20이 모두 0보다 큰 칸 수로 나온다.
 
 - [ ] **Step 7: 커밋한다**
 
@@ -244,7 +244,7 @@ git commit -m "feat: build Shoreline cost grid from SVG layers"
 
 `tests/engine/heap.test.ts`: `[5, 1, 4, 1, 3]` 우선순위로 넣고 꺼내면 우선순위 순서(1, 1, 3, 4, 5)대로 나오고 `size`가 0이 된다.
 
-`tests/engine/dijkstra.test.ts`는 문자열로 만든 작은 격자를 쓴다(`.` = 10, `#` = 0, `f` = 15). 테스트 안에 `gridFrom(rows: string[]): CostGrid` 도우미를 둔다.
+`tests/engine/dijkstra.test.ts`는 문자열로 만든 작은 격자를 쓴다(`.` = 10, `#` = 0, `f` = 13). 테스트 안에 `gridFrom(rows: string[]): CostGrid` 도우미를 둔다.
 ```ts
 test('빈 격자에서 직선 거리', () => {
   const g = gridFrom(['.....']);
@@ -261,9 +261,9 @@ test('대각선 모서리 뚫기 금지', () => {
   const g = gridFrom(['.#', '#.']);
   expect(distancesFrom(g, 0, 0).dist[3]).toBe(Infinity);
 });
-test('숲은 1.5배', () => {
+test('숲은 1.3배', () => {
   const g = gridFrom(['.ff']);
-  expect(distancesFrom(g, 0, 0).dist[2]).toBeCloseTo(1.25 + 1.5);
+  expect(distancesFrom(g, 0, 0).dist[2]).toBeCloseTo(1.15 + 1.3);
 });
 test('경로 복원', () => {
   const g = gridFrom(['...']);
@@ -430,7 +430,7 @@ test('벽 너머 목표를 돌아서 방문하고 탈출', () => {
 test('숲을 지나면 환산 거리만 늘고 실제 길이는 그대로', () => {
   const r = planRoute(TEST_MAP, gridFrom(['.ff']), at(0, 0), [at(2, 0)], []);
   expect(r.totalMeters).toBeCloseTo(2);
-  expect(r.totalCost).toBeCloseTo(2.75);
+  expect(r.totalCost).toBeCloseTo(2.45);
 });
 test('막힌 칸에 찍힌 시작점은 옮기고 snapped에 -1', () => {
   const r = planRoute(TEST_MAP, gridFrom(['#....']), at(0, 0), [at(4, 0)], []);
@@ -488,7 +488,7 @@ git commit -m "feat: solve visit order and exit, add planRoute"
 - 상단 도구 막대에서 모드를 고른다: `시작점`(하나만), `목표`(여러 개), `탈출구`(여러 개), `지우기`. 지도를 클릭하면 그 모드의 점이 생긴다. 점은 게임 좌표로 저장한다.
 - `계산` 버튼을 누르면 Worker에 보낸다. 결과 경로는 구간마다 앰버 실선으로 그리고, 목표에 방문 순서 번호를 붙이고, 고른 탈출구를 녹색으로 강조한다. 도달 불가 점은 빨간 테두리로, 옮겨진 점은 원래 위치에서 옮긴 위치로 점선을 긋는다.
 - 계산 시간(ms), 실제 이동 거리(`totalMeters`, m), 환산 거리(`totalCost`)를 표시한다.
-- `비용 격자 보기` 토글: 격자를 캔버스로 그려 반투명 오버레이로 겹친다(0 = 빨강, 10 = 투명, 15 = 초록, 30 = 파랑). 레이어 분류 문제를 눈으로 찾기 위한 것이다.
+- `비용 격자 보기` 토글: 격자를 캔버스로 그려 반투명 오버레이로 겹친다(0 = 빨강, 10 = 투명, 13 = 초록, 20 = 파랑). 레이어 분류 문제를 눈으로 찾기 위한 것이다.
 - 점 배치를 `localStorage`에 저장하고 다시 불러온다(새로고침 후에도 같은 시나리오를 다시 계산할 수 있게).
 
 - [ ] **Step 1: Worker와 화면을 구현한다**
