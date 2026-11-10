@@ -38,7 +38,3 @@
   grid-template-rows: minmax(0, 1fr) auto;
   grid-template-areas: 'map' 'panel';
 }
-
-.is-preview .map-empty {
-  margin-bottom: 16px;
-}
