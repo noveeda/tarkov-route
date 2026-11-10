@@ -16,6 +16,7 @@ type Props = {
   kit?: ReactNode;
   nextIdx: number | null;
   error: string | null;
+  mapSelect: ReactNode;
   onTab: (tab: Tab) => void;
   onSearch: (text: string) => void;
   onToggleTask: (taskId: string) => void;
@@ -24,12 +25,15 @@ type Props = {
 
 // 왼쪽 패널: 퀘스트 고르기 | 루트 정류장 목록. 세로 배치에서는 지도 아래 탭 패널이 되고 준비물 탭이 붙는다.
 export function QuestPanel(props: Props) {
-  const { data, index, state, tabs, tab, completion, kit, nextIdx, error, onTab, onSearch, onToggleTask, onToggleDone } = props;
+  const { data, index, state, tabs, tab, completion, kit, nextIdx, error, mapSelect, onTab, onSearch, onToggleTask, onToggleDone } = props;
   return (
     <aside className="panel panel-left">
       <div className="panel-top">
         <div className="panel-head">
-          <span>SHORELINE · PMC</span>
+          <span className="panel-head-map">
+            {mapSelect}
+            <span>· PMC</span>
+          </span>
           <span className="panel-head-count">선택 {state.selectedTaskIds.length}</span>
         </div>
         <div className="tabs" role="tablist">

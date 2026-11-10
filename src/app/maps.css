@@ -1,0 +1,33 @@
+/* 맵 선택과 지도만 보는 화면. 색과 모양은 app.css의 PDA 토큰을 따른다. */
+.panel-head-map {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-select {
+  background: var(--bg);
+  color: var(--amber);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  padding: 1px 4px;
+  cursor: pointer;
+}
+
+.map-select:hover,
+.map-select:focus-visible {
+  border-color: var(--amber);
+  outline: none;
+}
+
+.map-select option {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.map-empty {
+  margin: 16px 0 0;
+  color: var(--muted);
+}
