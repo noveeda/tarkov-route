@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type Ref } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
 import { imageCredit, WIKI_CREDIT, type CardContent } from './guideCard.ts';
 import { Lightbox } from './Lightbox.tsx';
 import { stopNumber } from './view.ts';
@@ -38,6 +38,13 @@ export function GuideCard({ content, contentKey, pinned, style, ref, onClose, on
 function CardBody({ c, pinned, onClose, onPin }: { c: CardContent; pinned: boolean; onClose: () => void; onPin: () => void }) {
   const [sel, setSel] = useState(0);
   const [zoom, setZoom] = useState<number | null>(null); // 크게 보는 사진의 순번
+  const zoomRef = useRef<HTMLButtonElement>(null);
+  // 크게 보기를 닫을 때 다른 사진으로 넘겨 두었으면 사진 칸(figure, key에 sel)이 새로 그려져 연 버튼이 사라진다.
+  // 그래서 닫은 뒤 새 버튼에 초점을 준다. 이 effect는 Lightbox의 정리(#root inert 해제)보다 늦게 돈다.
+  const [closedCount, setClosedCount] = useState(0);
+  useEffect(() => {
+    if (closedCount > 0) zoomRef.current?.focus();
+  }, [closedCount]);
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const [expanded, setExpanded] = useState(false);
   const img = c.images[sel] ?? null;
@@ -72,6 +79,7 @@ function CardBody({ c, pinned, onClose, onPin }: { c: CardContent; pinned: boole
             <div className="gc-photo-fail">사진을 불러오지 못했습니다</div>
           ) : (
             <button
+              ref={zoomRef}
               type="button"
               className="gc-zoom"
               aria-label="사진 크게 보기"
@@ -130,6 +138,7 @@ function CardBody({ c, pinned, onClose, onPin }: { c: CardContent; pinned: boole
             // 크게 보다 넘긴 사진을 카드에서도 고른다
             setSel(zoom);
             setZoom(null);
+            setClosedCount((n) => n + 1);
           }}
         />
       )}

@@ -1061,6 +1061,7 @@ input:focus-visible {
   align-items: center;
   justify-content: center;
   padding: 16px;
+  overflow: auto; /* 캡션이 길어 패널이 화면보다 커져도 이전·다음까지 닿게 */
   background: rgba(18, 17, 16, 0.92);
 }
 
