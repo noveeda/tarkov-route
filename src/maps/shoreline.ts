@@ -18,12 +18,29 @@ export const SHORELINE: MapConfig = {
   viewBox: { width: 1559.5717, height: 1032.4935 },
 };
 
-// 원본 데이터(switches, transferItem)에 드러나지 않는 탈출 조건. 키는 탈출구 원본 name.
-// Alpinist = Cliff Descent, RedRebel_alp = Climber's Trail.
+// 탈출구·맵 이동 조건 표. 출처: EFT Library(eftlibrary.com/map-of-tarkov/shoreline), 2026-11-10 확인.
+// 어떤 탈출구가 있고 조건이 무엇인지는 이 표를 따른다. 위치는 tarkov.dev 원본 그대로다.
+
+// 지금 게임에 없거나 PMC가 쓸 수 없는 탈출구. 지점으로 만들지 않는다. 키는 탈출구 원본 name.
+// Alpinist = Cliff Descent.
+export const SHORELINE_EXIT_EXCLUDED: ReadonlySet<string> = new Set(['Alpinist', 'Rock Passage', 'CCP Temporary']);
+
+// 조건부 탈출구의 조건. 여기 있는 탈출구는 원본(switches, transferItem)에서 만든 이유 대신 이 문구만 쓴다.
+// RedRebel_alp = Climber's Trail, Shorl_V-Ex = Road to North V-Ex, shoreline_secret_heartbeat = Mountain Bunker.
 export const SHORELINE_EXIT_REQUIREMENTS: Record<string, string> = {
-  Alpinist: '레드 레벨 + 파라코드 필요 · 방탄복 착용 불가',
-  RedRebel_alp: '레드 레벨 + 파라코드 필요 · 방탄복 착용 불가',
-  'Pier Boat': '확률 개방 (열리면 초록 연막)',
+  RedRebel_alp: 'Red Rebel 아이스 픽 + 파라코드 · 방탄조끼 미장착',
+  Smugglers_Trail_coop: '협동 탈출 (스캐브 + PMC)',
+  'Pier Boat': '확률 개방 (초록 신호탄 = 열림)',
+  'Shorl_V-Ex': '1인당 5,000루블 (최대 5명, 스캐브 카르마에 따라 변동) · 1회용',
+  shoreline_secret_heartbeat: 'Heartbeat 암호 쪽지 필요',
+};
+
+// 맵 이동(트랜짓) 조건. 키는 이동할 맵의 tarkov.dev normalizedName.
+export const SHORELINE_TRANSIT_CONDITIONS: Record<string, string> = {
+  lighthouse: '레이드 시작 1분 후 · 등대로 가는 길 탈출구 앞',
+  icebreaker: '레이드 시작 1분 후 · 1인당 Sudak-Tudak 선박 수리 키트 (최대 3명) · 스토리 Boreas 진행으로 해금',
+  'the-labyrinth': '레이드 시작 1분 후 · 1인당 출입 아이템 · 서관 지하, Knossos LLC 시설 키 필요',
+  terminal: '레이드 시작 1분 후, 21:00~06:00 · 항구 인터폰에 출입 아이템 제시 필요',
 };
 
 // 뒤에 오는 규칙이 앞의 규칙을 덮어쓴다. 어떤 규칙에도 칠해지지 않은 칸은 0(통과 불가).

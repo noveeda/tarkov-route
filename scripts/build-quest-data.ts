@@ -1,9 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { Floor, MapData, Objective, Poi, PoiKind, Quest } from '../src/data/types.ts';
+import type { Floor, MapData, Objective, Poi, PoiKind, Quest, Transit } from '../src/data/types.ts';
 import { gameToSvg } from '../src/engine/coords.ts';
-import { SHORELINE, SHORELINE_EXIT_REQUIREMENTS } from '../src/maps/shoreline.ts';
+import {
+  SHORELINE,
+  SHORELINE_EXIT_EXCLUDED,
+  SHORELINE_EXIT_REQUIREMENTS,
+  SHORELINE_TRANSIT_CONDITIONS,
+} from '../src/maps/shoreline.ts';
 
 // json.tarkov.dev/regular 원본 중 이 스크립트가 읽는 필드만 적는다. 문자열 이름·설명은 번역 키다.
 type Vec3 = { x: number; y: number; z: number };
@@ -40,7 +45,10 @@ type RawSpawn = { position: Vec3; sides: string[]; categories: string[] };
 type RawExtract = {
   name: string; faction: string; switches: unknown[]; transferItem?: { item: string; count: number } | null; position: Vec3;
 };
-type RawMap = { id: string; normalizedName: string; spawns: RawSpawn[]; extracts: RawExtract[] };
+type RawTransit = { id: string; map: string; position: Vec3 };
+type RawMap = {
+  id: string; name: string; normalizedName: string; spawns: RawSpawn[]; extracts: RawExtract[]; transits?: RawTransit[];
+};
 type Dict = { data: Record<string, string> };
 
 export type RawBundle = {
@@ -181,7 +189,10 @@ function candidatePositions(o: RawObjective, mapId: string): { zoneId?: string; 
 }
 
 // 기본 후보로 쓸 수 없는 탈출구의 이유들. 빈 배열이면 조건 없는 탈출구다.
+// 조건 표(SHORELINE_EXIT_REQUIREMENTS)에 있는 탈출구는 표의 문구만 쓴다.
 function exitConditionReasons(e: RawExtract, itemName: (id: string) => string): string[] {
+  const curated = SHORELINE_EXIT_REQUIREMENTS[e.name];
+  if (curated) return [curated];
   const reasons: string[] = [];
   if (e.switches.length > 0) reasons.push('스위치 필요');
   if (e.transferItem) {
@@ -190,7 +201,6 @@ function exitConditionReasons(e: RawExtract, itemName: (id: string) => string): 
     reasons.push(CURRENCY_IDS.has(item) ? `통행료: ${count.toLocaleString('en-US')} ${name}` : `통행료: ${name} ×${count}`);
   }
   if (/coop/i.test(e.name)) reasons.push('협동 탈출(스캐브 필요)');
-  if (SHORELINE_EXIT_REQUIREMENTS[e.name]) reasons.push(SHORELINE_EXIT_REQUIREMENTS[e.name]);
   return reasons;
 }
 
@@ -296,6 +306,7 @@ export function buildMapData(raw: RawBundle): MapData {
 
   for (const e of map.extracts) {
     if (e.faction !== 'pmc' && e.faction !== 'shared') continue;
+    if (SHORELINE_EXIT_EXCLUDED.has(e.name)) continue;
     const reasons = exitConditionReasons(e, itemName);
     addPoi('exit', e.position, tMap(e.name), {
       conditional: reasons.length > 0,
@@ -304,7 +315,22 @@ export function buildMapData(raw: RawBundle): MapData {
     });
   }
 
-  return { mapId: 'shoreline', builtAt: new Date().toISOString(), source: SOURCE, quests, pois };
+  const transits: Transit[] = (map.transits ?? []).map((t) => {
+    const target = raw.maps.data.maps[t.map];
+    if (!target) throw new Error(`maps.json에 트랜짓 ${t.id}의 이동할 맵 ${t.map}이 없음`);
+    const { sx, sy } = gameToSvg(SHORELINE, t.position.x, t.position.z);
+    const condition = SHORELINE_TRANSIT_CONDITIONS[target.normalizedName];
+    return {
+      id: t.id,
+      sx: round2(sx),
+      sy: round2(sy),
+      floor: floorOf(t.position),
+      target: tMap(target.name),
+      ...(condition && { condition }),
+    };
+  });
+
+  return { mapId: 'shoreline', builtAt: new Date().toISOString(), source: SOURCE, quests, pois, transits };
 }
 
 export function readBundle(dir: string): RawBundle {
@@ -347,6 +373,8 @@ async function main(): Promise<void> {
   console.log(`퀘스트 ${data.quests.length}개`);
   console.log(`목표 ${objectives.length}개: ${countBy(objectives.map((o) => o.kind))}`);
   console.log(`지점 ${data.pois.length}개: ${countBy(data.pois.map((p) => p.kind))}`);
+  console.log(`탈출구: ${data.pois.filter((p) => p.kind === 'exit').map((p) => p.exitKey).join(', ')}`);
+  console.log(`맵 이동 ${data.transits.length}개: ${data.transits.map((t) => t.target).join(', ')}`);
   console.log(`소요 시간: ${Math.round(performance.now() - start)} ms`);
 }
 

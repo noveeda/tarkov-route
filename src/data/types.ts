@@ -24,7 +24,12 @@ export type Quest = {
   id: string; name: string; trader: string; minPlayerLevel: number; kappa: boolean; wikiLink: string; objectives: Objective[];
   otherMapObjectives: number;    // maps에 쇼어라인이 없어서 뺀 목표 수
 };
-export type MapData = { mapId: 'shoreline'; builtAt: string; source: string; quests: Quest[]; pois: Poi[] };
+// 맵 이동(트랜짓). 지점(Poi)이 아니므로 거리 행렬과 지점 번호에 들어가지 않고, 루트 후보도 아니다.
+// target: 이동할 맵의 한국어 이름. condition: 조건 표에 없는 트랜짓이면 없음.
+export type Transit = { id: string; sx: number; sy: number; floor: Floor; target: string; condition?: string };
+export type MapData = {
+  mapId: 'shoreline'; builtAt: string; source: string; quests: Quest[]; pois: Poi[]; transits: Transit[];
+};
 
 // distance-matrix.json(거리 행렬 메타). 행렬 인덱스 = Poi id.
 // snapped[i]: 지점 i를 옮긴 칸. 옮길 수 없으면 null.

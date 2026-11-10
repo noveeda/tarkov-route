@@ -27,8 +27,34 @@
             "position": { "x": 60, "y": -50, "z": 300 }
           },
           { "id": "e8", "name": "Pier Boat", "faction": "pmc", "switches": [], "position": { "x": 70, "y": -50, "z": 300 } },
-          { "id": "e9", "name": "Tunnel", "faction": "pmc", "switches": [], "position": { "x": 80, "y": -50, "z": 300 } }
+          { "id": "e9", "name": "Tunnel", "faction": "pmc", "switches": [], "position": { "x": 80, "y": -50, "z": 300 } },
+          { "id": "e10", "name": "Rock Passage", "faction": "pmc", "switches": [], "position": { "x": 90, "y": -50, "z": 300 } },
+          { "id": "e11", "name": "CCP Temporary", "faction": "pmc", "switches": [], "position": { "x": 100, "y": -50, "z": 300 } },
+          {
+            "id": "e12", "name": "Shorl_V-Ex", "faction": "pmc", "switches": [],
+            "transferItem": { "item": "5449016a4bdc2d6f028b456f", "count": 20000 },
+            "position": { "x": 110, "y": -50, "z": 300 }
+          },
+          {
+            "id": "e13", "name": "shoreline_secret_heartbeat", "faction": "pmc", "switches": [],
+            "transferItem": { "item": "i1", "count": 1 },
+            "position": { "x": 120, "y": -50, "z": 300 }
+          }
+        ],
+        "transits": [
+          {
+            "id": "24", "description": "SHO_TRANSIT_24_DESC", "map": "5704e4dad2720bb55b8b4567",
+            "position": { "x": 416.78, "y": -56.06, "z": -214.15 }
+          },
+          {
+            "id": "43", "description": "SHO_TRANSIT_43_DESC", "map": "56f40101d2720b2a4d8b45d6", "conditions": "SHO_TRANSIT_43_COND",
+            "position": { "x": -195.13, "y": -9.83, "z": -82.93 }
+          }
         ]
+      },
+      "5704e4dad2720bb55b8b4567": {
+        "id": "5704e4dad2720bb55b8b4567", "name": "5704e4dad2720bb55b8b4567 Name", "normalizedName": "lighthouse",
+        "spawns": [], "extracts": []
       },
       "56f40101d2720b2a4d8b45d6": {
         "id": "56f40101d2720b2a4d8b45d6", "name": "56f40101d2720b2a4d8b45d6 Name", "normalizedName": "customs",

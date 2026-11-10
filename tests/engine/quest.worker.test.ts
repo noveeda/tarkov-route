@@ -24,6 +24,7 @@ const data: MapData = {
   builtAt: '2026-11-10T00:00:00.000Z',
   source: '',
   pois,
+  transits: [],
   quests: [
     {
       id: 'q1', name: 'q1', trader: 't', minPlayerLevel: 1, kappa: false, wikiLink: '', otherMapObjectives: 0,

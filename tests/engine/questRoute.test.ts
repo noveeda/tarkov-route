@@ -42,6 +42,7 @@ const data: MapData = {
   builtAt: '',
   source: '',
   pois,
+  transits: [],
   quests: [
     quest('q1', [
       obj('o1a', 'q1', 'route', { candidates: [2] }),

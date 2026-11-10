@@ -20,24 +20,49 @@ test('쇼어라인 관련 퀘스트만', () => {
 });
 
 const exits = () => data.pois.filter(p => p.kind === 'exit');
+const exit = (key: string) => {
+  const found = exits().find((p) => p.exitKey === key);
+  if (!found) throw new Error(`탈출구 없음: ${key}`);
+  return found;
+};
 
-test('PMC 플레이어 스폰 3개를 20m 안끼리 묶어 스폰 지점 2개, PMC/shared 탈출구 8개', () => {
+test('PMC 플레이어 스폰 3개를 20m 안끼리 묶어 스폰 지점 2개, PMC/shared 탈출구 9개', () => {
   expect(data.pois.filter(p => p.kind === 'spawn')).toHaveLength(2);
-  expect(exits().map(p => p.conditional)).toEqual([true, true, true, true, true, true, true, false]);
+  expect(exits().map(p => p.conditional)).toEqual([true, true, true, true, true, true, false, true, true]);
+});
+
+test('지금 게임에 없는 탈출구(Alpinist, Rock Passage, CCP Temporary)는 지점으로 만들지 않는다', () => {
+  const keys = exits().map((p) => p.exitKey);
+  for (const key of ['Alpinist', 'Rock Passage', 'CCP Temporary']) expect(keys).not.toContain(key);
 });
 
 test('조건부 탈출구의 이유', () => {
   expect(exits().map(p => [p.exitKey, p.conditionReason])).toEqual([
-    ['Alpinist', '레드 레벨 + 파라코드 필요 · 방탄복 착용 불가'], // SHORELINE_EXIT_REQUIREMENTS (Cliff Descent)
     ['Shared Gate', '스위치 필요'],
-    ['Smugglers_Trail_coop', '협동 탈출(스캐브 필요)'],
-    ['RedRebel_alp', '레드 레벨 + 파라코드 필요 · 방탄복 착용 불가'], // SHORELINE_EXIT_REQUIREMENTS (Climber's Trail)
+    ['Smugglers_Trail_coop', '협동 탈출 (스캐브 + PMC)'], // 조건 표가 자동 문구("협동 탈출(스캐브 필요)")를 대신한다
+    ['RedRebel_alp', 'Red Rebel 아이스 픽 + 파라코드 · 방탄조끼 미장착'], // Climber's Trail
     ['Paid Gate', '스위치 필요 · 통행료: 20,000 루블'], // 화폐는 금액과 화폐 이름
     ['Bunker', '통행료: 가스 분석기 ×1'], // 그 밖의 아이템은 이름과 개수
-    ['Pier Boat', '확률 개방 (열리면 초록 연막)'], // SHORELINE_EXIT_REQUIREMENTS
+    ['Pier Boat', '확률 개방 (초록 신호탄 = 열림)'],
     ['Tunnel', undefined], // 조건 없음
+    // 원본에 통행료(20,000 루블)가 있어도 조건 표의 문구만 쓴다
+    ['Shorl_V-Ex', '1인당 5,000루블 (최대 5명, 스캐브 카르마에 따라 변동) · 1회용'],
+    ['shoreline_secret_heartbeat', 'Heartbeat 암호 쪽지 필요'], // Mountain Bunker. 원본 통행료(가스 분석기) 대신
   ]);
-  expect(exits()[7]).not.toHaveProperty('conditionReason');
+  expect(exit('Tunnel')).not.toHaveProperty('conditionReason');
+});
+
+describe('맵 이동', () => {
+  test('트랜짓은 지점이 아니라 따로 둔다: 이동할 맵의 한국어 이름, 좌표, 층', () => {
+    expect(data.transits).toEqual([
+      {
+        id: '24', sx: 87.22, sy: 200.85, floor: '지상', target: '등대',
+        condition: '레이드 시작 1분 후 · 등대로 가는 길 탈출구 앞',
+      },
+      // 조건 표에 없는 맵이면 condition이 없다. y -9.83이고 서관 지하 범위 안 → 지하
+      { id: '43', sx: 699.13, sy: 332.07, floor: '지하', target: '세관' },
+    ]);
+  });
 });
 
 test('지점 번호는 스폰 → 목표 후보 → 탈출구 순서로 0부터', () => {
@@ -75,9 +100,10 @@ test('한국어 번역과 영어 대체', () => {
   expect(quest('C')?.name).toBe('Quest C');
   expect(quest('A')?.trader).toBe('프라퍼');
   expect(objective('oA1').description).toBe('A 지점 방문');
-  expect(exits().map(p => p.label)).toEqual(
-    ['알피니스트', 'Shared Gate (EN)', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate', 'Bunker', 'Pier Boat', 'Tunnel'],
-  );
+  expect(exits().map(p => p.label)).toEqual([
+    'Shared Gate (EN)', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate', 'Bunker', 'Pier Boat', '터널', 'Shorl_V-Ex',
+    'shoreline_secret_heartbeat',
+  ]);
 });
 
 test('층 표시', () => {
@@ -87,7 +113,7 @@ test('층 표시', () => {
   expect(floorOf(objective('oB1'))).toEqual(['2층', '지하']);
   expect(floorOf(objective('oC1'))).toEqual(['지상']); // y = -48, 지하 범위 밖
   expect(poi(1).floor).toBe('지상'); // 스폰 y = -55, 지하 범위 밖
-  expect(exits()[3].floor).toBe('지상'); // RedRebel_alp y = -3, 지하 범위 밖
+  expect(exit('RedRebel_alp').floor).toBe('지상'); // y = -3, 지하 범위 밖
 });
 
 test('다른 맵 전용 목표는 빼고 개수만 센다', () => {
@@ -131,9 +157,10 @@ describe('스폰 묶기', () => {
 });
 
 test('탈출구는 원본 이름 키를 exitKey로 갖는다', () => {
-  expect(exits().map(p => p.exitKey)).toEqual(
-    ['Alpinist', 'Shared Gate', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate', 'Bunker', 'Pier Boat', 'Tunnel'],
-  );
+  expect(exits().map(p => p.exitKey)).toEqual([
+    'Shared Gate', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate', 'Bunker', 'Pier Boat', 'Tunnel', 'Shorl_V-Ex',
+    'shoreline_secret_heartbeat',
+  ]);
 });
 
 test('마커 아이템과 사격 조건', () => {
