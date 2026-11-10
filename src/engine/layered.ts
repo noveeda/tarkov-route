@@ -48,3 +48,62 @@ export function toGlobalCell(lg: LayeredGrid, c: LayerCell): { col: number; row:
   const l = lg.layers[c.layer];
   return { col: c.col + l.originCol, row: c.row + l.originRow };
 }
+
+// 단일 격자를 층 하나짜리 묶음으로 감싼다. 통합 인덱스 = row * width + col(기존과 같음).
+export function singleLayer(grid: CostGrid): LayeredGrid {
+  return { layers: [{ key: '1', grid, originCol: 0, originRow: 0 }], links: [] };
+}
+
+export function isLayered(g: CostGrid | LayeredGrid): g is LayeredGrid {
+  return 'layers' in g;
+}
+
+// 통합 인덱스 공간: 층 k의 칸 (col,row) = offsets[k] + row * width + col. total = 모든 층 칸 수.
+// adj: 통합 인덱스 → 계단 링크로 이어진 [통합 인덱스, 비용] 목록(양방향).
+// heuristicWeight: A* 휴리스틱(평면 옥타일 거리)에 곱할 값. 링크 끝점이 평면으로 비용보다 멀리 떨어져 있으면
+// 그만큼 줄여 일관성을 지킨다(끝점이 같은 칸이면 1).
+export type LayeredSpace = { offsets: Int32Array; total: number; adj: Map<number, Array<[number, number]>>; heuristicWeight: number };
+
+const spaces = new WeakMap<LayeredGrid, LayeredSpace>();
+
+export function layeredSpace(lg: LayeredGrid): LayeredSpace {
+  const hit = spaces.get(lg);
+  if (hit) return hit;
+  const offsets = new Int32Array(lg.layers.length + 1);
+  lg.layers.forEach((l, i) => (offsets[i + 1] = offsets[i] + l.grid.width * l.grid.height));
+  const adj = new Map<number, Array<[number, number]>>();
+  const add = (from: number, to: number, cost: number) => {
+    const list = adj.get(from);
+    if (list) list.push([to, cost]);
+    else adj.set(from, [[to, cost]]);
+  };
+  let heuristicWeight = 1;
+  for (const link of lg.links) {
+    const [a, b] = [layerIndex(lg, link.a, offsets), layerIndex(lg, link.b, offsets)];
+    add(a, b, link.cost);
+    add(b, a, link.cost);
+    const [ga, gb] = [toGlobalCell(lg, link.a), toGlobalCell(lg, link.b)];
+    const dx = Math.abs(ga.col - gb.col);
+    const dy = Math.abs(ga.row - gb.row);
+    const planar = lg.layers[0].grid.cellSize * (Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy));
+    if (planar > link.cost) heuristicWeight = Math.min(heuristicWeight, link.cost / planar);
+  }
+  const space = { offsets, total: offsets[lg.layers.length], adj, heuristicWeight };
+  spaces.set(lg, space);
+  return space;
+}
+
+// 층 칸 → 통합 인덱스.
+export function layerIndex(lg: LayeredGrid, c: LayerCell, offsets: Int32Array = layeredSpace(lg).offsets): number {
+  return offsets[c.layer] + c.row * lg.layers[c.layer].grid.width + c.col;
+}
+
+// 통합 인덱스 → 층 칸.
+export function fromLayerIndex(lg: LayeredGrid, idx: number, offsets: Int32Array = layeredSpace(lg).offsets): LayerCell {
+  let layer = 0;
+  while (idx >= offsets[layer + 1]) layer++;
+  const { width } = lg.layers[layer].grid;
+  const local = idx - offsets[layer];
+  const row = (local / width) | 0;
+  return { layer, col: local - row * width, row };
+}

@@ -1,5 +1,6 @@
 import type { GuideData, MapData, MatrixMeta } from '../data/types.ts';
 import { parseCostGrid, type CostGrid, type CostGridMeta } from './grid.ts';
+import { parseLayeredGrid, type FloorsMeta, type LayeredGrid } from './layered.ts';
 import { planQuestRoute, type QuestRoute } from './questRoute.ts';
 
 // quest.worker.ts가 쓰는 부수 효과 없는 부분. 테스트는 이 모듈만 불러온다.
@@ -10,7 +11,8 @@ export type WorkerResponse =
   | { type: 'result'; requestId: number; route: QuestRoute; ms: number }
   | { type: 'error'; requestId?: number; message: string };
 
-export type LoadedData = { data: MapData; meta: MatrixMeta; dist: Float32Array; grid: CostGrid; guides: GuideData | null };
+// grid: floors.json이 있으면 층 격자 묶음, 없으면(404) 지상 격자 하나.
+export type LoadedData = { data: MapData; meta: MatrixMeta; dist: Float32Array; grid: CostGrid | LayeredGrid; guides: GuideData | null };
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -36,13 +38,21 @@ export async function loadData(fetchFn: typeof fetch, baseUrl: string, warn: (ms
     warn(`${errorMessage(err)}. 미션 카드에 가이드 없이 진행합니다`);
     return null;
   });
-  const [data, meta, distBuf, gridMeta, gridBuf, guides] = await Promise.all([
+  // floors.json은 층 격자가 있는 맵에만 있다. 404면 층 없이 진행한다.
+  const floorsP = fetchFn(`${baseUrl}floors.json`).then(
+    (res) => (res.status === 404 ? null : json<FloorsMeta>('floors.json')),
+    (err: unknown) => {
+      throw new Error(`floors.json 불러오기 실패: ${errorMessage(err)}`);
+    },
+  );
+  const [data, meta, distBuf, gridMeta, gridBuf, guides, floors] = await Promise.all([
     json<MapData>('quests.json'),
     json<MatrixMeta>('distance-matrix.json'),
     bin('distance-matrix.bin'),
     json<CostGridMeta>('cost-grid.json'),
     bin('cost-grid.bin'),
     guidesP,
+    floorsP,
   ]);
   // 맵 이동(transits)이 생기기 전에 만든 quests.json. 행렬 검사는 통과하지만 지도를 그리다 멈춘다.
   if (!Array.isArray(data.transits)) {
@@ -61,11 +71,26 @@ export async function loadData(fetchFn: typeof fetch, baseUrl: string, warn: (ms
   if (distBuf.byteLength !== meta.n * meta.n * 4) {
     throw new Error(`distance-matrix.bin 크기 불일치: ${distBuf.byteLength} 바이트, 기대값 ${meta.n * meta.n * 4}. ${REBUILD_HINT}`);
   }
-  let grid: CostGrid;
+  let ground: CostGrid;
   try {
-    grid = parseCostGrid(gridMeta, gridBuf);
+    ground = parseCostGrid(gridMeta, gridBuf);
   } catch (err) {
     throw new Error(`cost-grid.bin: ${errorMessage(err)}. ${REBUILD_HINT}`);
+  }
+  let grid: CostGrid | LayeredGrid = ground;
+  if (floors) {
+    const names = floors.layers.flatMap((l) => (l.file ? [l.file] : []));
+    const bufs = await Promise.all(names.map((name) => bin(name)));
+    try {
+      grid = parseLayeredGrid(floors, ground, Object.fromEntries(names.map((name, i) => [name, bufs[i]])));
+    } catch (err) {
+      throw new Error(`floors.json: ${errorMessage(err)}. ${REBUILD_HINT}`);
+    }
+  }
+  // 행렬이 층 격자로 만들어졌는데 층 격자가 없으면(또는 층 수가 다르면) 엉뚱한 칸을 읽는다.
+  const layerCount = 'layers' in grid ? grid.layers.length : 1;
+  if (meta.snapped.some((c) => c && (c.layer ?? 0) >= layerCount)) {
+    throw new Error(`distance-matrix.json이 층 격자(floors.json)와 맞지 않음. ${REBUILD_HINT}`);
   }
   return { data, meta, dist: new Float32Array(distBuf), grid, guides };
 }

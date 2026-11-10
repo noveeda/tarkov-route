@@ -36,14 +36,16 @@ export type MapData = {
 };
 
 // distance-matrix.json(거리 행렬 메타). 행렬 인덱스 = Poi id.
-// snapped[i]: 지점 i를 옮긴 칸. 옮길 수 없으면 null.
+// snapped[i]: 지점 i를 옮긴 칸. 옮길 수 없으면 null. layer는 층 격자 묶음(floors.json)의 층 번호이고,
+// 0번 층(지상)이면 적지 않는다. col·row는 그 층 격자 안의 칸이다.
 // snapMeters[i]: 지점 i의 원래 SVG 위치에서 옮긴 칸 중심까지의 직선 거리(m). 옮길 수 없으면 null.
 // questsBuiltAt: 행렬을 만들 때 읽은 quests.json의 builtAt. 앱은 두 파일이 같은 빌드인지 이것으로 확인한다.
+export type SnappedCell = { layer?: number; col: number; row: number };
 export type MatrixMeta = {
   n: number;
   builtAt: string;
   questsBuiltAt: string;
-  snapped: Array<{ col: number; row: number } | null>;
+  snapped: Array<SnappedCell | null>;
   snapMeters: Array<number | null>;
 };
 

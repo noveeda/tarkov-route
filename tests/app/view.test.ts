@@ -48,9 +48,9 @@ function route(over: Partial<QuestRoute> = {}): QuestRoute {
     exitRestricted: false,
     exitRestrictionMissing: false,
     legs: [
-      [{ sx: 0, sy: 0 }, { sx: 3, sy: 0 }],
-      [{ sx: 3, sy: 0 }, { sx: 3, sy: 4 }],
-      [{ sx: 3, sy: 4 }, { sx: 6, sy: 8 }],
+      [{ sx: 0, sy: 0, floor: '1' }, { sx: 3, sy: 0, floor: '1' }],
+      [{ sx: 3, sy: 0, floor: '1' }, { sx: 3, sy: 4, floor: '1' }],
+      [{ sx: 3, sy: 4, floor: '1' }, { sx: 6, sy: 8, floor: '1' }],
     ],
     totalMeters: 12,
     onTheWay: [],

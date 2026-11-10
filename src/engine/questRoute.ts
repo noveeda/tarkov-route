@@ -2,20 +2,23 @@ import type { ItemRef, MapData, MatrixMeta, Objective, Quest } from '../data/typ
 import { astarPath } from './astar.ts';
 import { cellToSvg } from './coords.ts';
 import type { CostGrid } from './grid.ts';
+import { isLayered, singleLayer, toGlobalCell, type FloorKey, type LayerCell, type LayeredGrid } from './layered.ts';
 import { solveGroupedOrder } from './order.ts';
 
 // approx: 지점을 10 m 넘게 옮겼다("근사 위치").
 export type RouteStop = { objectiveId: string; taskId: string; poiId: number; approx: boolean };
 
-// legs: 스폰 → 정류장들 → 탈출구를 이은 경로선(칸 중심의 SVG 좌표). 연속한 두 leg는 끝점과 첫 점이 같다.
-// totalMeters: 경로선 점들을 이은 실제 길이의 합. onTheWay/offRaid/unreachable은 목표 id.
+// legs: 스폰 → 정류장들 → 탈출구를 이은 경로선(칸 중심의 SVG 좌표와 층). 연속한 두 leg는 끝점과 첫 점이 같다.
+// 계단을 건너는 곳에서는 층만 다른 두 점이 이어진다.
+// totalMeters: 경로선 점들을 이은 실제 길이의 합(계단 건너기는 빼고). onTheWay/offRaid/unreachable은 목표 id.
+export type RoutePoint = { sx: number; sy: number; floor: FloorKey };
 export type QuestRoute = {
   spawnPoiId: number;
   stops: RouteStop[];
   exitPoiId: number | null;
   exitRestricted: boolean;
   exitRestrictionMissing: boolean;
-  legs: Array<Array<{ sx: number; sy: number }>>;
+  legs: Array<Array<RoutePoint>>;
   totalMeters: number;
   onTheWay: string[];
   offRaid: string[];
@@ -49,7 +52,7 @@ export function planQuestRoute(
   data: MapData,
   meta: MatrixMeta,
   dist: Float32Array,
-  grid: CostGrid,
+  grid: CostGrid | LayeredGrid,
   spawnPoiId: number,
   taskIds: string[],
   doneObjectiveIds: string[],
@@ -102,14 +105,25 @@ export function planQuestRoute(
 
   const points = [spawnPoiId, ...stops.map((s) => s.poiId)];
   if (result.exit !== null) points.push(result.exit);
+  const lg = isLayered(grid) ? grid : singleLayer(grid);
+  const { cellSize } = lg.layers[0].grid;
+  const cellOf = (i: number): LayerCell => {
+    const c = meta.snapped[i]!;
+    return { layer: c.layer ?? 0, col: c.col, row: c.row };
+  };
   const legs: QuestRoute['legs'] = [];
   let totalMeters = 0;
   for (let k = 1; k < points.length; k++) {
-    const path = astarPath(grid, meta.snapped[points[k - 1]]!, meta.snapped[points[k]]!);
+    const path = astarPath(lg, cellOf(points[k - 1]), cellOf(points[k]));
     // 행렬이 도달 가능하다고 한 쌍이므로, 없으면 행렬과 격자가 서로 다른 빌드다.
     if (!path) throw new Error(`경로 없음: 지점 ${points[k - 1]} → ${points[k]} (거리 행렬과 비용 격자가 맞지 않음)`);
-    const leg = path.cells.map((c) => cellToSvg(c.col, c.row, grid.cellSize));
-    for (let i = 1; i < leg.length; i++) totalMeters += Math.hypot(leg[i].sx - leg[i - 1].sx, leg[i].sy - leg[i - 1].sy);
+    const leg = path.cells.map((c) => {
+      const g = toGlobalCell(lg, c);
+      return { ...cellToSvg(g.col, g.row, cellSize), floor: lg.layers[c.layer].key };
+    });
+    for (let i = 1; i < leg.length; i++) {
+      if (leg[i].floor === leg[i - 1].floor) totalMeters += Math.hypot(leg[i].sx - leg[i - 1].sx, leg[i].sy - leg[i - 1].sy);
+    }
     legs.push(leg);
   }
 

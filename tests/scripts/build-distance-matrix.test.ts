@@ -1,6 +1,7 @@
 // tests/scripts/build-distance-matrix.test.ts
 import { buildDistanceMatrix } from '../../scripts/build-distance-matrix';
 import type { Poi, PoiKind } from '../../src/data/types';
+import type { LayeredGrid } from '../../src/engine/layered';
 import { gridFrom } from '../engine/helpers';
 
 // 칸 (col,row)의 중심에 놓인 지점.
@@ -108,5 +109,59 @@ describe('스폰 무리의 중심을 옮길 수 없을 때', () => {
   test('멤버도 모두 옮길 수 없으면 null', () => {
     const r = buildDistanceMatrix(pocket, [spawn([0]), poi(1, 'exit', 20, 0)], '');
     expect(r.meta.snapped[0]).toBeNull();
+  });
+});
+
+describe('층 격자 묶음', () => {
+  // 지상 8×3, 2층 4×3(원점 (2,0), 바닥은 가운데 2×3), 계단은 지상 (3,1) ↔ 2층 (1,1).
+  const lg: LayeredGrid = {
+    layers: [
+      { key: '1', grid: gridFrom(['........', '........', '........']), originCol: 0, originRow: 0 },
+      { key: '2', grid: gridFrom(['#..#', '#..#', '#..#']), originCol: 2, originRow: 0 },
+    ],
+    links: [{ a: { layer: 0, col: 3, row: 1 }, b: { layer: 1, col: 1, row: 1 }, cost: 2, stair: 's' }],
+  };
+  const at2 = (col: number, row: number, id: number, floor: Poi['floor']): Poi => ({ ...poi(id, 'objective', col, row), floor });
+  const layered = [
+    at2(0, 1, 0, '지상'),
+    at2(4, 1, 1, '2층'), // 2층 바닥 위
+    at2(7, 1, 2, '2층'), // 층 격자 범위 밖(실외)
+    at2(4, 1, 3, '3층'), // 3층 격자가 없음
+  ];
+  const r = buildDistanceMatrix(lg, layered, 'b');
+  const d = (i: number, j: number) => r.dist[i * layered.length + j];
+
+  test('미션 지점을 자기 층에 두고, 지상은 layer를 적지 않는다', () => {
+    expect(r.meta.snapped[0]).toEqual({ col: 0, row: 1 });
+    expect(r.meta.snapped[1]).toEqual({ layer: 1, col: 2, row: 1 });
+  });
+  test('층을 오가는 거리 = 평면 거리 + 계단 비용', () => {
+    // 지상 (0,1) → (3,1) 3m, 계단 2, 2층 (1,1) → (2,1) 1m
+    expect(d(0, 1)).toBeCloseTo(6, 5);
+  });
+  test('범위 밖이거나 그 층 격자가 없으면 지상에 두고 사유를 남긴다', () => {
+    expect(r.meta.snapped[2]).toEqual({ col: 7, row: 1 });
+    expect(r.meta.snapped[3]).toEqual({ col: 4, row: 1 });
+    expect(r.floorFallbacks.map((f) => f.id)).toEqual([2, 3]);
+    expect(r.floorFallbacks[0].reason).toMatch(/범위 밖/);
+    expect(r.floorFallbacks[1].reason).toMatch(/층 격자 없음/);
+  });
+  // 층 격자 범위 안이지만 바닥(2층 칸 (1~2, *))에서 멀리 떨어진 실외 점.
+  const wide = (floorRow: string): LayeredGrid => ({
+    layers: [
+      { key: '1', grid: gridFrom(Array(3).fill('.'.repeat(20))), originCol: 0, originRow: 0 },
+      { key: '2', grid: gridFrom(Array(3).fill(floorRow)), originCol: 2, originRow: 0 },
+    ],
+    links: [{ a: { layer: 0, col: 3, row: 1 }, b: { layer: 1, col: 1, row: 1 }, cost: 2, stair: 's' }],
+  });
+  test('그 층 바닥에서 10m 넘게 떨어진 점은 지상에 둔다', () => {
+    const off = buildDistanceMatrix(wide('#..' + '#'.repeat(15)), [at2(0, 1, 0, '지상'), at2(18, 1, 1, '2층')], 'b');
+    expect(off.meta.snapped[1]).toEqual({ col: 18, row: 1 });
+    expect(off.floorFallbacks[0].reason).toMatch(/바닥 밖/);
+  });
+  test('잠긴 방처럼 바닥 칸이 아니어도 10m 안에 그 층 바닥이 있으면 그 층에 둔다', () => {
+    const near = buildDistanceMatrix(wide('#..' + '#'.repeat(15)), [at2(0, 1, 0, '지상'), at2(10, 1, 1, '2층')], 'b');
+    expect(near.meta.snapped[1]).toEqual({ layer: 1, col: 2, row: 1 });
+    expect(near.floorFallbacks).toEqual([]);
   });
 });

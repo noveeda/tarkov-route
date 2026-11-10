@@ -1,4 +1,5 @@
 import type { CostGrid } from './grid.ts';
+import { isLayered, layeredSpace, layerIndex, singleLayer, type LayerCell, type LayeredGrid } from './layered.ts';
 import { MinHeap } from './heap.ts';
 
 // dist: 시작 칸에서의 가중 거리(도달 불가는 Infinity). prev: 직전 칸 인덱스(시작 칸은 -1).
@@ -10,37 +11,54 @@ const DR = [0, 0, 1, -1, 1, -1, 1, -1];
 
 // 이동 비용 = 기본 길이(직선 cellSize, 대각선 cellSize·√2) × (출발 cost + 도착 cost) / 20.
 // cost 0 칸으로는 못 들어가고, 대각선은 양옆 직선 이웃 두 칸이 모두 통과 가능해야 한다.
-export function distancesFrom(grid: CostGrid, startCol: number, startRow: number): DistanceField {
-  const { width, height, cellSize, costs } = grid;
-  const n = width * height;
+// 층 격자 묶음이면 계단 링크로 이어진 칸 사이를 링크 비용으로 오간다. dist·prev는 통합 인덱스(layered.ts)로 읽는다.
+// 단일 격자는 층 하나짜리 묶음으로 감싸므로 통합 인덱스 = row * width + col이다.
+export function distancesFrom(grid: CostGrid, startCol: number, startRow: number): DistanceField;
+export function distancesFrom(lg: LayeredGrid, start: LayerCell): DistanceField;
+export function distancesFrom(g: CostGrid | LayeredGrid, a: number | LayerCell, b?: number): DistanceField {
+  if (!isLayered(g)) return layeredDistances(singleLayer(g), { layer: 0, col: a as number, row: b! });
+  return layeredDistances(g, a as LayerCell);
+}
+
+function layeredDistances(lg: LayeredGrid, start: LayerCell): DistanceField {
+  const { offsets, total: n, adj } = layeredSpace(lg);
   const dist = new Float32Array(n).fill(Infinity);
   const prev = new Int32Array(n).fill(-1);
   const done = new Uint8Array(n);
-  if (startCol < 0 || startRow < 0 || startCol >= width || startRow >= height) return { dist, prev };
+  const startGrid = lg.layers[start.layer]?.grid;
+  if (!startGrid || start.col < 0 || start.row < 0 || start.col >= startGrid.width || start.row >= startGrid.height) {
+    return { dist, prev };
+  }
 
-  const straight = cellSize / 20;
-  const diagonal = (cellSize * Math.SQRT2) / 20;
   const heap = new MinHeap(4096);
-  const start = startRow * width + startCol;
-  dist[start] = 0;
-  heap.push(start, 0);
+  const startIdx = layerIndex(lg, start, offsets);
+  dist[startIdx] = 0;
+  heap.push(startIdx, 0);
 
   while (heap.size > 0) {
     const cur = heap.pop();
     if (done[cur]) continue;
     done[cur] = 1;
-    const row = (cur / width) | 0;
-    const col = cur - row * width;
-    const curCost = costs[cur];
+    let layer = 0;
+    while (cur >= offsets[layer + 1]) layer++;
+    const { width, height, cellSize, costs } = lg.layers[layer].grid;
+    const off = offsets[layer];
+    const local = cur - off;
+    const row = (local / width) | 0;
+    const col = local - row * width;
+    const curCost = costs[local];
     const curDist = dist[cur];
+    const straight = cellSize / 20;
+    const diagonal = (cellSize * Math.SQRT2) / 20;
 
     for (let k = 0; k < 8; k++) {
       const nc = col + DC[k];
       const nr = row + DR[k];
       if (nc < 0 || nr < 0 || nc >= width || nr >= height) continue;
-      const next = nr * width + nc;
+      const nextLocal = nr * width + nc;
+      const next = off + nextLocal;
       if (done[next]) continue;
-      const nextCost = costs[next];
+      const nextCost = costs[nextLocal];
       if (nextCost === 0) continue;
       let base = straight;
       if (k >= 4) {
@@ -55,8 +73,27 @@ export function distancesFrom(grid: CostGrid, startCol: number, startRow: number
         heap.push(next, nd);
       }
     }
+    const links = adj.get(cur);
+    if (links) {
+      for (const [next, cost] of links) {
+        if (done[next] || !passable(lg, offsets, next)) continue;
+        const nd = curDist + cost;
+        if (nd < dist[next]) {
+          dist[next] = nd;
+          prev[next] = cur;
+          heap.push(next, nd);
+        }
+      }
+    }
   }
   return { dist, prev };
+}
+
+// 통합 인덱스 칸이 통과 가능한가.
+export function passable(lg: LayeredGrid, offsets: Int32Array, idx: number): boolean {
+  let layer = 0;
+  while (idx >= offsets[layer + 1]) layer++;
+  return lg.layers[layer].grid.costs[idx - offsets[layer]] !== 0;
 }
 
 // 시작 칸부터 (col,row)까지의 칸 목록. 도달 불가(또는 격자 밖)면 빈 배열.
