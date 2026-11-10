@@ -1,5 +1,5 @@
 // tests/scripts/build-quest-data.test.ts
-import { buildMapData, clusterPoints, readBundle } from '../../scripts/build-quest-data';
+import { buildMapData, clusterPoints, curatedTableMismatches, readBundle } from '../../scripts/build-quest-data';
 import type { Objective, Poi } from '../../src/data/types';
 
 const loadFixtureBundle = () => readBundle('tests/fixtures/tarkovdev');
@@ -62,6 +62,34 @@ describe('맵 이동', () => {
       // 조건 표에 없는 맵이면 condition이 없다. y -9.83이고 서관 지하 범위 안 → 지하
       { id: '43', sx: 699.13, sy: 332.07, floor: '지하', target: '세관' },
     ]);
+  });
+
+  test('이동할 맵이 maps.json에 없으면 빌드를 멈춘다', () => {
+    const raw = loadFixtureBundle();
+    raw.maps.data.maps['5704e554d2720bac5b8b456e'].transits![0].map = 'missing';
+    expect(() => buildMapData(raw)).toThrow(/트랜짓 24.*missing/);
+  });
+});
+
+describe('조건 표와 원본 맞춰 보기', () => {
+  test('표에만 있는 키, 표에 없는 PMC 탈출구, 조건 표에 없는 맵 이동을 모두 알린다', () => {
+    // 픽스처는 일부러 어긋난다: 가짜 탈출구(Shared Gate 등)와 세관 트랜짓이 표에 없고, 실제 탈출구 3개가 원본에 없다.
+    expect(curatedTableMismatches(loadFixtureBundle())).toEqual([
+      '표에 있는 탈출구가 원본에 없음: Lighthouse_pass',
+      '표에 있는 탈출구가 원본에 없음: Road to Customs',
+      '표에 있는 탈출구가 원본에 없음: Road_at_railbridge',
+      '표에 없는 탈출구: Shared Gate',
+      '표에 없는 탈출구: Paid Gate',
+      '표에 없는 탈출구: Bunker',
+      '조건 표에 없는 맵 이동: 43 → customs',
+    ]);
+  });
+
+  test('조건 없는 탈출구에 원본 조건이 생기면 알린다', () => {
+    const raw = loadFixtureBundle();
+    const tunnel = raw.maps.data.maps['5704e554d2720bac5b8b456e'].extracts.find((e) => e.name === 'Tunnel')!;
+    tunnel.switches = [{ id: 'sw' }];
+    expect(curatedTableMismatches(raw)).toContain('조건 없는 탈출구에 원본 조건(스위치·통행료)이 생김: Tunnel');
   });
 });
 

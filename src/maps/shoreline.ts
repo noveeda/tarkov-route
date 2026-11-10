@@ -20,6 +20,16 @@ export const SHORELINE: MapConfig = {
 
 // 탈출구·맵 이동 조건 표. 출처: EFT Library(eftlibrary.com/map-of-tarkov/shoreline), 2026-11-10 확인.
 // 어떤 탈출구가 있고 조건이 무엇인지는 이 표를 따른다. 위치는 tarkov.dev 원본 그대로다.
+// 원본의 PMC 탈출구·트랜짓은 모두 아래 표 중 하나에 있어야 한다. 어긋나면 build:quests가 멈춘다
+// (원본을 다시 받았을 때 이름이 바뀌거나 새 탈출구가 생긴 경우). EFT Library를 다시 확인하고 표를 고친다.
+
+// 조건 없는 탈출구.
+export const SHORELINE_EXIT_UNCONDITIONAL: ReadonlySet<string> = new Set([
+  'Tunnel',
+  'Lighthouse_pass',
+  'Road to Customs',
+  'Road_at_railbridge',
+]);
 
 // 지금 게임에 없거나 PMC가 쓸 수 없는 탈출구. 지점으로 만들지 않는다. 키는 탈출구 원본 name.
 // Alpinist = Cliff Descent.

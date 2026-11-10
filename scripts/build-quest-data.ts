@@ -7,6 +7,7 @@ import {
   SHORELINE,
   SHORELINE_EXIT_EXCLUDED,
   SHORELINE_EXIT_REQUIREMENTS,
+  SHORELINE_EXIT_UNCONDITIONAL,
   SHORELINE_TRANSIT_CONDITIONS,
 } from '../src/maps/shoreline.ts';
 
@@ -200,13 +201,41 @@ function exitConditionReasons(e: RawExtract, itemName: (id: string) => string): 
     const name = itemName(item);
     reasons.push(CURRENCY_IDS.has(item) ? `통행료: ${count.toLocaleString('en-US')} ${name}` : `통행료: ${name} ×${count}`);
   }
-  if (/coop/i.test(e.name)) reasons.push('협동 탈출(스캐브 필요)');
+  if (/coop/i.test(e.name)) reasons.push('협동 탈출 (스캐브 + PMC)');
   return reasons;
 }
 
-export function buildMapData(raw: RawBundle): MapData {
+function findMap(raw: RawBundle): RawMap {
   const map = Object.values(raw.maps.data.maps).find((m) => m.normalizedName === MAP_NAME);
   if (!map) throw new Error(`maps.json에 ${MAP_NAME} 맵이 없음`);
+  return map;
+}
+
+// 손으로 옮긴 조건 표(src/maps/shoreline.ts)와 원본이 어긋나는 곳. 빈 배열이면 맞다.
+export function curatedTableMismatches(raw: RawBundle): string[] {
+  const map = findMap(raw);
+  const problems: string[] = [];
+  const rawNames = new Set(map.extracts.map((e) => e.name));
+  const tables = [SHORELINE_EXIT_EXCLUDED, new Set(Object.keys(SHORELINE_EXIT_REQUIREMENTS)), SHORELINE_EXIT_UNCONDITIONAL];
+  for (const table of tables) {
+    for (const name of table) if (!rawNames.has(name)) problems.push(`표에 있는 탈출구가 원본에 없음: ${name}`);
+  }
+  for (const e of map.extracts) {
+    if (e.faction !== 'pmc' && e.faction !== 'shared') continue;
+    if (!tables.some((table) => table.has(e.name))) problems.push(`표에 없는 탈출구: ${e.name}`);
+    if (SHORELINE_EXIT_UNCONDITIONAL.has(e.name) && (e.switches.length > 0 || e.transferItem)) {
+      problems.push(`조건 없는 탈출구에 원본 조건(스위치·통행료)이 생김: ${e.name}`);
+    }
+  }
+  for (const t of map.transits ?? []) {
+    const target = raw.maps.data.maps[t.map]?.normalizedName ?? t.map;
+    if (!SHORELINE_TRANSIT_CONDITIONS[target]) problems.push(`조건 표에 없는 맵 이동: ${t.id} → ${target}`);
+  }
+  return problems;
+}
+
+export function buildMapData(raw: RawBundle): MapData {
+  const map = findMap(raw);
 
   const tTask = translator(raw.tasks_ko, raw.tasks_en);
   const tMap = translator(raw.maps_ko, raw.maps_en);
@@ -365,7 +394,14 @@ async function main(): Promise<void> {
   const start = performance.now();
   await download(process.argv.includes('--refresh'));
 
-  const data = buildMapData(readBundle(RAW_DIR));
+  const raw = readBundle(RAW_DIR);
+  const problems = curatedTableMismatches(raw);
+  if (problems.length > 0) {
+    throw new Error(
+      `탈출구·맵 이동 조건 표(src/maps/shoreline.ts)가 원본과 맞지 않음. EFT Library를 다시 확인하고 표를 고치세요.\n${problems.join('\n')}`,
+    );
+  }
+  const data = buildMapData(raw);
   mkdirSync(dirname(OUT_PATH), { recursive: true });
   writeFileSync(OUT_PATH, `${JSON.stringify(data)}\n`);
 
