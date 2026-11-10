@@ -120,7 +120,7 @@ function QuestProgress({ quest, doneObjectiveIds }: { quest: Quest; doneObjectiv
   if (total === 0) return null;
   return (
     <div className="quest-objs-progress">
-      미션 완료 {done}/{total}
+      레이드 안 완료 {done}/{total}
     </div>
   );
 }

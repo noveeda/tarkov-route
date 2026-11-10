@@ -170,7 +170,8 @@ export function objectiveGroups(quest: Quest): Array<{ kind: ObjectiveKind; titl
   );
 }
 
-// 레이드 안에서 할 목표(루트·가는 길에) 중 완료한 수. 퀘스트 화면의 "완료 N/M".
+// 레이드 안에서 할 목표(루트·가는 길에) 중 완료한 수. 퀘스트 화면의 "레이드 안 완료 N/M".
+// 퀘스트 행의 "미션 N개"는 레이드 밖까지 세므로 범위를 글자로 밝힌다.
 export function objectiveProgress(quest: Quest, doneObjectiveIds: string[]): { done: number; total: number } {
   const done = new Set(doneObjectiveIds);
   const inRaid = quest.objectives.filter((o) => o.kind !== 'offRaid');
