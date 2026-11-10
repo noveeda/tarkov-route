@@ -254,10 +254,14 @@ describe('buildKit', () => {
 
   test('열쇠 중복 제거, 아이템 합산, 사격 조건 문장', () => {
     const kit = buildKit(kitData, ['k1', 'k2'], []);
-    expect(kit.keys).toEqual([['키1', '키2'], ['키3'], ['키4']]);
-    expect(kit.markers).toEqual([{ id: 'm', name: '마커', count: 2 }]);
-    expect(kit.plants).toEqual([{ items: [{ id: 'p', name: '설치' }], count: 3 }]);
-    expect(kit.firItems).toEqual([{ items: [{ id: 'f', name: 'FIR' }], count: 5 }]);
+    expect(kit.keys).toEqual([
+      { names: ['키1', '키2'], taskIds: ['k1'] },
+      { names: ['키3'], taskIds: ['k1'] },
+      { names: ['키4'], taskIds: ['k2'] },
+    ]);
+    expect(kit.markers).toEqual([{ id: 'm', name: '마커', count: 2, taskIds: ['k1'] }]);
+    expect(kit.plants).toEqual([{ items: [{ id: 'p', name: '설치' }], count: 3, taskIds: ['k1', 'k2'] }]);
+    expect(kit.firItems).toEqual([{ items: [{ id: 'f', name: 'FIR' }], count: 5, taskIds: ['k1', 'k2'] }]);
     expect(kit.shootRules).toEqual([
       { taskId: 'k1', text: '스캐브, 저격수 10명 · 무기: AKM, AK-74 · 착용: 6B43' },
       { taskId: 'k2', text: '스캐브 5명 · 착용: UNTAR + MF-UN 또는 6B43' },
@@ -298,27 +302,61 @@ describe('buildKit', () => {
     const kit = buildKit(altData, ['a1', 'a2'], []);
     const d = (id: string) => ({ id, name: `군번줄 ${id}` });
     expect(kit.firItems).toEqual([
-      { items: [d('d1'), d('d2'), d('d3')], count: 25 },
-      { items: [d('d1')], count: 2 },
+      { items: [d('d1'), d('d2'), d('d3')], count: 25, taskIds: ['a1', 'a2'] },
+      { items: [d('d1')], count: 2, taskIds: ['a2'] },
     ]);
     expect(kit.plants).toEqual([
-      { items: [{ id: 'x', name: '설치 X' }, { id: 'y', name: '설치 Y' }], count: 3 },
+      { items: [{ id: 'x', name: '설치 X' }, { id: 'y', name: '설치 Y' }], count: 3, taskIds: ['a1', 'a2'] },
     ]);
   });
 
   test('고르지 않은 퀘스트는 넣지 않는다', () => {
     expect(buildKit(kitData, [], []).keys).toEqual([]);
-    expect(buildKit(kitData, ['k3'], []).keys).toEqual([['안 고른 키']]);
+    expect(buildKit(kitData, ['k3'], []).keys).toEqual([{ names: ['안 고른 키'], taskIds: ['k3'] }]);
   });
 
   test('이미 완료한 목표의 준비물은 넣지 않는다', () => {
     // a(열쇠1·2, 3 + 마커), c(설치), s1(사격) 완료. b의 열쇠·마커는 남는다.
     // d(찾기) 완료면 같은 묶음의 건네기(e)도 이미 얻은 것이므로 k1의 FIR은 빠지고 k2의 1개만 남는다.
     const kit = buildKit(kitData, ['k1', 'k2'], ['a', 'c', 'd', 's1']);
-    expect(kit.keys).toEqual([['키2', '키1'], ['키4']]);
-    expect(kit.markers).toEqual([{ id: 'm', name: '마커', count: 1 }]);
-    expect(kit.plants).toEqual([{ items: [{ id: 'p', name: '설치' }], count: 2 }]);
-    expect(kit.firItems).toEqual([{ items: [{ id: 'f', name: 'FIR' }], count: 1 }]);
+    expect(kit.keys).toEqual([
+      { names: ['키2', '키1'], taskIds: ['k1'] },
+      { names: ['키4'], taskIds: ['k2'] },
+    ]);
+    expect(kit.markers).toEqual([{ id: 'm', name: '마커', count: 1, taskIds: ['k1'] }]);
+    // 설치(c)와 FIR(d)을 끝낸 k1은 그 행의 퀘스트에서도 빠진다.
+    expect(kit.plants).toEqual([{ items: [{ id: 'p', name: '설치' }], count: 2, taskIds: ['k2'] }]);
+    expect(kit.firItems).toEqual([{ items: [{ id: 'f', name: 'FIR' }], count: 1, taskIds: ['k2'] }]);
     expect(kit.shootRules).toEqual([{ taskId: 'k2', text: '스캐브 5명 · 착용: UNTAR + MF-UN 또는 6B43' }]);
+  });
+
+  test('행마다 그 준비물이 필요한 퀘스트를 고른 순서대로, 한 번씩 적는다', () => {
+    const shared: MapData = {
+      ...data,
+      quests: [
+        // 데이터 순서는 s1, s2, s3이지만 고른 순서는 s3, s1, s2다.
+        quest('s1', [
+          obj('x1', 's1', 'route', { keys: [['공용 키']], markerItem: { id: 'm', name: '마커', count: 1 } }),
+          // 같은 퀘스트의 두 목표가 같은 열쇠·마커를 써도 퀘스트는 한 번만 적는다.
+          obj('x2', 's1', 'route', { keys: [['공용 키']], markerItem: { id: 'm', name: '마커', count: 1 } }),
+        ]),
+        quest('s2', [obj('y1', 's2', 'route', { keys: [['공용 키']] })]),
+        quest('s3', [
+          obj('z1', 's3', 'route', { keys: [['공용 키']], markerItem: { id: 'm', name: '마커', count: 1 } }),
+          obj('z2', 's3', 'route', { keys: [['혼자 키']] }),
+        ]),
+      ],
+    };
+    const kit = buildKit(shared, ['s3', 's1', 's2'], []);
+    expect(kit.keys).toEqual([
+      { names: ['공용 키'], taskIds: ['s3', 's1', 's2'] },
+      { names: ['혼자 키'], taskIds: ['s3'] },
+    ]);
+    expect(kit.markers).toEqual([{ id: 'm', name: '마커', count: 3, taskIds: ['s3', 's1'] }]);
+    // 한 퀘스트의 목표 하나만 끝내도, 같은 준비물을 쓰는 다른 목표가 남아 있으면 그 퀘스트는 남는다.
+    expect(buildKit(shared, ['s3', 's1', 's2'], ['x1', 'y1']).keys).toEqual([
+      { names: ['공용 키'], taskIds: ['s3', 's1'] },
+      { names: ['혼자 키'], taskIds: ['s3'] },
+    ]);
   });
 });

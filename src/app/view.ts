@@ -240,7 +240,7 @@ function groupRow(prefix: string, g: KitGroup): KitRow {
 
 export function kitSections(kit: Kit, questName: (taskId: string) => string): KitSection[] {
   const sections: KitSection[] = [
-    { title: '열쇠', rows: kit.keys.map((g) => ({ id: `key:${g.join('|')}`, text: g.join(' 또는 ') })) },
+    { title: '열쇠', rows: kit.keys.map((k) => ({ id: `key:${k.names.join('|')}`, text: k.names.join(' 또는 ') })) },
     { title: '마커', rows: kit.markers.map((m) => ({ id: `marker:${m.id}`, text: countText(m.name, m.count) })) },
     { title: '설치 아이템', rows: kit.plants.map((g) => groupRow('plant', g)) },
     { title: 'FIR 획득', rows: kit.firItems.map((g) => groupRow('fir', g)) },

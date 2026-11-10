@@ -390,13 +390,20 @@ describe('kitSections', () => {
   it('turns the kit into checklist rows and drops empty sections', () => {
     const sections = kitSections(
       {
-        keys: [['Key A', 'Key B'], ['Key C']],
-        markers: [{ id: 'm', name: 'MS2000', count: 2 }],
-        plants: [{ items: [{ id: 'p', name: 'Plant' }], count: 3 }],
+        keys: [
+          { names: ['Key A', 'Key B'], taskIds: ['t1'] },
+          { names: ['Key C'], taskIds: ['t1'] },
+        ],
+        markers: [{ id: 'm', name: 'MS2000', count: 2, taskIds: ['t1'] }],
+        plants: [{ items: [{ id: 'p', name: 'Plant' }], count: 3, taskIds: ['t1'] }],
         firItems: [
-          { items: [{ id: 'f', name: 'Salewa' }], count: 1 },
-          { items: [{ id: 'd1', name: 'BEAR 군번줄 1' }, { id: 'd2', name: 'BEAR 군번줄 2' }, { id: 'd3', name: 'BEAR 군번줄 3' }], count: 20 },
-          { items: [{ id: 'g1', name: 'Gas' }, { id: 'g2', name: 'Gas 2' }], count: 1 },
+          { items: [{ id: 'f', name: 'Salewa' }], count: 1, taskIds: ['t1'] },
+          {
+            items: [{ id: 'd1', name: 'BEAR 군번줄 1' }, { id: 'd2', name: 'BEAR 군번줄 2' }, { id: 'd3', name: 'BEAR 군번줄 3' }],
+            count: 20,
+            taskIds: ['t1'],
+          },
+          { items: [{ id: 'g1', name: 'Gas' }, { id: 'g2', name: 'Gas 2' }], count: 1, taskIds: ['t1'] },
         ],
         shootRules: [{ taskId: 't1', text: '스캐브 5명' }],
       },
