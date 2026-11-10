@@ -10,12 +10,13 @@
     "preview": "vite preview",
     "test": "vitest run",
     "build:grid": "tsx scripts/build-cost-grid.ts",
+    "build:floors": "tsx scripts/build-floor-grids.ts",
     "build:quests": "tsx scripts/build-quest-data.ts",
     "build:regions": "tsx scripts/build-quest-regions.ts",
     "build:matrix": "tsx scripts/build-distance-matrix.ts",
     "build:guides": "tsx scripts/build-wiki-guides.ts",
     "build:maps": "tsx scripts/build-maps.ts",
-    "build:data": "npm run build:grid && npm run build:quests && npm run build:regions && npm run build:matrix && npm run build:guides && npm run build:maps"
+    "build:data": "npm run build:grid && npm run build:floors && npm run build:quests && npm run build:regions && npm run build:matrix && npm run build:guides && npm run build:maps"
   },
   "dependencies": {
     "leaflet": "1.9.4",
