@@ -1,6 +1,6 @@
 // tests/engine/quest.worker.test.ts
 import { buildDistanceMatrix } from '../../scripts/build-distance-matrix';
-import type { MapData, Poi } from '../../src/data/types';
+import type { GuideData, MapData, Poi } from '../../src/data/types';
 import type { CostGridMeta } from '../../src/engine/grid';
 import { planQuestRoute } from '../../src/engine/questRoute';
 import {
@@ -40,8 +40,15 @@ const gridMeta: CostGridMeta = { mapId: 'shoreline', width: 9, height: 3, cellSi
 
 const BASE = '/data/shoreline/';
 
+const guides: GuideData = {
+  builtAt: '2026-11-10T00:00:00.000Z',
+  quests: { q1: { taskId: 'q1', pageTitle: 'Q1', pageUrl: 'https://escapefromtarkov.fandom.com/wiki/Q1', text: 'Go.', images: [] } },
+  objectiveImages: { o1: { images: [], exact: false } },
+};
+
 function files(): Record<string, BodyInit> {
   return {
+    'guides.json': JSON.stringify(guides),
     'quests.json': JSON.stringify(data),
     'distance-matrix.json': JSON.stringify(meta),
     'distance-matrix.bin': dist.slice().buffer,
@@ -60,7 +67,7 @@ function fakeFetch(served: Record<string, BodyInit>): typeof fetch {
   }) as typeof fetch;
 }
 
-const loaded = (): LoadedData => ({ data, meta, dist, grid });
+const loaded = (): LoadedData => ({ data, meta, dist, grid, guides });
 
 describe('loadData', () => {
   test('다섯 파일을 받아 MapData·행렬·격자로 만든다', async () => {
@@ -69,6 +76,29 @@ describe('loadData', () => {
     expect(state.meta).toEqual(meta);
     expect(state.dist).toEqual(dist);
     expect(state.grid).toEqual(grid);
+  });
+
+  test('guides.json도 받아 함께 돌려준다', async () => {
+    const state = await loadData(fakeFetch(files()), BASE, () => {});
+    expect(state.guides).toEqual(guides);
+  });
+
+  test('guides.json이 없으면(404) guides는 null이고 경고를 한 번 남긴다. 나머지는 정상', async () => {
+    const served = files();
+    delete served['guides.json'];
+    const warnings: string[] = [];
+    const state = await loadData(fakeFetch(served), BASE, (m) => warnings.push(m));
+    expect(state.guides).toBeNull();
+    expect(state.data).toEqual(data);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/guides\.json.*404/);
+  });
+
+  test('guides.json이 깨져 있으면 guides는 null이고 경고를 한 번 남긴다', async () => {
+    const warnings: string[] = [];
+    const state = await loadData(fakeFetch({ ...files(), 'guides.json': '{' }), BASE, (m) => warnings.push(m));
+    expect(state.guides).toBeNull();
+    expect(warnings).toHaveLength(1);
   });
 
   test('파일 하나가 404면 그 파일 이름을 담아 거부한다', async () => {
@@ -156,7 +186,7 @@ describe('createHandler', () => {
     await flush();
     expect(posted.map((m) => m.type)).toEqual(['ready', 'result', 'result']);
     const [ready, r1, r2] = posted;
-    expect(ready).toEqual({ type: 'ready', data });
+    expect(ready).toEqual({ type: 'ready', data, guides });
     if (r1.type !== 'result' || r2.type !== 'result') throw new Error('unreachable');
     expect(r1.requestId).toBe(1);
     expect(r1.route.stops.map((s) => s.objectiveId)).toEqual(['o1', 'o2']);
