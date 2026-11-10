@@ -35,6 +35,40 @@ function element(tag: string, attrs: Attrs, children: XmlNode[]): XmlNode {
   return { [tag]: children, [ATTRS]: attrs };
 }
 
+// 텍스트·주석·선언 노드는 그대로 둔다.
+function isElement(node: XmlNode): boolean {
+  return !/^[#?!]/.test(tagOf(node));
+}
+
+function collectIds(nodes: XmlNode[], byId: Map<string, XmlNode>): Map<string, XmlNode> {
+  for (const node of nodes) {
+    if (!isElement(node)) continue;
+    const id = attrsOf(node)['@_id'];
+    if (id !== undefined) byId.set(id, node);
+    collectIds(childrenOf(node), byId);
+  }
+  return byId;
+}
+
+// <use href="#id">를 참조한 요소의 사본을 담은 <g>로 바꾼다(SVG 규칙: use의 transform 다음에 translate(x y)).
+// 레이어만 골라 그리면 <defs>가 빠지므로, 고르기 전에 펼쳐 둔다. use의 id·class는 <g>에 남긴다.
+function expandUses(nodes: XmlNode[], byId: Map<string, XmlNode>): XmlNode[] {
+  return nodes.map((node) => {
+    if (!isElement(node)) return node;
+    const tag = tagOf(node);
+    const attrs = attrsOf(node);
+    if (tag !== 'use') return element(tag, attrs, expandUses(childrenOf(node), byId));
+    const target = byId.get((attrs['@_href'] ?? attrs['@_xlink:href'] ?? '').replace(/^#/, ''));
+    if (!target) return node;
+    const rest = { ...attrs };
+    for (const key of ['@_href', '@_xlink:href', '@_x', '@_y', '@_transform']) delete rest[key];
+    const transform = [attrs['@_transform'], `translate(${attrs['@_x'] ?? 0} ${attrs['@_y'] ?? 0})`]
+      .filter(Boolean)
+      .join(' ');
+    return element('g', { ...rest, '@_transform': transform }, expandUses([target], byId));
+  });
+}
+
 // CSS 선언 목록("a:b; c:d")을 속성 객체로 바꾼다.
 type Decls = Record<string, string>;
 
@@ -184,7 +218,8 @@ export function buildCostGrid(
   rules: LayerRule[],
   cellSize: number,
 ): CostGrid {
-  const doc = new XMLParser(XML_OPTIONS).parse(svgText) as XmlNode[];
+  const parsed = new XMLParser(XML_OPTIONS).parse(svgText) as XmlNode[];
+  const doc = expandUses(parsed, collectIds(parsed, new Map()));
   const root = doc.find((node) => tagOf(node) === 'svg');
   if (!root) throw new Error('<svg> 루트 요소가 없습니다');
   const sheet = collectStyleSheet(doc, []);

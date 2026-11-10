@@ -27,3 +27,25 @@ test('CSS 클래스 선으로만 그린 담장은 선 위만 막힘', () => {
   expect(costAt(grid, 8, 6)).toBe(0);
 });
 test('담장이 둘러싼 안쪽은 막히지 않음', () => { expect(costAt(grid, 7, 7)).toBe(10); });
+
+// <use>는 defs의 원본(자체 transform 포함)을 use의 transform, 그다음 x/y만큼 옮겨 그린다.
+describe('<use>로 다시 쓴 도형', () => {
+  const floors = readFileSync('tests/fixtures/floors.svg', 'utf8');
+  const cells = (ids: string[]) => {
+    const g = buildCostGrid(floors, { width: 40, height: 20 }, [{ ids, cost: 10 }], 1);
+    const out: Array<[number, number]> = [];
+    for (let row = 0; row < g.height; row++) {
+      for (let col = 0; col < g.width; col++) if (costAt(g, col, row) > 0) out.push([col, row]);
+    }
+    return out;
+  };
+  test('원본 transform 다음에 use transform을 건다', () => {
+    expect(cells(['Stairs-1'])).toEqual([[8, 5], [9, 5], [26, 5], [27, 5], [8, 6], [9, 6], [26, 6], [27, 6]]);
+  });
+  test('use의 id로도 찾는다', () => {
+    expect(cells(['Stairs-U-W'])).toHaveLength(8);
+  });
+  test('x/y 속성은 transform 다음에 옮긴다', () => {
+    expect(cells(['Use_XY_Test'])).toEqual([[10, 15], [11, 15], [28, 15], [29, 15], [10, 16], [11, 16], [28, 16], [29, 16]]);
+  });
+});
