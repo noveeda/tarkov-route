@@ -1,7 +1,7 @@
 // tests/scripts/build-floor-grids.test.ts
 import { existsSync, readFileSync } from 'node:fs';
 import { buildCostGrid } from '../../scripts/build-cost-grid';
-import { buildFloorGrids, type FloorBuildConfig } from '../../scripts/build-floor-grids';
+import { buildFloorGrids, floorSvgs, type FloorBuildConfig } from '../../scripts/build-floor-grids';
 import { costAt } from '../../src/engine/grid';
 import type { FloorKey, LayerCell } from '../../src/engine/layered';
 import { SHORELINE, SHORELINE_PAINT_ORDER } from '../../src/maps/shoreline';
@@ -144,5 +144,20 @@ describe.skipIf(!existsSync(RAW))('쇼어라인 리조트 층 격자(실데이�
       expect(costAt(a.l.grid, a.col, a.row), `${l.stair} a`).toBeGreaterThan(0);
       expect(costAt(b.l.grid, b.col, b.row), `${l.stair} b`).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('층 지도 그림', () => {
+  const svgs = floorSvgs(fixture);
+  const hiddenIn = (svg: string | undefined) => /<style>([^<]*)\{ display: none; \}<\/style>/.exec(svg ?? '')?.[1].split(',').map((s) => s.trim()) ?? [];
+  test('지상 그림은 Ground_Level만 남기고 층 레이어를 숨긴다', () => {
+    expect(hiddenIn(svgs.ground).sort()).toEqual(['#First_Floor', '#Second_Floor', '#Underground_Level', '#Use_XY_Test'].sort());
+  });
+  test('층 그림은 그 층 레이어만 남긴다(지상도 숨김)', () => {
+    expect(hiddenIn(svgs.U)).toContain('#Ground_Level');
+    expect(hiddenIn(svgs.U)).not.toContain('#Underground_Level');
+    expect(hiddenIn(svgs['2'])).not.toContain('#Second_Floor');
+    expect(hiddenIn(svgs['2'])).toContain('#First_Floor');
+    expect(svgs['3']).toBeUndefined(); // 장난감에는 3층 레이어가 없다
   });
 });

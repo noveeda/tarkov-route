@@ -6,6 +6,8 @@ import type { FloorKey, FloorsMeta, LayerLink, LayeredGrid } from '../src/engine
 import { SHORELINE, type LayerRule } from '../src/maps/shoreline.ts';
 import {
   FLOOR_ORDER,
+  FLOOR_SVG_GROUPS,
+  GROUND_SVG_GROUP,
   RESORT_BASEMENT_STAIRS,
   RESORT_LAYERS,
   RESORT_MARGIN,
@@ -16,6 +18,7 @@ import {
   type ResortStair,
 } from '../src/maps/shoreline-resort.ts';
 import { buildCostGrid } from './build-cost-grid.ts';
+import { hiddenGroupIds, withHiddenGroups } from './build-maps.ts';
 
 export type FloorBuildConfig = {
   layers: Array<{ key: FloorKey; rules: LayerRule[] | null }>; // rules가 null인 층은 지상 격자
@@ -163,6 +166,20 @@ export function buildFloorGrids(
   return { layers, links, stairs };
 }
 
+// 지도 화면용 그림. ground = 지상 레이어만, 층 키 = 그 층 레이어만(나머지는 SVG 안 <style>로 숨김, 원본 내용은 그대로).
+// 원본에 없는 층 그룹은 만들지 않는다.
+export function floorSvgs(svgText: string): { ground: string } & Partial<Record<FloorKey, string>> {
+  const top = new Set([...hiddenGroupIds(svgText, ''), GROUND_SVG_GROUP]);
+  const out: { ground: string } & Partial<Record<FloorKey, string>> = {
+    ground: withHiddenGroups(svgText, hiddenGroupIds(svgText, GROUND_SVG_GROUP)),
+  };
+  for (const key of FLOOR_ORDER) {
+    const group = FLOOR_SVG_GROUPS[key];
+    if (top.has(group)) out[key] = withHiddenGroups(svgText, hiddenGroupIds(svgText, group));
+  }
+  return out;
+}
+
 const RAW_PATH = 'data/raw/Shoreline.svg'; // build:grid가 내려받는다
 const OUT_DIR = 'public/data/shoreline';
 
@@ -171,7 +188,8 @@ async function main(): Promise<void> {
   const meta = JSON.parse(readFileSync(`${OUT_DIR}/cost-grid.json`, 'utf8')) as CostGridMeta;
   const groundBuf = readFileSync(`${OUT_DIR}/cost-grid.bin`);
   const ground = parseCostGrid(meta, groundBuf.buffer.slice(groundBuf.byteOffset, groundBuf.byteOffset + groundBuf.byteLength));
-  const built = buildFloorGrids(readFileSync(RAW_PATH, 'utf8'), SHORELINE.viewBox, ground, {
+  const svgText = readFileSync(RAW_PATH, 'utf8');
+  const built = buildFloorGrids(svgText, SHORELINE.viewBox, ground, {
     layers: RESORT_LAYERS,
     stairLayers: RESORT_STAIR_LAYERS,
     stairs: RESORT_STAIRS,
@@ -195,6 +213,9 @@ async function main(): Promise<void> {
     links: built.links,
   };
   writeFileSync(`${OUT_DIR}/floors.json`, `${JSON.stringify(out)}\n`);
+  const svgs = floorSvgs(svgText);
+  writeFileSync(`${OUT_DIR}/map-ground.svg`, svgs.ground);
+  for (const key of FLOOR_ORDER) if (svgs[key]) writeFileSync(`${OUT_DIR}/map-floor-${key}.svg`, svgs[key]);
 
   const first = out.layers[1];
   console.log(`리조트 층 격자 ${first.width}×${first.height} (원점 ${first.originCol}, ${first.originRow})`);

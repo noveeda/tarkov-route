@@ -1,0 +1,158 @@
+// tests/app/floorView.test.ts
+import type { FloorsMeta } from '../../src/engine/layered';
+import type { QuestRoute, RoutePoint } from '../../src/engine/questRoute';
+import {
+  autoFloor,
+  chooseFloor,
+  DIM_OPACITY,
+  FLOOR_AUTO_KEY,
+  legSegments,
+  locksOn,
+  markerOpacity,
+  parseFloorAuto,
+  poiFloor,
+  shownFloor,
+  stairBadge,
+  stairInfos,
+  stairSteps,
+  stairStepText,
+  stairTip,
+  stopStairText,
+} from '../../src/app/floorView';
+
+const pt = (sx: number, floor: RoutePoint['floor']): RoutePoint => ({ sx, sy: 0, floor });
+
+function route(legs: RoutePoint[][]): QuestRoute {
+  return {
+    spawnPoiId: 0,
+    stops: legs.slice(0, -1).map((_, i) => ({ objectiveId: `o${i}`, taskId: 't', poiId: 10 + i, approx: false })),
+    exitPoiId: 99,
+    exitRestricted: false,
+    exitRestrictionMissing: false,
+    legs,
+    totalMeters: 0,
+    onTheWay: [],
+    offRaid: [],
+    unreachable: [],
+  };
+}
+
+// 스폰(지상) → 정류장 0(3층) → 정류장 1(지하) → 탈출구(지상)
+const r = route([
+  [pt(0, '1'), pt(10, '1'), pt(10, '2'), pt(10, '3'), pt(12, '3')],
+  [pt(12, '3'), pt(10, '3'), pt(10, '2'), pt(10, '1'), pt(10, 'U'), pt(14, 'U')],
+  [pt(14, 'U'), pt(10, 'U'), pt(10, '1'), pt(30, '1')],
+]);
+
+describe('자동 층 전환', () => {
+  test('루트 전에는 1층, 루트 뒤에는 다음 정류장의 층, 다 마치면 탈출구 층', () => {
+    expect(autoFloor(null, null)).toBe('1');
+    expect(autoFloor(r, 0)).toBe('3');
+    expect(autoFloor(r, 1)).toBe('U');
+    expect(autoFloor(r, null)).toBe('1');
+  });
+  test('직접 고른 층은 다음 정류장이 바뀔 때까지 유지하고, 바뀌면 다시 따라간다', () => {
+    const choice = chooseFloor('2', r, 0);
+    expect(shownFloor(true, choice, r, 0)).toBe('2');
+    expect(shownFloor(true, choice, r, 1)).toBe('U');
+  });
+  test('루트를 다시 계산하면(다른 루트) 직접 고른 층을 풀고 다시 따라간다', () => {
+    const choice = chooseFloor('2', r, 0);
+    const other = route([[pt(0, '1'), pt(5, '1'), pt(5, 'U')], [pt(5, 'U'), pt(30, '1')]]);
+    expect(shownFloor(true, choice, other, 0)).toBe('U');
+  });
+  test('자동을 끄면 고른 층을 계속 보이고, 고른 적 없으면 1층', () => {
+    expect(shownFloor(false, chooseFloor('2', r, 0), r, 1)).toBe('2');
+    expect(shownFloor(false, { manual: null, key: null }, r, 0)).toBe('1');
+  });
+});
+
+describe('층별 거르기·흐리기', () => {
+  test('스폰·탈출구는 지상, 미션은 자기 층', () => {
+    expect(poiFloor({ kind: 'spawn', floor: '2층' })).toBe('1');
+    expect(poiFloor({ kind: 'exit', floor: '2층' })).toBe('1');
+    expect(poiFloor({ kind: 'objective', floor: '3층' })).toBe('3');
+    expect(poiFloor({ kind: 'objective', floor: '지하' })).toBe('U');
+    expect(poiFloor({ kind: 'objective', floor: '지상' })).toBe('1');
+  });
+  test('다른 층 마커는 0.35로 흐리게', () => {
+    expect(markerOpacity('3', '3')).toBe(1);
+    expect(markerOpacity('1', '3')).toBe(DIM_OPACITY);
+    expect(DIM_OPACITY).toBe(0.35);
+  });
+  test('경로 구간을 층이 같은 토막으로 나눈다', () => {
+    expect(legSegments(r.legs[0]).map((s) => [s.floor, s.points.length])).toEqual([
+      ['1', 2],
+      ['2', 1],
+      ['3', 2],
+    ]);
+  });
+  test('잠긴 문은 그 층 것만', () => {
+    const locks = [
+      { sx: 0, sy: 0, floor: '2층' as const, keyName: 'a' },
+      { sx: 0, sy: 0, floor: '지상' as const, keyName: 'b' },
+    ];
+    expect(locksOn(locks, '2').map((l) => l.keyName)).toEqual(['a']);
+    expect(locksOn(locks, '1').map((l) => l.keyName)).toEqual(['b']);
+    expect(locksOn(undefined, '1')).toEqual([]);
+  });
+});
+
+describe('계단', () => {
+  const meta: FloorsMeta = {
+    mapId: 'shoreline', builtAt: '', cellSize: 1,
+    layers: [
+      { key: '1', file: null, originCol: 0, originRow: 0, width: 40, height: 10 },
+      { key: 'U', file: 'floor-U.bin', originCol: 0, originRow: 0, width: 40, height: 10 },
+      { key: '2', file: 'floor-2.bin', originCol: 0, originRow: 0, width: 40, height: 10 },
+      { key: '3', file: 'floor-3.bin', originCol: 0, originRow: 0, width: 40, height: 10 },
+    ],
+    stairs: [
+      { id: 'W-outer', label: '서관 외측 계단', cells: {}, centers: { U: { sx: 10, sy: 0 }, 1: { sx: 10, sy: 0 }, 2: { sx: 10, sy: 0 }, 3: { sx: 10, sy: 0 } } },
+      { id: 'E-inner', label: '동관 내측 계단', cells: {}, centers: { 1: { sx: 30, sy: 0 }, 2: { sx: 30, sy: 0 }, 3: { sx: 30, sy: 0 } } },
+    ],
+    links: [
+      { a: { layer: 1, col: 10, row: 0 }, b: { layer: 0, col: 10, row: 0 }, cost: 2, stair: 'W-outer' },
+      { a: { layer: 0, col: 10, row: 0 }, b: { layer: 2, col: 10, row: 0 }, cost: 2, stair: 'W-outer' },
+      { a: { layer: 2, col: 10, row: 0 }, b: { layer: 3, col: 10, row: 0 }, cost: 2, stair: 'W-outer' },
+      { a: { layer: 0, col: 30, row: 0 }, b: { layer: 2, col: 30, row: 0 }, cost: 2, stair: 'E-inner' },
+      { a: { layer: 2, col: 30, row: 0 }, b: { layer: 3, col: 30, row: 0 }, cost: 2, stair: 'E-inner' },
+    ],
+  };
+  const stairs = stairInfos(meta);
+
+  test('계단마다 링크로 이어진 층(아래에서 위로)', () => {
+    expect(stairs.map((s) => [s.id, s.floors])).toEqual([
+      ['W-outer', ['U', '1', '2', '3']],
+      ['E-inner', ['1', '2', '3']],
+    ]);
+  });
+  test('계단 툴팁: 이름 · 다른 층 연결', () => {
+    expect(stairTip(stairs[0], '1')).toBe('서관 외측 계단 · 지하/2층/3층 연결');
+    expect(stairTip(stairs[1], '3')).toBe('동관 내측 계단 · 1층/2층 연결');
+  });
+  test('같은 계단으로 잇달아 오르내리면 한 걸음으로 합친다', () => {
+    const steps = stairSteps(r.legs[1], stairs);
+    expect(steps.map((s) => [s.stairId, s.from, s.to])).toEqual([['W-outer', '3', 'U']]);
+    expect(stairStepText(steps[0])).toBe('서관 외측 계단 → 지하');
+    expect(stairBadge(steps[0])).toBe('↓ 지하');
+    expect(stairBadge(stairSteps(r.legs[0], stairs)[0])).toBe('↑ 3층');
+  });
+  test('정류장 안내: 그 정류장으로 가는 구간의 계단, 층이 안 바뀌면 null', () => {
+    expect(stopStairText(r, 0, stairs)).toBe('서관 외측 계단 → 3층');
+    expect(stopStairText(route([[pt(0, '1'), pt(5, '1')], [pt(5, '1'), pt(9, '1')]]), 0, stairs)).toBeNull();
+  });
+  test('계단 표에서 못 찾으면 "계단"', () => {
+    expect(stairSteps([pt(0, '1'), pt(0, '2')], stairs)[0].label).toBe('계단');
+  });
+});
+
+describe('자동 켜기/끄기 저장', () => {
+  test('기본은 켬, 저장한 값은 그대로, 깨진 값은 켬', () => {
+    expect(FLOOR_AUTO_KEY).toBe('tarkov-route.v1.floorAuto');
+    expect(parseFloorAuto(null)).toBe(true);
+    expect(parseFloorAuto('false')).toBe(false);
+    expect(parseFloorAuto('true')).toBe(true);
+    expect(parseFloorAuto('x')).toBe(true);
+  });
+});

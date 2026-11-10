@@ -7,12 +7,19 @@ import { planQuestRoute, type QuestRoute } from './questRoute.ts';
 
 export type PlanRequest = { type: 'plan'; requestId: number; spawnPoiId: number; taskIds: string[]; doneObjectiveIds: string[] };
 export type WorkerResponse =
-  | { type: 'ready'; data: MapData; guides: GuideData | null }
+  | { type: 'ready'; data: MapData; guides: GuideData | null; floors: FloorsMeta | null }
   | { type: 'result'; requestId: number; route: QuestRoute; ms: number }
   | { type: 'error'; requestId?: number; message: string };
 
-// grid: floors.json이 있으면 층 격자 묶음, 없으면(404) 지상 격자 하나.
-export type LoadedData = { data: MapData; meta: MatrixMeta; dist: Float32Array; grid: CostGrid | LayeredGrid; guides: GuideData | null };
+// grid: floors.json이 있으면 층 격자 묶음, 없으면(404) 지상 격자 하나. floors: floors.json(화면의 층 전환·계단 안내용).
+export type LoadedData = {
+  data: MapData;
+  meta: MatrixMeta;
+  dist: Float32Array;
+  grid: CostGrid | LayeredGrid;
+  guides: GuideData | null;
+  floors: FloorsMeta | null;
+};
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -92,7 +99,7 @@ export async function loadData(fetchFn: typeof fetch, baseUrl: string, warn: (ms
   if (meta.snapped.some((c) => c && (c.layer ?? 0) >= layerCount)) {
     throw new Error(`distance-matrix.json이 층 격자(floors.json)와 맞지 않음. ${REBUILD_HINT}`);
   }
-  return { data, meta, dist: new Float32Array(distBuf), grid, guides };
+  return { data, meta, dist: new Float32Array(distBuf), grid, guides, floors };
 }
 
 export function handlePlan(state: LoadedData, req: PlanRequest): QuestRoute {
@@ -103,7 +110,7 @@ export function handlePlan(state: LoadedData, req: PlanRequest): QuestRoute {
 // 돌려주는 함수는 plan 요청을 받는다. 로드 전에 온 요청은 같은 Promise에 순서대로 걸어 두므로 로드 뒤 순서대로 답한다.
 export function createHandler(post: (msg: WorkerResponse) => void, load: Promise<LoadedData>): (req: PlanRequest) => void {
   load.then(
-    (state) => post({ type: 'ready', data: state.data, guides: state.guides }),
+    (state) => post({ type: 'ready', data: state.data, guides: state.guides, floors: state.floors }),
     (err) => post({ type: 'error', message: errorMessage(err) }),
   );
   return (req) => {

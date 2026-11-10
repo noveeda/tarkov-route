@@ -68,7 +68,7 @@ function fakeFetch(served: Record<string, BodyInit>): typeof fetch {
   }) as typeof fetch;
 }
 
-const loaded = (): LoadedData => ({ data, meta, dist, grid, guides });
+const loaded = (): LoadedData => ({ data, meta, dist, grid, guides, floors: null });
 
 describe('loadData', () => {
   test('다섯 파일을 받아 MapData·행렬·격자로 만든다', async () => {
@@ -77,6 +77,7 @@ describe('loadData', () => {
     expect(state.meta).toEqual(meta);
     expect(state.dist).toEqual(dist);
     expect(state.grid).toEqual(grid);
+    expect(state.floors).toBeNull();
   });
 
   test('floors.json이 있으면 층 파일까지 받아 층 격자 묶음으로 만든다', async () => {
@@ -94,6 +95,7 @@ describe('loadData', () => {
     expect(lg.layers.map((l) => l.key)).toEqual(['1', '2']);
     expect(lg.layers[0].grid).toEqual(grid);
     expect(lg.links).toHaveLength(1);
+    expect(state.floors).toEqual(floors); // 계단 안내용으로 화면에 넘긴다
   });
 
   test('층 파일이 없으면 그 파일 이름을 담아 거부한다', async () => {
@@ -215,7 +217,7 @@ describe('createHandler', () => {
     await flush();
     expect(posted.map((m) => m.type)).toEqual(['ready', 'result', 'result']);
     const [ready, r1, r2] = posted;
-    expect(ready).toEqual({ type: 'ready', data, guides });
+    expect(ready).toEqual({ type: 'ready', data, guides, floors: null });
     if (r1.type !== 'result' || r2.type !== 'result') throw new Error('unreachable');
     expect(r1.requestId).toBe(1);
     expect(r1.route.stops.map((s) => s.objectiveId)).toEqual(['o1', 'o2']);

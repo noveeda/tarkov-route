@@ -32,6 +32,13 @@ export const RESORT_LAYERS: Array<{ key: FloorKey; rules: LayerRule[] | null }> 
   },
 ];
 
+// 지도 그림(Shoreline.svg)의 맨 위 그룹. 지상 그림은 GROUND만, 층 그림은 그 층 그룹만 남긴다(build:floors).
+export const GROUND_SVG_GROUP = 'Ground_Level';
+export const FLOOR_SVG_GROUPS: Record<FloorKey, string> = { U: 'Underground_Level', 1: 'First_Floor', 2: 'Second_Floor', 3: 'Third_Floor' };
+// 지도 화면이 쓰는 그림 주소(build:floors가 만든다).
+export const GROUND_SVG_URL = '/data/shoreline/map-ground.svg';
+export const floorSvgUrl = (key: FloorKey) => `/data/shoreline/map-floor-${key}.svg`;
+
 // 층마다 계단을 그린 레이어. 서관·동관 계단은 defs의 Stairs-Common-W/E를 <use>로 다시 쓴다.
 export const RESORT_STAIR_LAYERS: Record<FloorKey, string> = { U: 'Stairs-U', 1: 'Stairs-1', 2: 'Stairs-2', 3: 'Stairs-3' };
 

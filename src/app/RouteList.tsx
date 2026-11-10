@@ -1,4 +1,5 @@
 import { doneInRaid, type AppState } from './state.ts';
+import { stopStairText } from './floorView.ts';
 import { stopNumber, stopPlaceText, type DataIndex } from './view.ts';
 
 type Props = {
@@ -26,6 +27,7 @@ export function RouteList({ index, state, nextIdx, error, onToggleDone }: Props)
         {route.stops.map((stop, i) => {
           const o = index.objectives.get(stop.objectiveId);
           const poi = index.pois.get(stop.poiId);
+          const stair = stopStairText(route, i, index.stairs);
           const cls = done.has(stop.objectiveId) ? 'stop is-done' : i === nextIdx ? 'stop is-next' : 'stop';
           return (
             <li key={stop.objectiveId} className={cls}>
@@ -38,6 +40,7 @@ export function RouteList({ index, state, nextIdx, error, onToggleDone }: Props)
                     {o?.optional && <span className="tag"> 선택</span>}
                   </span>
                   <span className="stop-floor">{poi && stopPlaceText(o, poi, stop.approx)}</span>
+                  {stair && <span className="stop-stair">{stair}</span>}
                 </span>
               </button>
             </li>

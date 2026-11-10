@@ -3,8 +3,25 @@ import 'leaflet/dist/leaflet.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GuideData, MapData, Poi } from '../data/types.ts';
 import { gameToSvg } from '../engine/coords.ts';
+import type { FloorKey } from '../engine/layered.ts';
+import { floorSvgUrl, GROUND_SVG_URL } from '../maps/shoreline-resort.ts';
 import { SHORELINE, SHORELINE_LABELS, SHORELINE_TRANSIT_LABEL_LEFT } from '../maps/shoreline.ts';
 import { FloorDebug } from './FloorDebug.tsx';
+import { FloorSwitch } from './FloorSwitch.tsx';
+import {
+  chooseFloor,
+  FLOOR_AUTO_KEY,
+  legSegments,
+  locksOn,
+  markerOpacity,
+  parseFloorAuto,
+  poiFloor,
+  shownFloor,
+  stairBadge,
+  stairSteps,
+  stairTip,
+  type FloorChoice,
+} from './floorView.ts';
 import { GuideCard } from './GuideCard.tsx';
 import { cardContent, cardPlacement } from './guideCard.ts';
 import { doneInRaid, type AppState } from './state.ts';
@@ -56,6 +73,24 @@ const LEG_STYLE: Record<LegState, L.PolylineOptions> = {
   current: { color: '#e0a526', weight: 4 },
   remaining: { color: '#e0a526', weight: 2, dashArray: '8 6', opacity: 0.7 },
 };
+// 다른 층의 경로 토막: 흐린 점선.
+const OTHER_FLOOR_LEG: L.PolylineOptions = { weight: 2, dashArray: '2 6', opacity: 0.35 };
+// 1층이 아닌 층을 볼 때 지상 그림의 불투명도.
+const GROUND_DIM = 0.4;
+
+// 계단 아이콘(계단 모양 선)과 잠긴 문 아이콘(열쇠). 범례(JSX)와 같은 모양이다.
+const STAIR_PATH = 'M3 16 H7 V12 H11 V8 H15 V4 H17';
+const STAIR_HTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${STAIR_PATH}"/></svg>`;
+const KEY_PATH = 'M8 7.5 A3.5 3.5 0 1 1 8 7.49 M10.6 9.4 L17 15.8 M14.2 13 L15.8 11.4 M15.8 14.6 L17.4 13';
+const KEY_HTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${KEY_PATH}"/></svg>`;
+
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 // 마커는 모양으로 종류를 구분한다: 스폰 원, 목표 후보 점 박힌 사각형, 정류장 번호 사각형, 탈출구 비상구 표지,
 // 맵 이동 빨간 겹화살표(>>).
@@ -117,6 +152,18 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
   const pickRef = useRef(onPickSpawn);
+  const groundRef = useRef<L.ImageOverlay | null>(null);
+  const floorOverlayRef = useRef<L.ImageOverlay | null>(null);
+  // 층 격자가 있는 맵(쇼어라인 리조트)만 층 버튼을 보인다.
+  const hasFloors = index.stairs.length > 0;
+  const [floorAuto, setFloorAuto] = useState(() => {
+    try {
+      return parseFloorAuto(storage()?.getItem(FLOOR_AUTO_KEY) ?? null);
+    } catch {
+      return true;
+    }
+  });
+  const [floorChoice, setFloorChoice] = useState<FloorChoice>({ manual: null, key: null });
   const [showAllExits, setShowAllExits] = useState(false);
   const [card, setCard] = useState<CardTarget | null>(null);
   const [cardPos, setCardPos] = useState<{ left: number; top: number } | null>(null);
@@ -176,7 +223,11 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
     // 쌓는 순서: 지도 그림(250) < 지명(300) < 경로선(overlayPane 400) < 마커(markerPane 600).
     map.createPane(BASE_PANE).style.zIndex = '250';
     map.createPane(LABEL_PANE).style.zIndex = '300';
-    L.imageOverlay(SHORELINE.svgUrl, BOUNDS, { pane: BASE_PANE, className: 'map-base' }).addTo(map);
+    // 층이 있으면 지상 그림(층 레이어를 숨긴 그림) 위에 고른 층 그림을 겹친다.
+    groundRef.current = L.imageOverlay(hasFloors ? GROUND_SVG_URL : SHORELINE.svgUrl, BOUNDS, {
+      pane: BASE_PANE,
+      className: 'map-base',
+    }).addTo(map);
     for (const l of SHORELINE_LABELS) {
       nameLabel(l.text, `is-${l.kind}`, latLng(gameToSvg(SHORELINE, l.x, l.z))).addTo(map);
     }
@@ -195,10 +246,38 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
       map.remove();
       layerRef.current = null;
       mapRef.current = null;
+      groundRef.current = null;
+      floorOverlayRef.current = null;
     };
-  }, []);
+    // hasFloors는 데이터가 정해지면 바뀌지 않으므로 지도는 한 번만 만든다.
+  }, [hasFloors]);
 
   const { route, spawnPoiId, doneObjectiveIds, selectedTaskIds, completedTaskIds } = state;
+  const floor: FloorKey = hasFloors ? shownFloor(floorAuto, floorChoice, route, nextIdx) : '1';
+  const pickFloor = (key: FloorKey) => setFloorChoice(chooseFloor(key, route, nextIdx));
+  const pickFloorRef = useRef(pickFloor);
+  useEffect(() => {
+    pickFloorRef.current = pickFloor;
+  });
+  const toggleFloorAuto = () => {
+    const next = !floorAuto;
+    // 자동을 끄면 지금 보이는 층에 머문다.
+    if (!next) setFloorChoice(chooseFloor(floor, route, nextIdx));
+    setFloorAuto(next);
+    try {
+      storage()?.setItem(FLOOR_AUTO_KEY, String(next));
+    } catch {
+      // 저장하지 못해도 이번 화면에서는 동작한다.
+    }
+  };
+  // 고른 층의 그림을 지상 그림 위에 겹친다. 1층이 아니면 지상 그림을 흐리게 깐다.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !hasFloors) return;
+    groundRef.current?.setOpacity(floor === '1' ? 1 : GROUND_DIM);
+    if (floorOverlayRef.current) floorOverlayRef.current.setUrl(floorSvgUrl(floor));
+    else floorOverlayRef.current = L.imageOverlay(floorSvgUrl(floor), BOUNDS, { pane: BASE_PANE, className: 'map-floor' }).addTo(map);
+  }, [floor, hasFloors]);
   // 레이드 중에 완료로 기록한 퀘스트의 정류장도 완료로 그린다.
   const doneIds = useMemo(
     () => [
@@ -215,15 +294,17 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
     const layer = layerRef.current;
     if (!layer) return;
     layer.clearLayers();
-    const add = (p: { sx: number; sy: number }, icon: L.DivIcon, lines: string[] | HTMLElement, z = 0) => {
-      const m = L.marker(latLng(p), { icon, zIndexOffset: z, keyboard: false });
+    // 층이 있으면 지금 층이 아닌 마커는 흐리게 둔다(지상 소속 = '1').
+    const dim = (f: FloorKey) => (hasFloors ? markerOpacity(f, floor) : 1);
+    const add = (p: { sx: number; sy: number }, icon: L.DivIcon, lines: string[] | HTMLElement, z = 0, f: FloorKey = '1') => {
+      const m = L.marker(latLng(p), { icon, zIndexOffset: z, keyboard: false, opacity: dim(f) });
       m.bindTooltip(Array.isArray(lines) ? tip(lines) : lines, { direction: 'top', className: 'tip' });
       return m.addTo(layer);
     };
     // 미션 마커는 툴팁 대신 미션 카드를 연다.
-    const addMission = (p: Poi, icon: L.DivIcon, objectiveId: string, z = 0) => {
+    const addMission = (p: Poi, icon: L.DivIcon, objectiveId: string, z = 0, f: FloorKey = poiFloor(p)) => {
       const a = cardActions.current;
-      return L.marker(latLng(p), { icon, zIndexOffset: z, keyboard: false })
+      return L.marker(latLng(p), { icon, zIndexOffset: z, keyboard: false, opacity: dim(f) })
         .on('mouseover', () => a.hover(objectiveId, p.id))
         .on('mouseout', () => a.leave())
         .on('click', () => a.pin(objectiveId, p.id))
@@ -232,21 +313,31 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
 
     // 영역 미션 경계. 루트 전에는 선택한 퀘스트의 영역, 루트 뒤에는 루트에 든 영역.
     for (const a of areasToShow(data, route, selectedTaskIds, doneObjectiveIds)) {
-      L.polygon(a.outline.map(latLng), AREA_STYLE).addTo(layer);
+      const o = dim('1');
+      L.polygon(a.outline.map(latLng), { ...AREA_STYLE, opacity: o, fillOpacity: (AREA_STYLE.fillOpacity ?? 0) * o }).addTo(layer);
+    }
+
+    if (hasFloors) {
+      // 지금 층의 계단(툴팁: 이어진 다른 층)과 잠긴 문(툴팁: 열쇠).
+      for (const s of index.stairs) {
+        const c = s.centers[floor];
+        if (c && s.floors.includes(floor)) add(c, pin('pin-stair', 16, STAIR_HTML), [stairTip(s, floor)], 0, floor);
+      }
+      for (const l of locksOn(data.locks, floor)) add(l, pin('pin-lock', 16, KEY_HTML), ['잠긴 문', `열쇠: ${l.keyName}`], 0, floor);
     }
 
     // 맵 이동은 루트와 상관없이 늘 보인다. 루트 후보가 아니다.
     for (const t of data.transits) {
       add(t, pin('pin-transit', 20, TRANSIT_HTML), transitTipLines(t));
       const cls = SHORELINE_TRANSIT_LABEL_LEFT.has(t.id) ? 'is-transit is-left' : 'is-transit';
-      nameLabel(transitLabel(t), cls, latLng(t)).addTo(layer);
+      nameLabel(transitLabel(t), cls, latLng(t)).setOpacity(dim('1')).addTo(layer);
     }
 
     // 루트가 있으면 고른 탈출구만 보인다. "모든 탈출구"를 켜면 나머지도 작게 보인다.
     for (const p of exitPoisToShow(data.pois, route, showAllExits)) {
       const s = exitMarkerStyle(p, route?.exitPoiId ?? null);
       add(p, pin(s.cls, s.size, EXIT_HTML), exitTip(p), s.z);
-      nameLabel(p.label, p.conditional ? 'is-exit is-conditional' : 'is-exit', latLng(p)).addTo(layer);
+      nameLabel(p.label, p.conditional ? 'is-exit is-conditional' : 'is-exit', latLng(p)).setOpacity(dim('1')).addTo(layer);
     }
 
     if (spawnPoiId === null) {
@@ -275,7 +366,21 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
 
     const states = legStates(route, nextIdx);
     route.legs.forEach((leg, k) => {
-      L.polyline(leg.map(latLng), { ...LEG_STYLE[states[k]], interactive: false }).addTo(layer);
+      // 지금 층 토막은 진하게, 다른 층 토막은 흐린 점선.
+      for (const seg of legSegments(leg)) {
+        const style = !hasFloors || seg.floor === floor ? LEG_STYLE[states[k]] : { ...LEG_STYLE[states[k]], ...OTHER_FLOOR_LEG };
+        L.polyline(seg.points.map(latLng), { ...style, interactive: false }).addTo(layer);
+      }
+      if (!hasFloors || states[k] === 'passed') return;
+      // 이 층에서 계단으로 층을 바꾸는 곳: "↑ 3층". 누르면 그 층으로 바꾼다.
+      for (const step of stairSteps(leg, index.stairs)) {
+        if (step.from !== floor) continue;
+        const text = stairBadge(step);
+        const icon = L.divIcon({ className: 'pin pin-stairstep', html: text, iconSize: [text.length * 9 + 10, 20] });
+        L.marker(latLng(step.at), { icon, zIndexOffset: 900, keyboard: false })
+          .on('click', () => pickFloorRef.current(step.to))
+          .addTo(layer);
+      }
     });
     for (const m of stopMarkers(route.stops, nextIdx, doneIds, index.pois)) {
       const p = index.pois.get(m.poiId);
@@ -286,9 +391,11 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
       const icon = L.divIcon({ className: `pin pin-stop is-${m.state}`, html: m.label, iconSize: [width, size] });
       // 합친 마커("3·4")는 다음에 할(없으면 첫) 정류장의 카드를 연다.
       const i = m.indices.find((k) => k === nextIdx) ?? m.indices[0];
-      addMission(p, icon, route.stops[i].objectiveId, m.state === 'next' ? 1000 : m.state === 'done' ? -100 : 0);
+      // 정류장의 층은 루트가 실제로 둔 층(그 정류장으로 가는 구간의 끝점)이다.
+      const f = route.legs[i]?.at(-1)?.floor ?? poiFloor(p);
+      addMission(p, icon, route.stops[i].objectiveId, m.state === 'next' ? 1000 : m.state === 'done' ? -100 : 0, f);
     }
-  }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, doneIds, nextIdx, showAllExits]);
+  }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, doneIds, nextIdx, showAllExits, floor, hasFloors]);
 
   const content = useMemo(
     () => (card ? cardContent(card.objectiveId, guides, index, route, card.poiId) : null),
@@ -359,6 +466,7 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
           onMouseLeave={() => cardActions.current.leave()}
         />
         {DEBUG_FLOORS && <FloorDebug />}
+        {hasFloors && <FloorSwitch floor={floor} auto={floorAuto} onPick={pickFloor} onToggleAuto={toggleFloorAuto} />}
         <ul className="map-legend" aria-label="지도 범례">
           {LEGEND.map((l) => (
             <li key={l.cls}>

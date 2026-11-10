@@ -33,8 +33,11 @@ export type Quest = {
 // 맵 이동(트랜짓). 지점(Poi)이 아니므로 거리 행렬과 지점 번호에 들어가지 않고, 루트 후보도 아니다.
 // target: 이동할 맵의 한국어 이름. condition: 조건 표에 없는 트랜짓이면 없음.
 export type Transit = { id: string; sx: number; sy: number; floor: Floor; target: string; condition?: string };
+// 잠긴 문(리조트 범위 안만). floor는 높이로 정한 층, keyName은 열쇠의 한국어 이름.
+export type Lock = { sx: number; sy: number; floor: Floor; keyName: string };
 export type MapData = {
   mapId: 'shoreline'; builtAt: string; source: string; quests: Quest[]; pois: Poi[]; transits: Transit[];
+  locks?: Lock[];
 };
 
 // distance-matrix.json(거리 행렬 메타). 행렬 인덱스 = Poi id.

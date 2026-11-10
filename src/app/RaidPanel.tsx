@@ -1,5 +1,6 @@
 import type { Kit } from '../engine/questRoute.ts';
 import type { AppState } from './state.ts';
+import { stopStairText } from './floorView.ts';
 import { kitSections, nextLegMeters, questCompletion, stopNumber, stopPlaceText, type DataIndex } from './view.ts';
 
 type Props = {
@@ -75,6 +76,7 @@ export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
   const stop = route.stops[nextIdx];
   const o = index.objectives.get(stop.objectiveId);
   const poi = index.pois.get(stop.poiId);
+  const stair = stopStairText(route, nextIdx, index.stairs);
   return (
     <section className="next">
       <h4>다음 미션</h4>
@@ -85,6 +87,7 @@ export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
       <div className="next-sub">
         {index.quests.get(stop.taskId)?.name} · {poi && stopPlaceText(o, poi, stop.approx)}
       </div>
+      {stair && <div className="next-sub next-stair">{stair}</div>}
       {distance && <div className="next-dist">{distance}</div>}
       <button type="button" className="done-btn" onClick={() => onToggleDone(stop.objectiveId)}>
         [ 완료 ]

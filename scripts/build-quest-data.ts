@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Compare, Floor, MapData, Objective, Poi, PoiKind, Quest, Transit } from '../src/data/types.ts';
 import { gameToSvg } from '../src/engine/coords.ts';
+import type { FloorsMeta } from '../src/engine/layered.ts';
 import {
   SHORELINE,
   SHORELINE_EXIT_EXCLUDED,
@@ -51,8 +52,10 @@ type RawExtract = {
   name: string; faction: string; switches: unknown[]; transferItem?: { item: string; count: number } | null; position: Vec3;
 };
 type RawTransit = { id: string; map: string; position: Vec3 };
+type RawLock = { lockType: string; key: string; needsPower?: boolean; position: Vec3 };
 type RawMap = {
   id: string; name: string; normalizedName: string; spawns: RawSpawn[]; extracts: RawExtract[]; transits?: RawTransit[];
+  locks?: RawLock[];
 };
 type Dict = { data: Record<string, string> };
 
@@ -304,7 +307,10 @@ export function curatedTableMismatches(raw: RawBundle): string[] {
   return problems;
 }
 
-export function buildMapData(raw: RawBundle): MapData {
+// resortBounds: 리조트 범위(SVG 사각형). 주면 그 안의 잠긴 문을 locks에 넣는다(floors.json의 층 격자 범위).
+export type BuildOptions = { resortBounds?: { x0: number; y0: number; x1: number; y1: number } };
+
+export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapData {
   const map = findMap(raw);
 
   const tTask = translator(raw.tasks_ko, raw.tasks_en);
@@ -450,7 +456,17 @@ export function buildMapData(raw: RawBundle): MapData {
     };
   });
 
-  return { mapId: 'shoreline', builtAt: new Date().toISOString(), source: SOURCE, quests, pois, transits };
+  const data: MapData = { mapId: 'shoreline', builtAt: new Date().toISOString(), source: SOURCE, quests, pois, transits };
+  const rb = options.resortBounds;
+  if (rb) {
+    // 리조트 범위 안의 잠긴 문. 층은 높이로 정한다(floorOf). 열쇠는 한국어 이름.
+    data.locks = (map.locks ?? []).flatMap((lock) => {
+      const { sx, sy } = gameToSvg(SHORELINE, lock.position.x, lock.position.z);
+      if (sx < rb.x0 || sx > rb.x1 || sy < rb.y0 || sy > rb.y1) return [];
+      return [{ sx: round2(sx), sy: round2(sy), floor: floorOf(lock.position), keyName: itemName(lock.key) }];
+    });
+  }
+  return data;
 }
 
 export function readBundle(dir: string): RawBundle {
@@ -492,7 +508,18 @@ async function main(): Promise<void> {
       `탈출구·맵 이동 조건 표나 퀘스트 제외 표(src/maps/shoreline.ts)가 원본과 맞지 않음. EFT Library와 원본을 다시 확인하고 표를 고치세요.\n${problems.join('\n')}`,
     );
   }
-  const data = buildMapData(raw);
+  // 리조트 범위 = 층 격자(build:floors가 먼저 만든 floors.json)의 범위. 없으면 잠긴 문을 넣지 않는다.
+  const floorsPath = `${dirname(OUT_PATH)}/floors.json`;
+  let resortBounds: BuildOptions['resortBounds'];
+  if (existsSync(floorsPath)) {
+    const floors = JSON.parse(readFileSync(floorsPath, 'utf8')) as FloorsMeta;
+    const l = floors.layers.find((x) => x.file !== null);
+    if (l) {
+      const cs = floors.cellSize;
+      resortBounds = { x0: l.originCol * cs, y0: l.originRow * cs, x1: (l.originCol + l.width) * cs, y1: (l.originRow + l.height) * cs };
+    }
+  }
+  const data = buildMapData(raw, { resortBounds });
   mkdirSync(dirname(OUT_PATH), { recursive: true });
   writeFileSync(OUT_PATH, `${JSON.stringify(data)}\n`);
 
@@ -501,6 +528,7 @@ async function main(): Promise<void> {
   console.log(`목표 ${objectives.length}개: ${countBy(objectives.map((o) => o.kind))}`);
   console.log(`지점 ${data.pois.length}개: ${countBy(data.pois.map((p) => p.kind))}`);
   console.log(`탈출구: ${data.pois.filter((p) => p.kind === 'exit').map((p) => p.exitKey).join(', ')}`);
+  if (data.locks) console.log(`리조트 잠긴 문 ${data.locks.length}개: ${countBy(data.locks.map((l) => l.floor))}`);
   console.log(`맵 이동 ${data.transits.length}개: ${data.transits.map((t) => t.target).join(', ')}`);
   console.log(`소요 시간: ${Math.round(performance.now() - start)} ms`);
 }

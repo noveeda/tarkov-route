@@ -1,6 +1,8 @@
 // tests/scripts/build-quest-data.test.ts
 import { areaEntryPoints, buildMapData, clusterPoints, curatedTableMismatches, isAreaOutline, readBundle } from '../../scripts/build-quest-data';
 import type { Objective, Poi } from '../../src/data/types';
+import { gameToSvg } from '../../src/engine/coords';
+import { SHORELINE } from '../../src/maps/shoreline';
 
 const loadFixtureBundle = () => readBundle('tests/fixtures/tarkovdev');
 const data = buildMapData(loadFixtureBundle());
@@ -326,3 +328,30 @@ describe('영역 미션', () => {
     expect({ sx: centre.sx, sy: centre.sy }).toEqual(o.area!.outline[0]);
   });
 });
+
+describe('잠긴 문(리조트)', () => {
+  const withLocks = () => {
+    const raw = loadFixtureBundle();
+    const shoreline = Object.values(raw.maps.data.maps).find((m) => m.normalizedName === 'shoreline')!;
+    (shoreline as unknown as { locks: unknown[] }).locks = [
+      { lockType: 'door', key: 'i1', needsPower: false, position: { x: 0, y: 3, z: 0 } }, // 안, 3층
+      { lockType: 'door', key: 'unknown-key', needsPower: false, position: { x: 0, y: -6, z: 0 } }, // 안, 높이로 지상
+      { lockType: 'trunk', key: 'i1', needsPower: false, position: { x: 400, y: 0, z: 400 } }, // 범위 밖
+    ];
+    return raw;
+  };
+  const at = (x: number, z: number) => gameToSvg(SHORELINE, x, z);
+
+  test('리조트 범위 안의 잠긴 문만, 높이로 층을 정하고 열쇠는 한국어 이름', () => {
+    const c = at(0, 0);
+    const d = buildMapData(withLocks(), { resortBounds: { x0: c.sx - 5, y0: c.sy - 5, x1: c.sx + 5, y1: c.sy + 5 } });
+    expect(d.locks).toEqual([
+      { sx: round(c.sx), sy: round(c.sy), floor: '3층', keyName: '가스 분석기' },
+      { sx: round(c.sx), sy: round(c.sy), floor: '지상', keyName: 'unknown-key' },
+    ]);
+  });
+  test('리조트 범위를 주지 않으면 잠긴 문을 넣지 않는다', () => {
+    expect(buildMapData(withLocks()).locks).toBeUndefined();
+  });
+});
+const round = (v: number) => Math.round(v * 100) / 100;

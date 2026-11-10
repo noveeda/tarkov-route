@@ -726,6 +726,98 @@ h4.warn {
   stroke-width: 2.4;
 }
 
+/* 계단: 앰버 계단 모양 선. 잠긴 문: 열쇠. */
+.pin-stair svg,
+.pin-lock svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: square;
+}
+
+.pin-stair {
+  background: var(--bg);
+  border: 1px solid var(--amber);
+}
+
+.pin-stair svg {
+  stroke: var(--amber);
+}
+
+.pin-lock svg {
+  stroke: var(--warn);
+  filter: drop-shadow(0 0 1px var(--bg));
+}
+
+/* 경로가 층을 바꾸는 계단 지점("↑ 3층"). 누르면 그 층으로 바꾼다. */
+.pin-stairstep {
+  background: var(--amber);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 층 버튼: 지도 오른쪽 아래(출처 표기 위). 지금 층과 자동 켬은 앰버로 채운다. */
+.floor-switch {
+  position: absolute;
+  right: 10px;
+  bottom: 30px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+}
+
+.floor-switch button {
+  min-width: 52px;
+  padding: 5px 8px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.floor-switch button:first-child {
+  border-top: 0;
+}
+
+.floor-switch button:hover {
+  color: var(--bright);
+}
+
+.floor-switch button[aria-pressed='true'] {
+  background: var(--amber);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.floor-switch .floor-auto {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.floor-switch .floor-auto[aria-pressed='true'] {
+  background: var(--bg);
+  color: var(--amber);
+  border-bottom: 1px solid var(--amber);
+}
+
+.stop-stair,
+.next-stair {
+  display: block;
+  font-size: 11px;
+  color: var(--amber);
+}
+
 /* ---- 오른쪽 패널 ---- */
 .panel-right > section:first-of-type > h4:first-child {
   margin-top: 0;
