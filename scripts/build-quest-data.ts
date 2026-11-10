@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { Floor, MapData, Objective, Poi, PoiKind, Quest, Transit } from '../src/data/types.ts';
+import type { Compare, Floor, MapData, Objective, Poi, PoiKind, Quest, Transit } from '../src/data/types.ts';
 import { gameToSvg } from '../src/engine/coords.ts';
 import {
   SHORELINE,
@@ -40,8 +40,10 @@ type RawTask = {
   minPlayerLevel: number;
   kappaRequired: boolean;
   wikiLink: string;
+  traderRequirements: RawTraderRequirement[];
   objectives: RawObjective[];
 };
+type RawTraderRequirement = { requirementType: string; compareMethod: string; value: number; trader: string };
 type RawSpawn = { position: Vec3; sides: string[]; categories: string[] };
 type RawExtract = {
   name: string; faction: string; switches: unknown[]; transferItem?: { item: string; count: number } | null; position: Vec3;
@@ -321,6 +323,9 @@ export function buildMapData(raw: RawBundle): MapData {
       const trader = raw.traders.data[t.trader];
       // maps가 없거나 비었으면 어느 맵에서나 하는 목표로 보고 남긴다.
       const kept = t.objectives.filter((o) => !o.maps?.length || o.maps.includes(map.id));
+      const own = t.traderRequirements.filter((r) => r.trader === t.trader);
+      const level = own.find((r) => r.requirementType === 'level');
+      const rep = own.find((r) => r.requirementType === 'reputation');
       return {
         id: t.id,
         name,
@@ -330,6 +335,8 @@ export function buildMapData(raw: RawBundle): MapData {
         wikiLink: t.wikiLink,
         objectives: kept.map((o) => buildObjective(o, t, name)),
         otherMapObjectives: t.objectives.length - kept.length,
+        ...(level && { loyaltyLevel: level.value }),
+        ...(rep && { reputation: { compare: rep.compareMethod as Compare, value: rep.value } }),
       };
     });
 

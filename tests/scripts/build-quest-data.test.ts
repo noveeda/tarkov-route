@@ -154,6 +154,20 @@ test('다른 맵 전용 목표는 빼고 개수만 센다', () => {
   expect(data.quests.find((q) => q.id === 'E')?.otherMapObjectives).toBe(0);
 });
 
+test('퀘스트를 주는 트레이더의 우호도 레벨과 평판 조건만 담는다', () => {
+  const quest = (id: string) => data.quests.find((q) => q.id === id)!;
+  expect(quest('A').loyaltyLevel).toBe(2);
+  // 다른 트레이더(T2 LL4) 조건은 뺀다
+  expect(quest('B').loyaltyLevel).toBe(3);
+  expect(quest('B').reputation).toEqual({ compare: '>=', value: 0.2 });
+  // 펜스의 음수 평판 퀘스트처럼 비교가 "이하"인 조건도 그대로 둔다
+  expect(quest('E')).not.toHaveProperty('loyaltyLevel');
+  expect(quest('E').reputation).toEqual({ compare: '<=', value: -1 });
+  expect(quest('C')).not.toHaveProperty('loyaltyLevel');
+  expect(quest('C')).not.toHaveProperty('reputation');
+  expect(quest('A')).not.toHaveProperty('reputation');
+});
+
 test('좌표는 gameToSvg 값을 그대로 저장한다', () => {
   // SHORELINE bounds[0] = [504, -415] → sx = 504 - x, sy = z + 415
   expect(poi(0)).toMatchObject({ kind: 'spawn', sx: 304, sy: 215 }); // s2 (200, -200)

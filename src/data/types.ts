@@ -20,9 +20,13 @@ export type Objective = {
   shoot?: { targets: string[]; count: number; weapons: string[]; wearing: string[][]; zoneNames: string[] };
   exitKey?: string;              // extract 목표의 exitName (번역 전 키)
 };
+export type Compare = '>=' | '>' | '<=' | '<';
 export type Quest = {
   id: string; name: string; trader: string; minPlayerLevel: number; kappa: boolean; wikiLink: string; objectives: Objective[];
   otherMapObjectives: number;    // maps에 쇼어라인이 없어서 뺀 목표 수
+  // 퀘스트를 주는 트레이더의 조건만 담는다(다른 트레이더 조건은 뺀다). 조건이 없으면 없음.
+  loyaltyLevel?: number;         // 우호도 레벨(LL) 이상
+  reputation?: { compare: Compare; value: number }; // 평판. 펜스 퀘스트는 "이하"도 있다
 };
 // 맵 이동(트랜짓). 지점(Poi)이 아니므로 거리 행렬과 지점 번호에 들어가지 않고, 루트 후보도 아니다.
 // target: 이동할 맵의 한국어 이름. condition: 조건 표에 없는 트랜짓이면 없음.
