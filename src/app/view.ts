@@ -125,19 +125,20 @@ export function stopMarkers(
   }));
 }
 
-// 스폰 전 지도에 보여 줄 후보 지점: 선택한 퀘스트의 아직 안 한 route 목표 후보(중복 제거).
-// 이미 완료한 목표는 루트에서 빠지므로 후보도 그리지 않는다.
-export function candidatePoiIds(data: MapData, selectedTaskIds: string[], doneObjectiveIds: string[]): number[] {
+// 스폰 전 지도에 보여 줄 후보 지점: 선택한 퀘스트의 아직 안 한 route 목표 후보(중복 제거) → 그 지점의 미션 id.
+// 이미 완료한 목표는 루트에서 빠지므로 후보도 그리지 않는다. 여러 미션이 같은 지점이면 먼저 나온 미션(미션 카드에 쓴다).
+export function candidateObjectives(data: MapData, selectedTaskIds: string[], doneObjectiveIds: string[]): Map<number, string> {
   const ids = new Set(selectedTaskIds);
   const done = new Set(doneObjectiveIds);
-  const out = new Set<number>();
+  const out = new Map<number, string>();
   for (const q of data.quests) {
     if (!ids.has(q.id)) continue;
     for (const o of q.objectives) {
-      if (o.kind === 'route' && !done.has(o.id)) for (const c of o.candidates) out.add(c);
+      if (o.kind !== 'route' || done.has(o.id)) continue;
+      for (const c of o.candidates) if (!out.has(c)) out.set(c, o.id);
     }
   }
-  return [...out];
+  return out;
 }
 
 // 루트가 고르지 않은 후보 지점(설계 6.3: 흐리게 표시). 다른 정류장이 고른 지점은 빼고, 지점마다 한 번만.

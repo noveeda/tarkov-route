@@ -1,18 +1,19 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MapData, Poi } from '../data/types.ts';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { GuideData, MapData, Poi } from '../data/types.ts';
 import { gameToSvg } from '../engine/coords.ts';
 import { SHORELINE, SHORELINE_LABELS, SHORELINE_TRANSIT_LABEL_LEFT } from '../maps/shoreline.ts';
+import { GuideCard } from './GuideCard.tsx';
+import { cardContent, cardPlacement } from './guideCard.ts';
 import { doneInRaid, type AppState } from './state.ts';
 import {
-  candidatePoiIds,
+  candidateObjectives,
   exitMarkerStyle,
   exitPoisToShow,
   legStates,
   otherCandidates,
   stopMarkers,
-  stopNumber,
   transitLabel,
   transitTipLines,
   type DataIndex,
@@ -21,6 +22,7 @@ import {
 
 type Props = {
   data: MapData;
+  guides: GuideData | null;
   index: DataIndex;
   state: AppState;
   nextIdx: number | null;
@@ -34,7 +36,10 @@ const H = SHORELINE.viewBox.height;
 const BOUNDS: L.LatLngBoundsExpression = [[0, 0], [H, SHORELINE.viewBox.width]];
 const BASE_PANE = 'mapBase';
 const LABEL_PANE = 'mapLabels';
-const ATTRIBUTION = '지도·데이터: <a href="https://tarkov.dev" target="_blank" rel="noreferrer">tarkov.dev</a> (CC BY-NC-SA 4.0)';
+const ATTRIBUTION =
+  '지도·데이터: <a href="https://tarkov.dev" target="_blank" rel="noreferrer">tarkov.dev</a> (CC BY-NC-SA 4.0)' +
+  ' · Escape from Tarkov © Battlestate Games';
+const CLOSE_DELAY_MS = 300; // 마커에서 마우스를 떼고 카드가 닫히기까지. 그 사이 카드로 옮기면 닫지 않는다.
 
 // SVG (sx, sy) ↔ Leaflet [lat, lng] = [viewBox.height − sy, sx]
 const latLng = (p: { sx: number; sy: number }): L.LatLngTuple => [H - p.sy, p.sx];
@@ -94,15 +99,63 @@ function nameLabel(text: string, cls: string, at: L.LatLngTuple): L.Marker {
   return L.marker(at, { icon, interactive: false, keyboard: false, pane: LABEL_PANE });
 }
 
-export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onResetSpawn, onEndRaid }: Props) {
+// 미션 카드: 마커에 올리면 열리고(떼면 0.3초 뒤 닫힘), 클릭하면 고정된다.
+// 고정은 닫기 버튼, Esc, 지도 빈 곳 클릭으로 풀리고, 다른 미션 마커를 클릭하면 그 마커로 바뀐다.
+type CardTarget = { objectiveId: string; poiId: number; pinned: boolean };
+
+export function MapView({ data, guides, index, state, nextIdx, error, onPickSpawn, onResetSpawn, onEndRaid }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
   const pickRef = useRef(onPickSpawn);
   const [showAllExits, setShowAllExits] = useState(false);
+  const [card, setCard] = useState<CardTarget | null>(null);
+  const [cardPos, setCardPos] = useState<{ left: number; top: number } | null>(null);
+  const [viewTick, setViewTick] = useState(0); // 지도를 옮기거나 확대하면 카드 위치를 다시 잡는다
+  const cardStateRef = useRef<CardTarget | null>(null);
+  const closeTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
     pickRef.current = onPickSpawn;
   }, [onPickSpawn]);
+
+  // 마커 이벤트 처리기는 마커를 만들 때 한 번 붙으므로, 지금 카드 상태는 ref로 읽는다.
+  const cardActions = useRef({
+    set(next: CardTarget | null) {
+      window.clearTimeout(closeTimer.current);
+      cardStateRef.current = next;
+      setCard(next);
+    },
+    hover(objectiveId: string, poiId: number) {
+      if (cardStateRef.current?.pinned) return;
+      cardActions.current.set({ objectiveId, poiId, pinned: false });
+    },
+    leave() {
+      if (cardStateRef.current?.pinned) return;
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = window.setTimeout(() => cardActions.current.set(null), CLOSE_DELAY_MS);
+    },
+    stay() {
+      window.clearTimeout(closeTimer.current);
+    },
+    pin(objectiveId: string, poiId: number) {
+      cardActions.current.set({ objectiveId, poiId, pinned: true });
+    },
+    close() {
+      cardActions.current.set(null);
+    },
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && cardStateRef.current) cardActions.current.close();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      window.clearTimeout(closeTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     const map = L.map(hostRef.current!, {
@@ -122,6 +175,9 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
     }
     L.control.attribution({ prefix: false, position: 'bottomright' }).addAttribution(ATTRIBUTION).addTo(map);
     map.fitBounds(BOUNDS);
+    // 지도 빈 곳 클릭은 고정을 푼다(마커 클릭은 지도로 올라오지 않는다).
+    map.on('click', () => cardActions.current.close());
+    map.on('move zoom resize', () => setViewTick((t) => t + 1));
     layerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
     return () => {
@@ -153,6 +209,15 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
       m.bindTooltip(Array.isArray(lines) ? tip(lines) : lines, { direction: 'top', className: 'tip' });
       return m.addTo(layer);
     };
+    // 미션 마커는 툴팁 대신 미션 카드를 연다.
+    const addMission = (p: Poi, icon: L.DivIcon, objectiveId: string, z = 0) => {
+      const a = cardActions.current;
+      return L.marker(latLng(p), { icon, zIndexOffset: z, keyboard: false })
+        .on('mouseover', () => a.hover(objectiveId, p.id))
+        .on('mouseout', () => a.leave())
+        .on('click', () => a.pin(objectiveId, p.id))
+        .addTo(layer);
+    };
 
     // 맵 이동은 루트와 상관없이 늘 보인다. 루트 후보가 아니다.
     for (const t of data.transits) {
@@ -179,9 +244,9 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
     }
 
     if (!route) {
-      for (const id of candidatePoiIds(data, selectedTaskIds, doneObjectiveIds)) {
+      for (const [id, objectiveId] of candidateObjectives(data, selectedTaskIds, doneObjectiveIds)) {
         const p = index.pois.get(id);
-        if (p) add(p, pin('pin-candidate', 16), [p.label]);
+        if (p) addMission(p, pin('pin-candidate', 16), objectiveId);
       }
       return;
     }
@@ -189,7 +254,7 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
     // 루트가 고르지 않은 후보 지점은 번호 없이 흐리게 둔다(설계 6.3).
     for (const c of otherCandidates(route, index.objectives)) {
       const p = index.pois.get(c.poiId);
-      if (p) add(p, pin('pin-candidate is-other', 10), [p.label, '다른 후보 위치'], -200);
+      if (p) addMission(p, pin('pin-candidate is-other', 10), c.objectiveId, -200);
     }
 
     const states = legStates(route, nextIdx);
@@ -199,14 +264,35 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
     for (const m of stopMarkers(route.stops, nextIdx, doneIds, index.pois)) {
       const p = index.pois.get(m.poiId);
       if (!p) continue;
-      const lines = m.indices.map((i) => `${stopNumber(i)} ${index.objectives.get(route.stops[i].objectiveId)?.description ?? ''}`);
       const size = m.state === 'next' ? 32 : 26;
       // 합친 마커("3·4")는 글자 수만큼 넓힌다.
       const width = Math.max(size, m.label.length * 9 + 8);
       const icon = L.divIcon({ className: `pin pin-stop is-${m.state}`, html: m.label, iconSize: [width, size] });
-      add(p, icon, lines, m.state === 'next' ? 1000 : m.state === 'done' ? -100 : 0);
+      // 합친 마커("3·4")는 다음에 할(없으면 첫) 정류장의 카드를 연다.
+      const i = m.indices.find((k) => k === nextIdx) ?? m.indices[0];
+      addMission(p, icon, route.stops[i].objectiveId, m.state === 'next' ? 1000 : m.state === 'done' ? -100 : 0);
     }
   }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, doneIds, nextIdx, showAllExits]);
+
+  const content = useMemo(
+    () => (card ? cardContent(card.objectiveId, guides, index, route, card.poiId) : null),
+    [card, guides, index, route],
+  );
+  // 카드 크기는 내용을 그린 뒤에 알 수 있으므로 그린 직후 위치를 잡는다(마커 반대쪽, 지도 칸 안).
+  useLayoutEffect(() => {
+    const map = mapRef.current;
+    const stage = stageRef.current;
+    const el = cardRef.current;
+    const p = card && index.pois.get(card.poiId);
+    if (!map || !stage || !el || !p) {
+      setCardPos(null);
+      return;
+    }
+    const pt = map.latLngToContainerPoint(latLng(p));
+    setCardPos(
+      cardPlacement({ x: pt.x, y: pt.y }, { w: stage.clientWidth, h: stage.clientHeight }, { w: el.offsetWidth, h: el.offsetHeight }),
+    );
+  }, [card, content, index, viewTick]);
 
   return (
     <section className="map-col">
@@ -234,8 +320,19 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
       {showExitWarning && (
         <div className="map-warn">경고: 퀘스트가 지정한 탈출구를 지도에서 찾지 못해 일반 탈출구 중에서 골랐습니다.</div>
       )}
-      <div className="map-stage">
+      <div className="map-stage" ref={stageRef}>
         <div ref={hostRef} className="map-host" />
+        <GuideCard
+          ref={cardRef}
+          content={content}
+          contentKey={card ? `${card.objectiveId}:${card.poiId}` : ''}
+          pinned={card?.pinned ?? false}
+          // 위치를 잡기 전 첫 그림은 보이지 않게 둔다(크기만 잰다).
+          style={cardPos ? { left: cardPos.left, top: cardPos.top } : { left: 0, top: 0, visibility: 'hidden' }}
+          onClose={() => cardActions.current.close()}
+          onMouseEnter={() => cardActions.current.stay()}
+          onMouseLeave={() => cardActions.current.leave()}
+        />
         <ul className="map-legend" aria-label="지도 범례">
           {LEGEND.map((l) => (
             <li key={l.cls}>

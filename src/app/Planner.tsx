@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import type { MapData } from '../data/types.ts';
+import type { GuideData, MapData } from '../data/types.ts';
 import { buildKit } from '../engine/questRoute.ts';
 import type { WorkerResponse } from '../engine/questWorkerCore.ts';
 import { MapView } from './MapView.tsx';
@@ -17,9 +17,9 @@ function getStorage(): Storage | null {
   }
 }
 
-type Props = { data: MapData; worker: Worker };
+type Props = { data: MapData; guides: GuideData | null; worker: Worker };
 
-export function Planner({ data, worker }: Props) {
+export function Planner({ data, guides, worker }: Props) {
   const index = useMemo(() => buildIndex(data), [data]);
   const storage = useMemo(() => getStorage(), []);
   const [state, dispatch] = useReducer(reducer, undefined, () =>
@@ -111,6 +111,7 @@ export function Planner({ data, worker }: Props) {
       />
       <MapView
         data={data}
+        guides={guides}
         index={index}
         state={state}
         nextIdx={nextIdx}
