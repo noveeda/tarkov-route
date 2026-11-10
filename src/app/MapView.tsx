@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GuideData, MapData, Poi } from '../data/types.ts';
 import { gameToSvg } from '../engine/coords.ts';
 import { SHORELINE, SHORELINE_LABELS, SHORELINE_TRANSIT_LABEL_LEFT } from '../maps/shoreline.ts';
+import { FloorDebug } from './FloorDebug.tsx';
 import { GuideCard } from './GuideCard.tsx';
 import { cardContent, cardPlacement } from './guideCard.ts';
 import { doneInRaid, type AppState } from './state.ts';
@@ -39,6 +40,8 @@ const LABEL_PANE = 'mapLabels';
 const ATTRIBUTION =
   '지도·데이터: <a href="https://tarkov.dev" target="_blank" rel="noreferrer">tarkov.dev</a> (CC BY-NC-SA 4.0)' +
   ' · Escape from Tarkov © Battlestate Games';
+// 개발용 층 격자 화면. 주소에 ?debug=floors를 붙이면 뜬다.
+const DEBUG_FLOORS = new URLSearchParams(window.location.search).get('debug') === 'floors';
 const CLOSE_DELAY_MS = 300; // 마커에서 마우스를 떼고 카드가 닫히기까지. 그 사이 카드로 옮기면 닫지 않는다.
 
 // SVG (sx, sy) ↔ Leaflet [lat, lng] = [viewBox.height − sy, sx]
@@ -346,6 +349,7 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
           onMouseEnter={() => cardActions.current.stay()}
           onMouseLeave={() => cardActions.current.leave()}
         />
+        {DEBUG_FLOORS && <FloorDebug />}
         <ul className="map-legend" aria-label="지도 범례">
           {LEGEND.map((l) => (
             <li key={l.cls}>
