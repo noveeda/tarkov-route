@@ -21,21 +21,23 @@ test('쇼어라인 관련 퀘스트만', () => {
 
 const exits = () => data.pois.filter(p => p.kind === 'exit');
 
-test('PMC 플레이어 스폰 2개, PMC/shared 탈출구 6개', () => {
+test('PMC 플레이어 스폰 2개, PMC/shared 탈출구 8개', () => {
   expect(data.pois.filter(p => p.kind === 'spawn')).toHaveLength(2);
-  expect(exits().map(p => p.conditional)).toEqual([false, true, true, true, true, true]);
+  expect(exits().map(p => p.conditional)).toEqual([true, true, true, true, true, true, true, false]);
 });
 
 test('조건부 탈출구의 이유', () => {
   expect(exits().map(p => [p.exitKey, p.conditionReason])).toEqual([
-    ['Alpinist', undefined], // 조건 없음
+    ['Alpinist', '레드 레벨 + 파라코드 필요 · 방탄복 착용 불가'], // SHORELINE_EXIT_REQUIREMENTS (Cliff Descent)
     ['Shared Gate', '스위치 필요'],
     ['Smugglers_Trail_coop', '협동 탈출(스캐브 필요)'],
-    ['RedRebel_alp', '레드 레벨 + 파라코드 필요'], // SHORELINE_EXIT_REQUIREMENTS
+    ['RedRebel_alp', '레드 레벨 + 파라코드 필요 · 방탄복 착용 불가'], // SHORELINE_EXIT_REQUIREMENTS (Climber's Trail)
     ['Paid Gate', '스위치 필요 · 통행료: 20,000 루블'], // 화폐는 금액과 화폐 이름
     ['Bunker', '통행료: 가스 분석기 ×1'], // 그 밖의 아이템은 이름과 개수
+    ['Pier Boat', '확률 개방 (열리면 초록 연막)'], // SHORELINE_EXIT_REQUIREMENTS
+    ['Tunnel', undefined], // 조건 없음
   ]);
-  expect(exits()[0]).not.toHaveProperty('conditionReason');
+  expect(exits()[7]).not.toHaveProperty('conditionReason');
 });
 
 test('지점 번호는 스폰 → 목표 후보 → 탈출구 순서로 0부터', () => {
@@ -74,7 +76,7 @@ test('한국어 번역과 영어 대체', () => {
   expect(quest('A')?.trader).toBe('프라퍼');
   expect(objective('oA1').description).toBe('A 지점 방문');
   expect(exits().map(p => p.label)).toEqual(
-    ['알피니스트', 'Shared Gate (EN)', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate', 'Bunker'],
+    ['알피니스트', 'Shared Gate (EN)', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate', 'Bunker', 'Pier Boat', 'Tunnel'],
   );
 });
 
@@ -106,7 +108,7 @@ test('좌표는 gameToSvg 값을 그대로 저장한다', () => {
 
 test('탈출구는 원본 이름 키를 exitKey로 갖는다', () => {
   expect(exits().map(p => p.exitKey)).toEqual(
-    ['Alpinist', 'Shared Gate', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate', 'Bunker'],
+    ['Alpinist', 'Shared Gate', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate', 'Bunker', 'Pier Boat', 'Tunnel'],
   );
 });
 

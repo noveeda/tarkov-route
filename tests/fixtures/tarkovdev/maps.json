@@ -24,7 +24,9 @@
             "id": "e7", "name": "Bunker", "faction": "pmc", "switches": [],
             "transferItem": { "item": "i1", "count": 1 },
             "position": { "x": 60, "y": -50, "z": 300 }
-          }
+          },
+          { "id": "e8", "name": "Pier Boat", "faction": "pmc", "switches": [], "position": { "x": 70, "y": -50, "z": 300 } },
+          { "id": "e9", "name": "Tunnel", "faction": "pmc", "switches": [], "position": { "x": 80, "y": -50, "z": 300 } }
         ]
       },
       "56f40101d2720b2a4d8b45d6": {
