@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { AppState } from './state.ts';
 
 // 화면 배치. 세로 모니터(예: 1080×1920)에서는 위에서부터 다음 미션 띠, 지도, 탭 패널을 쌓는다.
@@ -34,14 +34,22 @@ export function missionBarView(state: AppState, error: string | null): MissionBa
   return { kind: 'route' };
 }
 
+// 집합에 있으면 빼고 없으면 넣은 새 집합(준비물 체크 표시).
+export function toggleInSet(set: Set<string>, id: string): Set<string> {
+  const next = new Set(set);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
+
 // 미디어 쿼리가 맞는지. 창 크기나 방향이 바뀌면 다시 그린다.
 export function useMediaQuery(query: string): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const mql = window.matchMedia(query);
+  const mql = useMemo(() => window.matchMedia(query), [query]);
+  const subscribe = useCallback(
+    (onChange: () => void) => {
       mql.addEventListener('change', onChange);
       return () => mql.removeEventListener('change', onChange);
     },
-    () => window.matchMedia(query).matches,
+    [mql],
   );
+  return useSyncExternalStore(subscribe, () => mql.matches);
 }

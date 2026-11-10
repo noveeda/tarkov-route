@@ -842,8 +842,11 @@ h4.warn {
    Planner가 .is-portrait를 붙인다. 자식 순서는 가로 배치와 같고 자리만 grid 영역으로 옮긴다. */
 .app.is-portrait {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto 55vh minmax(0, 1fr);
+  /* 지도는 55vh까지, 탭 패널은 창이 낮거나 좁아 띠가 길어져도 200px은 남긴다. */
+  grid-template-rows: auto minmax(0, 55vh) minmax(200px, 1fr);
   grid-template-areas: 'bar' 'map' 'panel';
+  /* 자식 순서(띠, 패널, 지도)를 그대로 두므로 키보드 이동은 화면 순서(띠, 지도, 패널)를 따르게 한다. */
+  reading-flow: grid-rows;
 }
 
 .is-portrait .mission-bar {
@@ -864,6 +867,12 @@ h4.warn {
 .is-portrait .panel-left {
   grid-area: panel;
   border-right: none;
+  border-top: 1px solid var(--rule);
+}
+
+/* 탭 바로 아래 퀘스트 완료 기록 */
+.is-portrait .panel-top + section > h4 {
+  margin-top: 6px;
 }
 
 .is-portrait .tabs button {
@@ -874,7 +883,7 @@ h4.warn {
 .mission-bar .next {
   position: relative;
   min-height: 72px;
-  padding-right: 196px;
+  padding-right: min(196px, 35vw);
 }
 
 .mission-bar h4 {
@@ -894,7 +903,7 @@ h4.warn {
   top: 0;
   right: 0;
   bottom: 0;
-  width: 180px;
+  width: min(180px, calc(35vw - 16px));
   margin: 0;
   font-size: 20px;
 }

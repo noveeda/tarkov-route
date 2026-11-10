@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import type { GuideData, MapData } from '../data/types.ts';
 import { buildKit } from '../engine/questRoute.ts';
 import type { WorkerResponse } from '../engine/questWorkerCore.ts';
-import { effectiveTab, panelTabs, PORTRAIT_QUERY, useMediaQuery, type Tab } from './layout.ts';
+import { effectiveTab, panelTabs, PORTRAIT_QUERY, toggleInSet, useMediaQuery, type Tab } from './layout.ts';
 import { MapView } from './MapView.tsx';
 import { MissionBar } from './MissionBar.tsx';
 import { QuestPanel } from './QuestPanel.tsx';
@@ -43,6 +43,8 @@ export function Planner({ data, guides, worker }: Props) {
   // 세로 모니터에서는 다음 미션 띠, 지도, 탭 패널(퀘스트 | 루트 | 준비물)을 위아래로 쌓는다.
   const portrait = useMediaQuery(PORTRAIT_QUERY);
   const tab = effectiveTab(tabChoice, hasSpawn, portrait);
+  const [kitChecked, setKitChecked] = useState<Set<string>>(() => new Set());
+  const toggleKit = (rowId: string) => setKitChecked((prev) => toggleInSet(prev, rowId));
   const [stats, setStats] = useState<{ ms: number } | null>(null);
   const [planError, setPlanError] = useState<{ requestId: number; message: string } | null>(null);
   const lastRequestId = useRef(0);
@@ -118,8 +120,13 @@ export function Planner({ data, guides, worker }: Props) {
         state={state}
         tabs={panelTabs(portrait)}
         tab={tab}
-        routeFooter={portrait && <Completion index={index} state={state} onMarkCompleted={markCompleted} />}
-        kit={portrait ? <KitInfo index={index} state={state} kit={kit} ms={ms} /> : undefined}
+        // 세로 배치에는 오른쪽 패널이 없으므로 완료 기록은 탭과 상관없이 탭 바로 아래에 둔다.
+        completion={portrait && <Completion index={index} state={state} onMarkCompleted={markCompleted} />}
+        kit={
+          portrait ? (
+            <KitInfo index={index} state={state} kit={kit} ms={ms} kitChecked={kitChecked} onToggleKit={toggleKit} />
+          ) : undefined
+        }
         nextIdx={nextIdx}
         error={currentError}
         onTab={setTabChoice}
@@ -148,6 +155,8 @@ export function Planner({ data, guides, worker }: Props) {
           error={currentError}
           onToggleDone={toggleDone}
           onMarkCompleted={markCompleted}
+          kitChecked={kitChecked}
+          onToggleKit={toggleKit}
         />
       )}
     </div>

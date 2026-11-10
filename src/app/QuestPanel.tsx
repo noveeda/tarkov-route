@@ -11,8 +11,8 @@ type Props = {
   state: AppState;
   tabs: Tab[];
   tab: Tab;
-  // 세로 배치에서만: 루트 탭의 정류장 목록 아래에 붙일 것, 준비물 탭 내용.
-  routeFooter?: ReactNode;
+  // 세로 배치에서만: 어느 탭에서나 탭 바로 아래 보일 퀘스트 완료 기록, 준비물 탭 내용.
+  completion?: ReactNode;
   kit?: ReactNode;
   nextIdx: number | null;
   error: string | null;
@@ -24,7 +24,7 @@ type Props = {
 
 // 왼쪽 패널: 퀘스트 고르기 | 루트 정류장 목록. 세로 배치에서는 지도 아래 탭 패널이 되고 준비물 탭이 붙는다.
 export function QuestPanel(props: Props) {
-  const { data, index, state, tabs, tab, routeFooter, kit, nextIdx, error, onTab, onSearch, onToggleTask, onToggleDone } = props;
+  const { data, index, state, tabs, tab, completion, kit, nextIdx, error, onTab, onSearch, onToggleTask, onToggleDone } = props;
   return (
     <aside className="panel panel-left">
       <div className="panel-top">
@@ -40,21 +40,14 @@ export function QuestPanel(props: Props) {
           ))}
         </div>
       </div>
+      {completion}
       {tab === 'quests' && (
         <QuestList data={data} state={state} onSearch={onSearch} onToggleTask={onToggleTask} onToggleDone={onToggleDone} />
       )}
       {tab === 'route' && (
-        <>
-          <RouteList index={index} state={state} nextIdx={nextIdx} error={error} onToggleDone={onToggleDone} />
-          {routeFooter}
-        </>
+        <RouteList index={index} state={state} nextIdx={nextIdx} error={error} onToggleDone={onToggleDone} />
       )}
-      {/* 준비물 체크 표시는 저장하지 않으므로, 다른 탭을 보는 동안에도 내용을 지우지 않고 숨기기만 한다. */}
-      {kit !== undefined && (
-        <div className="kit-tab" hidden={tab !== 'kit'}>
-          {kit}
-        </div>
-      )}
+      {tab === 'kit' && kit}
     </aside>
   );
 }

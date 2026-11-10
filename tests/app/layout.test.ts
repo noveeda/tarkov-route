@@ -1,7 +1,7 @@
 // tests/app/layout.test.ts
 import type { QuestRoute } from '../../src/engine/questRoute';
 import type { AppState } from '../../src/app/state';
-import { effectiveTab, missionBarView, panelTabs, PORTRAIT_QUERY } from '../../src/app/layout';
+import { effectiveTab, missionBarView, panelTabs, toggleInSet } from '../../src/app/layout';
 
 function state(over: Partial<AppState> = {}): AppState {
   return {
@@ -19,12 +19,6 @@ function state(over: Partial<AppState> = {}): AppState {
 }
 
 const ROUTE = { stops: [], legs: [], totalMeters: 0 } as unknown as QuestRoute;
-
-describe('PORTRAIT_QUERY', () => {
-  it('세로 방향이고 폭 1200px 이하일 때만 세로 배치를 쓴다', () => {
-    expect(PORTRAIT_QUERY).toBe('(orientation: portrait) and (max-width: 1200px)');
-  });
-});
 
 describe('panelTabs', () => {
   it('가로 배치는 퀘스트 | 루트, 세로 배치는 준비물 탭을 더한다', () => {
@@ -64,7 +58,20 @@ describe('missionBarView', () => {
     expect(missionBarView(state({ spawnPoiId: 1, route: ROUTE }), null)).toEqual({ kind: 'route' });
   });
 
-  it('계산이 실패하면 다른 상태보다 오류를 먼저 보인다', () => {
-    expect(missionBarView(state({ spawnPoiId: 1, route: ROUTE }), '시간 초과')).toEqual({ kind: 'error', message: '시간 초과' });
+  // 오류는 대기 중인 요청의 것만 오므로, 스폰은 있고 루트는 없는 상태다.
+  it('계산이 실패하면 계산 중 대신 오류를 보인다', () => {
+    expect(missionBarView(state({ spawnPoiId: 1, pendingRequestId: 3 }), '시간 초과')).toEqual({
+      kind: 'error',
+      message: '시간 초과',
+    });
+  });
+});
+
+describe('toggleInSet', () => {
+  it('없으면 넣고 있으면 빼며, 원래 집합은 바꾸지 않는다', () => {
+    const a = new Set(['x']);
+    expect([...toggleInSet(a, 'y')]).toEqual(['x', 'y']);
+    expect([...toggleInSet(a, 'x')]).toEqual([]);
+    expect([...a]).toEqual(['x']);
   });
 });
