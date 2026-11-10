@@ -1,4 +1,4 @@
-import type { MapData, Objective, ObjectiveKind, Poi, Quest } from '../data/types.ts';
+import type { MapData, Objective, ObjectiveKind, Poi, Quest, Transit } from '../data/types.ts';
 import type { Kit, KitGroup, QuestRoute, RouteStop } from '../engine/questRoute.ts';
 import type { PlanRequest } from '../engine/questWorkerCore.ts';
 import type { AppState } from './state.ts';
@@ -178,6 +178,23 @@ export type MarkerStyle = { cls: string; size: number; z: number };
 export function exitMarkerStyle(p: Pick<Poi, 'id' | 'conditional'>, chosenExitId: number | null): MarkerStyle {
   if (p.id === chosenExitId) return { cls: 'pin-exit is-chosen', size: 24, z: 500 };
   return { cls: p.conditional ? 'pin-exit is-conditional' : 'pin-exit', size: 20, z: 0 };
+}
+
+// 맵 이동 마커의 이름 글자와 툴팁. 툴팁 첫 줄은 "<맵>으로 이동", 둘째 줄은 조건.
+export function transitLabel(t: Pick<Transit, 'target'>): string {
+  return `${t.target} »`;
+}
+
+export function transitTipLines(t: Pick<Transit, 'target' | 'condition'>): string[] {
+  const title = `${t.target}${withRo(t.target)} 이동`;
+  return t.condition ? [title, t.condition] : [title];
+}
+
+// 받침이 없거나 ㄹ 받침이면 "로"(등대로, 터미널로), 다른 받침이면 "으로"(미궁으로). 한글 음절이 아니면 "로".
+function withRo(word: string): string {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  const final = code >= 0 && code < 11172 ? code % 28 : 0;
+  return final === 0 || final === 8 ? '로' : '으로';
 }
 
 // 한 퀘스트를 "완료로 기록"할 수 있는지. 선택("optional") 목표는 따지지 않는다.

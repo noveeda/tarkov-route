@@ -13,6 +13,8 @@ import {
   otherCandidates,
   stopMarkers,
   stopNumber,
+  transitLabel,
+  transitTipLines,
   type DataIndex,
   type LegState,
 } from './view.ts';
@@ -43,7 +45,8 @@ const LEG_STYLE: Record<LegState, L.PolylineOptions> = {
   remaining: { color: '#e0a526', weight: 2, dashArray: '8 6', opacity: 0.7 },
 };
 
-// 마커는 모양으로 종류를 구분한다: 스폰 원, 목표 후보 점 박힌 사각형, 정류장 번호 사각형, 탈출구 비상구 표지.
+// 마커는 모양으로 종류를 구분한다: 스폰 원, 목표 후보 점 박힌 사각형, 정류장 번호 사각형, 탈출구 비상구 표지,
+// 맵 이동 빨간 겹화살표(>>).
 // html에는 고정 문자열만 넣는다(데이터 문자열은 툴팁의 textContent로만).
 function pin(cls: string, size: number, label = ''): L.DivIcon {
   return L.divIcon({ className: `pin ${cls}`, html: label, iconSize: [size, size] });
@@ -58,11 +61,18 @@ const EXIT_HTML =
   `<g class="fig"><rect x="${EXIT_DOOR.x}" y="${EXIT_DOOR.y}" width="${EXIT_DOOR.width}" height="${EXIT_DOOR.height}"/>` +
   `<circle cx="${EXIT_HEAD.cx}" cy="${EXIT_HEAD.cy}" r="${EXIT_HEAD.r}"/><path d="${EXIT_BODY}"/></g></svg>`;
 
+// 맵 이동 표지: 겹화살표(>>). 바탕색 테두리(halo) 위에 빨간 선을 그어 지도 위에서도 읽히게 한다. 범례(JSX)와 같은 모양이다.
+const TRANSIT_CHEVRONS = 'M3.5 4.5 L9 10 L3.5 15.5 M10 4.5 L15.5 10 L10 15.5';
+const TRANSIT_HTML =
+  `<svg viewBox="0 0 20 20" aria-hidden="true"><path class="halo" d="${TRANSIT_CHEVRONS}"/>` +
+  `<path class="chev" d="${TRANSIT_CHEVRONS}"/></svg>`;
+
 const LEGEND: Array<{ cls: string; label: string; text?: string }> = [
   { cls: 'pin-spawn', label: '스폰' },
   { cls: 'pin-candidate', label: '목표' },
   { cls: 'pin-stop', label: '정류장', text: '1' },
   { cls: 'pin-exit', label: '탈출구' },
+  { cls: 'pin-transit', label: '맵 이동' },
 ];
 
 // 툴팁 문자열은 데이터에서 오므로 HTML로 넣지 않는다.
@@ -138,11 +148,17 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
     const layer = layerRef.current;
     if (!layer) return;
     layer.clearLayers();
-    const add = (p: Poi, icon: L.DivIcon, lines: string[] | HTMLElement, z = 0) => {
+    const add = (p: { sx: number; sy: number }, icon: L.DivIcon, lines: string[] | HTMLElement, z = 0) => {
       const m = L.marker(latLng(p), { icon, zIndexOffset: z, keyboard: false });
       m.bindTooltip(Array.isArray(lines) ? tip(lines) : lines, { direction: 'top', className: 'tip' });
       return m.addTo(layer);
     };
+
+    // 맵 이동은 루트와 상관없이 늘 보인다. 루트 후보가 아니다.
+    for (const t of data.transits) {
+      add(t, pin('pin-transit', 20, TRANSIT_HTML), transitTipLines(t));
+      nameLabel(transitLabel(t), 'is-transit', latLng(t)).addTo(layer);
+    }
 
     // 루트가 있으면 고른 탈출구만 보인다. "모든 탈출구"를 켜면 나머지도 작게 보인다.
     for (const p of exitPoisToShow(data.pois, route, showAllExits)) {
@@ -223,7 +239,12 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
           {LEGEND.map((l) => (
             <li key={l.cls}>
               <span className={`pin ${l.cls}`}>
-                {l.cls === 'pin-exit' ? (
+                {l.cls === 'pin-transit' ? (
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path className="halo" d={TRANSIT_CHEVRONS} />
+                    <path className="chev" d={TRANSIT_CHEVRONS} />
+                  </svg>
+                ) : l.cls === 'pin-exit' ? (
                   <svg viewBox="0 0 20 20" aria-hidden="true">
                     <rect className="sign" x="0.75" y="0.75" width="18.5" height="18.5" />
                     <g className="fig">

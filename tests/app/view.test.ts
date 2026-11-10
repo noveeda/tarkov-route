@@ -22,6 +22,8 @@ import {
   questList,
   stopMarkers,
   stopNumber,
+  transitLabel,
+  transitTipLines,
 } from '../../src/app/view';
 
 function obj(id: string, taskId: string, kind: Objective['kind'], over: Partial<Objective> = {}): Objective {
@@ -321,6 +323,20 @@ describe('exitMarkerStyle', () => {
     expect(exitMarkerStyle({ id: 5, conditional: true }, null)).toEqual({ cls: 'pin-exit is-conditional', size: 20, z: 0 });
     expect(exitMarkerStyle({ id: 5, conditional: false }, 6)).toEqual({ cls: 'pin-exit', size: 20, z: 0 });
     expect(exitMarkerStyle({ id: 5 }, null)).toEqual({ cls: 'pin-exit', size: 20, z: 0 });
+  });
+});
+
+describe('transit text', () => {
+  it('picks 로 after no final consonant or ㄹ, 으로 after any other final consonant', () => {
+    expect(transitTipLines({ target: '등대' })).toEqual(['등대로 이동']);
+    expect(transitTipLines({ target: '터미널' })).toEqual(['터미널로 이동']);
+    expect(transitTipLines({ target: '미궁', condition: '조건' })).toEqual(['미궁으로 이동', '조건']);
+    expect(transitTipLines({ target: '쇄빙선' })).toEqual(['쇄빙선으로 이동']);
+    expect(transitTipLines({ target: 'Labs' })).toEqual(['Labs로 이동']); // 한글이 아니면 "로"
+  });
+
+  it('labels the marker with the target map and a chevron', () => {
+    expect(transitLabel({ target: '등대' })).toBe('등대 »');
   });
 });
 

@@ -6,6 +6,7 @@
   --amber: #e0a526;
   --exit: #8fb573;
   --warn: #d9534f;
+  --transit: #d9534f;
   --muted: #8a8268;
   --dim: #5d5848;
   --passed: #4d4838;
@@ -523,6 +524,14 @@ h4.warn {
   color: var(--muted);
 }
 
+/* 맵 이동 이름: 겹화살표 바로 아래 */
+.map-label.is-transit span {
+  transform: translate(-50%, 13px);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--transit);
+}
+
 .map-base {
   filter: grayscale(1) sepia(0.35) brightness(0.55) contrast(1.15);
 }
@@ -568,7 +577,7 @@ h4.warn {
   border-top-color: var(--amber);
 }
 
-/* 마커: 모양으로 구분한다. 스폰 원, 임무 후보 점 박힌 사각형, 정류장 번호 사각형, 탈출구 비상구 표지.
+/* 마커: 모양으로 구분한다. 스폰 원, 임무 후보 점 박힌 사각형, 정류장 번호 사각형, 탈출구 비상구 표지, 맵 이동 겹화살표.
    Leaflet이 마커 요소에 transform과 position: absolute를 쓰므로, 안쪽 모양은 안쪽 요소(::before, ::after, svg)로 그리고
    .pin에는 position을 주지 않는다(주면 Leaflet의 absolute를 덮어써 마커가 문서 흐름대로 밀린다). */
 .pin {
@@ -696,6 +705,31 @@ h4.warn {
 
 .pin-exit .fig circle {
   fill: var(--exit-ink);
+}
+
+/* 맵 이동: 빨간 겹화살표(>>). 바탕색 테두리를 먼저 그어 지도 위에서도 읽힌다 */
+.pin-transit svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.pin-transit path {
+  fill: none;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.pin-transit .halo {
+  stroke: var(--bg);
+  stroke-width: 5;
+}
+
+.pin-transit .chev {
+  stroke: var(--transit);
+  stroke-width: 2.4;
 }
 
 /* ---- 오른쪽 패널 ---- */
