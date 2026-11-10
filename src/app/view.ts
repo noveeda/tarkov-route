@@ -33,15 +33,27 @@ export function floorText(floor: string, approx: boolean): string {
   return approx ? `${floor} · 근사 위치` : floor;
 }
 
-// 복원 직후처럼 스폰은 있는데 루트도 대기 요청도 없으면 다시 계산해야 한다(Review Focus 4).
+// 복원 직후처럼 스폰은 있는데 루트도 대기 요청도 없으면 스폰 때 기준으로 다시 계산해야 한다(Review Focus 4).
 export function needsReplan(s: AppState): boolean {
-  return s.spawnPoiId !== null && s.route === null && s.pendingRequestId === null;
+  return (
+    s.spawnPoiId !== null &&
+    s.plannedTaskIds !== null &&
+    s.plannedDoneIds !== null &&
+    s.route === null &&
+    s.pendingRequestId === null
+  );
 }
 
-// 루트는 (스폰, 퀘스트)만으로 정한다. 완료한 목표를 넘기지 않으므로 새로고침 뒤에도 같은 루트가 그려지고,
-// 완료한 정류장은 줄을 그은 채 제자리에 남는다(Review Focus 4).
-export function planRequest(requestId: number, spawnPoiId: number, selectedTaskIds: string[]): PlanRequest {
-  return { type: 'plan', requestId, spawnPoiId, taskIds: selectedTaskIds, doneObjectiveIds: [] };
+// 루트는 스폰을 고른 순간의 기준(선택한 퀘스트, 그때까지 완료한 목표)만으로 정한다.
+// 그때 이미 끝낸 목표는 루트에서 빠지고, 레이드 중에 완료한 정류장은 줄을 그은 채 제자리에 남는다.
+// 기준을 저장해 두므로 새로고침 뒤에도 같은 루트가 그려진다(Review Focus 4).
+export function planRequest(
+  requestId: number,
+  spawnPoiId: number,
+  plannedTaskIds: string[],
+  plannedDoneIds: string[],
+): PlanRequest {
+  return { type: 'plan', requestId, spawnPoiId, taskIds: plannedTaskIds, doneObjectiveIds: plannedDoneIds };
 }
 
 // legs[k]는 points[k] → points[k + 1]이고 points = [스폰, ...정류장, 탈출구]다.

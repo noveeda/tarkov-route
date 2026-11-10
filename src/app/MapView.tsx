@@ -1,9 +1,9 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MapData, Poi } from '../data/types.ts';
 import { SHORELINE } from '../maps/shoreline.ts';
-import type { AppState } from './state.ts';
+import { doneInRaid, type AppState } from './state.ts';
 import {
   candidatePoiIds,
   exitPoisToShow,
@@ -88,7 +88,14 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
     };
   }, []);
 
-  const { route, spawnPoiId, doneObjectiveIds, selectedTaskIds } = state;
+  const { route, spawnPoiId, doneObjectiveIds, selectedTaskIds, completedTaskIds } = state;
+  // 레이드 중에 완료로 기록한 퀘스트의 정류장도 완료로 그린다.
+  const doneIds = useMemo(
+    () => [
+      ...doneInRaid({ doneObjectiveIds, route, selectedTaskIds, completedTaskIds }, (id) => index.objectives.get(id)?.taskId),
+    ],
+    [index, doneObjectiveIds, route, selectedTaskIds, completedTaskIds],
+  );
   const showExitWarning = route?.exitRestrictionMissing ?? false;
   // 경고 띠가 생기거나 없어지면 지도 칸 높이가 바뀌므로 Leaflet에 알린다.
   useEffect(() => {
@@ -138,7 +145,7 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
     route.legs.forEach((leg, k) => {
       L.polyline(leg.map(latLng), { ...LEG_STYLE[states[k]], interactive: false }).addTo(layer);
     });
-    for (const m of stopMarkers(route.stops, nextIdx, doneObjectiveIds, index.pois)) {
+    for (const m of stopMarkers(route.stops, nextIdx, doneIds, index.pois)) {
       const p = index.pois.get(m.poiId);
       if (!p) continue;
       const lines = m.indices.map((i) => `${stopNumber(i)} ${index.objectives.get(route.stops[i].objectiveId)?.description ?? ''}`);
@@ -148,7 +155,7 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
       const icon = L.divIcon({ className: `pin pin-stop is-${m.state}`, html: m.label, iconSize: [width, size] });
       add(p, icon, lines, m.state === 'next' ? 1000 : m.state === 'done' ? -100 : 0);
     }
-  }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, nextIdx, showAllExits]);
+  }, [data, index, route, spawnPoiId, selectedTaskIds, doneIds, nextIdx, showAllExits]);
 
   return (
     <section className="map-col">
@@ -162,13 +169,12 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
         <button type="button" disabled={spawnPoiId === null} onClick={onResetSpawn}>
           스폰 다시 선택
         </button>
-        {/* 완료 목표를 비우는 유일한 방법이라 스폰이 없어도 완료 기록이 있으면 누를 수 있다. */}
-        {/* 잘못 누르면 완료 표시가 모두 지워지므로 한 번 더 묻는다. */}
+        {/* 완료 표시는 다음 레이드로 넘어가고, 스폰과 루트만 지운다. 루트를 잃으므로 한 번 더 묻는다. */}
         <button
           type="button"
-          disabled={spawnPoiId === null && doneObjectiveIds.length === 0}
+          disabled={spawnPoiId === null}
           onClick={() => {
-            if (window.confirm('레이드를 끝낼까요? 이번 레이드의 완료 표시가 모두 지워집니다.')) onEndRaid();
+            if (window.confirm('레이드를 끝낼까요? 스폰과 루트를 지웁니다. 완료 표시는 다음 레이드로 넘어갑니다.')) onEndRaid();
           }}
         >
           레이드 종료

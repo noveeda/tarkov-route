@@ -1,4 +1,4 @@
-import type { AppState } from './state.ts';
+import { doneInRaid, type AppState } from './state.ts';
 import { floorText, stopNumber, type DataIndex } from './view.ts';
 
 type Props = {
@@ -16,7 +16,7 @@ export function RouteList({ index, state, nextIdx, error, onToggleDone }: Props)
   if (error) return <p className="note warn">계산 실패: {error}</p>;
   if (!route) return <p className="note">루트 계산 중</p>;
 
-  const done = new Set(state.doneObjectiveIds);
+  const done = doneInRaid(state, (id) => index.objectives.get(id)?.taskId);
   const questName = (taskId: string) => index.quests.get(taskId)?.name ?? taskId;
   const exit = route.exitPoiId !== null ? index.pois.get(route.exitPoiId) : undefined;
 

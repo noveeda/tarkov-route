@@ -63,6 +63,8 @@ function state(over: Partial<AppState> = {}): AppState {
     route: null,
     pendingRequestId: null,
     search: '',
+    plannedTaskIds: null,
+    plannedDoneIds: null,
     ...over,
   };
 }
@@ -94,30 +96,47 @@ describe('labels', () => {
 });
 
 describe('replanning after restore', () => {
-  it('needs a new request only when a spawn has neither a route nor a pending request', () => {
-    expect(needsReplan(state({ spawnPoiId: 3 }))).toBe(true);
-    expect(needsReplan(state({ spawnPoiId: 3, pendingRequestId: 1 }))).toBe(false);
-    expect(needsReplan(state({ spawnPoiId: 3, route: route() }))).toBe(false);
+  const planned = { spawnPoiId: 3, plannedTaskIds: ['t1'], plannedDoneIds: ['a'] };
+
+  it('needs a new request only when a planned spawn has neither a route nor a pending request', () => {
+    expect(needsReplan(state(planned))).toBe(true);
+    expect(needsReplan(state({ ...planned, pendingRequestId: 1 }))).toBe(false);
+    expect(needsReplan(state({ ...planned, route: route() }))).toBe(false);
     expect(needsReplan(state())).toBe(false);
   });
 
+  it('cannot re-plan a spawn without the snapshot it was planned from', () => {
+    expect(needsReplan(state({ spawnPoiId: 3 }))).toBe(false);
+    expect(needsReplan(state({ spawnPoiId: 3, plannedTaskIds: ['t1'] }))).toBe(false);
+  });
+
   it('does not re-plan after recording a selected quest complete mid-raid', () => {
-    const inRaid = state({ selectedTaskIds: ['t1', 't2'], spawnPoiId: 3, route: route() });
-    const s = reducer(inRaid, { type: 'markTaskCompleted', taskId: 't1' });
+    const inRaid = state({ ...planned, selectedTaskIds: ['t1', 't2'], route: route() });
+    const s = reducer(inRaid, { type: 'markTaskCompleted', taskId: 't1', objectiveIds: ['a', 'b'] });
     expect(needsReplan(s)).toBe(false);
-    const last = reducer(s, { type: 'markTaskCompleted', taskId: 't2' });
+    const last = reducer(s, { type: 'markTaskCompleted', taskId: 't2', objectiveIds: [] });
     expect(needsReplan(last)).toBe(false);
     expect(last.route).toBe(inRaid.route);
   });
 
-  it('plans from spawn and quests only, so the same route comes back after a reload', () => {
-    expect(planRequest(7, 3, ['t1', 't2'])).toEqual({
+  it('does not re-plan when objectives are marked done mid-raid', () => {
+    const inRaid = state({ ...planned, selectedTaskIds: ['t1'], route: route() });
+    const s = reducer(inRaid, { type: 'toggleObjectiveDone', objectiveId: 'b' });
+    expect(needsReplan(s)).toBe(false);
+    expect(s.route).toBe(inRaid.route);
+  });
+
+  it('plans from the snapshot taken at spawn, so the same route comes back after a reload', () => {
+    expect(planRequest(7, 3, ['t1', 't2'], ['a'])).toEqual({
       type: 'plan',
       requestId: 7,
       spawnPoiId: 3,
       taskIds: ['t1', 't2'],
-      doneObjectiveIds: [],
+      doneObjectiveIds: ['a'],
     });
+    // 레이드 중에 더 완료해도 복원 뒤 요청은 스폰 때 기준을 그대로 쓴다.
+    const s = reducer(state({ ...planned, selectedTaskIds: ['t1'] }), { type: 'toggleObjectiveDone', objectiveId: 'b' });
+    expect(planRequest(8, s.spawnPoiId!, s.plannedTaskIds!, s.plannedDoneIds!).doneObjectiveIds).toEqual(['a']);
   });
 });
 

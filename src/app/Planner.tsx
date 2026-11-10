@@ -58,20 +58,25 @@ export function Planner({ data, worker }: Props) {
     return () => worker.removeEventListener('message', onMessage);
   }, [worker]);
 
-  const pickSpawn = useCallback(
-    (poiId: number) => {
+  // 루트 계산 기준(퀘스트, 이미 끝낸 목표)을 상태에 담고 같은 기준으로 Worker에 요청한다.
+  const plan = useCallback(
+    (poiId: number, plannedTaskIds: string[], plannedDoneIds: string[]) => {
       const requestId = ++lastRequestId.current;
-      dispatch({ type: 'pickSpawn', poiId, requestId });
-      worker.postMessage(planRequest(requestId, poiId, state.selectedTaskIds));
+      dispatch({ type: 'pickSpawn', poiId, requestId, plannedTaskIds, plannedDoneIds });
+      worker.postMessage(planRequest(requestId, poiId, plannedTaskIds, plannedDoneIds));
     },
-    [worker, state.selectedTaskIds],
+    [worker],
   );
+  // 스폰을 누르면 그 순간의 선택과 완료 목표가 기준이 된다.
+  const pickSpawn = (poiId: number) => plan(poiId, state.selectedTaskIds, state.doneObjectiveIds);
 
-  // 루트는 저장하지 않으므로, 새로고침으로 스폰만 복원된 상태면 바로 다시 계산한다(Review Focus 4).
-  // 퀘스트 완료 기록은 루트를 그대로 두므로 여기서 다시 계산하지 않는다.
+  // 루트는 저장하지 않으므로, 새로고침으로 스폰만 복원된 상태면 저장해 둔 기준으로 바로 다시 계산한다(Review Focus 4).
+  // 퀘스트 완료 기록과 레이드 중 목표 완료는 루트를 그대로 두므로 여기서 다시 계산하지 않는다.
   useEffect(() => {
-    if (needsReplan(state) && state.spawnPoiId !== null) pickSpawn(state.spawnPoiId);
-  }, [state, pickSpawn]);
+    if (needsReplan(state) && state.spawnPoiId !== null && state.plannedTaskIds && state.plannedDoneIds) {
+      plan(state.spawnPoiId, state.plannedTaskIds, state.plannedDoneIds);
+    }
+  }, [state, plan]);
 
   useEffect(() => {
     saveState(storage, state);
@@ -117,7 +122,13 @@ export function Planner({ data, worker }: Props) {
         ms={ms}
         error={currentError}
         onToggleDone={(objectiveId) => dispatch({ type: 'toggleObjectiveDone', objectiveId })}
-        onMarkCompleted={(taskId) => dispatch({ type: 'markTaskCompleted', taskId })}
+        onMarkCompleted={(taskId) =>
+          dispatch({
+            type: 'markTaskCompleted',
+            taskId,
+            objectiveIds: index.quests.get(taskId)?.objectives.map((o) => o.id) ?? [],
+          })
+        }
       />
     </div>
   );
