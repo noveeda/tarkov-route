@@ -36,6 +36,11 @@
   - 사진은 위키 CDN 주소로만 보여 주고, 내려받아 저장하거나 다시 올리지 않는다.
   - 카드마다 `출처: EFT Wiki (CC BY-NC-SA)`를 표시하고 퀘스트 위키 페이지로 링크한다.
   - 설명 글은 원문(영어) 발췌다.
+- **직접 찍은 사진 우선(사용자 결정, 2026-11-10)**: 사용자가 직접 찍은 인게임 스크린샷이 있으면 위키 사진보다 먼저 쓴다.
+  - 위치: `public/guides/shoreline/<미션 id>-<n>.webp`(또는 `.png`/`.jpg`)이고, `n`은 1부터 시작한다. 이 파일들은 git에 넣는다(사용자 소유).
+  - 빌드(`build:guides`)가 폴더를 훑어 그 미션의 이미지 목록 맨 앞에 `source: 'local'`로 넣는다. 로컬 사진이 있는 미션은 `exact: true`다.
+  - 로컬 사진의 출처 줄은 `직접 촬영 · Escape from Tarkov © Battlestate Games`이다. 위키 사진과 글에는 기존처럼 `출처: EFT Wiki (CC BY-NC-SA)`를 붙인다.
+  - 앱 하단 출처 영역에 `Escape from Tarkov © Battlestate Games` 문구를 한 번 추가한다.
 - **번역(설계 5.3, 사용자 요구)**: 가이드 설명과 캡션은 실제 HTML 텍스트로 넣고 `lang="en"`을 붙인다.
   - 번역되면 깨지는 것(정류장 번호, 층, 아이템 개수)에는 `translate="no"`를 붙인다.
   - 카드 영역은 항상 DOM에 두고 내용만 바꾼다. 그래야 크롬 번역이 바뀐 내용도 번역한다.
@@ -76,7 +81,8 @@
 
 **Produces:**
 ```ts
-export type GuideImage = { file: string; thumb: string; width: number; height: number; caption: string; isOverview: boolean };
+export type GuideImage = { source: 'local' | 'wiki'; file: string; thumb: string; width: number; height: number; caption: string; isOverview: boolean };
+// local: thumb는 '/guides/shoreline/<파일>' 상대 주소, width/height는 파일에서 읽거나 0, caption은 ''.
 export type QuestGuide = { taskId: string; pageTitle: string; pageUrl: string; text: string; images: GuideImage[] };
 export type GuideData = { builtAt: string; quests: Record<string, QuestGuide>; objectiveImages: Record<string, { images: number[]; exact: boolean }> };
 export function parseGuideSection(wikitext: string): { text: string; gallery: Array<{ file: string; caption: string }> };
@@ -115,6 +121,7 @@ export const SHORELINE_GUIDE_OVERRIDES: Record<string, number[]>; // 미션 id �
 ```
 
 규칙(순서대로 적용, 처음 맞는 규칙 사용):
+0. **로컬 사진**: `public/guides/shoreline/<미션 id>-*.webp|png|jpg`가 있으면 그 사진들을 맨 앞에 둔다(`source: 'local'`). 그다음 아래 규칙으로 고른 위키 사진을 뒤에 붙이고, `exact: true`로 둔다. 테스트에서 로컬 폴더는 인자로 받은 경로를 쓴다.
 1. **수동 표**: `SHORELINE_GUIDE_OVERRIDES`에 있으면 그대로 쓰고 `exact: true`로 둔다.
 2. **개수 일치**: 지도 사진을 뺀 사진 수와 퀘스트의 route 미션 수가 같으면 순서대로 짝짓고 `exact: true`로 둔다. route 미션 순서는 원본 퀘스트의 미션 순서다.
 3. **서수·번호 일치**: 미션 영어 설명의 서수(first, second, third, fourth, fifth …)나 번호와 캡션의 숫자(`1`~`9`, `#1`)가 맞으면 그 사진을 쓰고 `exact: true`로 둔다. 영어 설명은 `tasks_en` 사전에서 가져온다(`data/raw/json`에 있음).
@@ -158,7 +165,7 @@ export function cardPlacement(marker: { x: number; y: number }, box: { w: number
   4. 캡션(`lang="en"`)
   5. `exact: false`면 "이 퀘스트의 사진" 표시
   6. 가이드 원문(`lang="en"`). 기본은 3줄로 접혀 있고 "더 보기"로 펼친다.
-  7. `출처: EFT Wiki (CC BY-NC-SA)` 링크(새 탭)
+  7. 출처 줄: 보고 있는 사진이 로컬이면 `직접 촬영 · Escape from Tarkov © Battlestate Games`, 위키면 `출처: EFT Wiki (CC BY-NC-SA)` 링크(새 탭). 가이드 원문 옆에는 항상 위키 출처를 붙인다.
 - **사진**: `<img loading="lazy">`로 넣고 `referrerpolicy`는 지정하지 않는다. 불러오기에 실패하면 "사진을 불러오지 못했습니다"를 보여 준다. 가이드가 없으면 "위키 가이드 없음"을 보여 준다.
 - **위치(`cardPlacement`)**: 카드는 마커 반대쪽에 뜬다. 마커가 지도 오른쪽 절반에 있으면 왼쪽에, 위쪽 절반에 있으면 아래쪽에 뜬다. 지도 칸 밖으로 나가지 않게 잘라 맞춘다.
 - **번역**: 카드 컨테이너는 항상 DOM에 두고(닫혀 있을 때는 숨김) 내용만 바꾼다. 번호, 층, 개수에는 `translate="no"`를 붙인다.
