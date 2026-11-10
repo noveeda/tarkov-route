@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type Ref } from 'react';
 import { imageCredit, WIKI_CREDIT, type CardContent } from './guideCard.ts';
+import { Lightbox } from './Lightbox.tsx';
 import { stopNumber } from './view.ts';
 
 // 이보다 짧은 글은 3줄 안에 들어가므로 "더 보기"를 두지 않는다(카드 폭 320px, 12px 글꼴 기준 어림).
@@ -13,12 +14,13 @@ type Props = {
   style: CSSProperties;
   ref: Ref<HTMLDivElement>;
   onClose: () => void;
+  onPin: () => void; // 사진을 크게 보면 카드를 고정한다(덮인 카드가 마우스를 놓쳐 닫히지 않게)
   onMouseEnter: () => void;
   onMouseLeave: () => void;
 };
 
 // 위키 글과 캡션은 텍스트로만 넣는다(dangerouslySetInnerHTML 금지). 번호·층에는 translate="no".
-export function GuideCard({ content, contentKey, pinned, style, ref, onClose, onMouseEnter, onMouseLeave }: Props) {
+export function GuideCard({ content, contentKey, pinned, style, ref, onClose, onPin, onMouseEnter, onMouseLeave }: Props) {
   return (
     <div
       ref={ref}
@@ -28,13 +30,14 @@ export function GuideCard({ content, contentKey, pinned, style, ref, onClose, on
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      {content && <CardBody key={contentKey} c={content} pinned={pinned} onClose={onClose} />}
+      {content && <CardBody key={contentKey} c={content} pinned={pinned} onClose={onClose} onPin={onPin} />}
     </div>
   );
 }
 
-function CardBody({ c, pinned, onClose }: { c: CardContent; pinned: boolean; onClose: () => void }) {
+function CardBody({ c, pinned, onClose, onPin }: { c: CardContent; pinned: boolean; onClose: () => void; onPin: () => void }) {
   const [sel, setSel] = useState(0);
+  const [zoom, setZoom] = useState<number | null>(null); // 크게 보는 사진의 순번
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const [expanded, setExpanded] = useState(false);
   const img = c.images[sel] ?? null;
@@ -68,14 +71,24 @@ function CardBody({ c, pinned, onClose }: { c: CardContent; pinned: boolean; onC
           {failed.has(img.thumb) ? (
             <div className="gc-photo-fail">사진을 불러오지 못했습니다</div>
           ) : (
-            <img
-              src={img.thumb}
-              alt={img.caption}
-              loading="lazy"
-              width={img.width || undefined}
-              height={img.height || undefined}
-              onError={() => markFailed(img.thumb)}
-            />
+            <button
+              type="button"
+              className="gc-zoom"
+              aria-label="사진 크게 보기"
+              onClick={() => {
+                onPin();
+                setZoom(sel);
+              }}
+            >
+              <img
+                src={img.thumb}
+                alt={img.caption}
+                loading="lazy"
+                width={img.width || undefined}
+                height={img.height || undefined}
+                onError={() => markFailed(img.thumb)}
+              />
+            </button>
           )}
           {img.caption && <figcaption lang="en">{img.caption}</figcaption>}
           <div className="gc-credit">
@@ -105,6 +118,20 @@ function CardBody({ c, pinned, onClose }: { c: CardContent; pinned: boolean; onC
             </button>
           ))}
         </div>
+      )}
+
+      {zoom !== null && (
+        <Lightbox
+          images={c.images}
+          index={zoom}
+          pageUrl={c.pageUrl}
+          onIndex={setZoom}
+          onClose={() => {
+            // 크게 보다 넘긴 사진을 카드에서도 고른다
+            setSel(zoom);
+            setZoom(null);
+          }}
+        />
       )}
 
       {!c.exact && <div className="gc-inexact">이 퀘스트의 사진</div>}

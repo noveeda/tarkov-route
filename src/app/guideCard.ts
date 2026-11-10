@@ -63,3 +63,12 @@ export function cardPlacement(
   const top = marker.y < box.h / 2 ? marker.y + GAP : marker.y - GAP - card.h;
   return { left: clampAxis(left, box.w, card.w), top: clampAxis(top, box.h, card.h) };
 }
+
+// 사진 크게 보기의 이전·다음: 끝에서 반대쪽 끝으로 돈다. n은 1 이상.
+export const wrapIndex = (i: number, n: number) => ((i % n) + n) % n;
+
+// 크게 볼 사진 주소. 위키 썸네일(…/revision/latest/scale-to-width-down/480?cb=…)에서 축소 경로를 빼면 원본이다.
+// 사진은 받지 않고 위키 CDN 주소를 그대로 쓴다(설계 5.5).
+export function fullImageUrl(img: GuideImage): string {
+  return img.source === 'wiki' ? img.thumb.replace(/\/scale-to-width-down\/\d+(?=[?/]|$)/, '') : img.thumb;
+}

@@ -1,7 +1,7 @@
 // tests/app/guideCard.test.ts
 import type { GuideData, GuideImage, MapData, Objective, Poi } from '../../src/data/types';
 import type { QuestRoute } from '../../src/engine/questRoute';
-import { cardContent, cardPlacement, imageCredit } from '../../src/app/guideCard';
+import { cardContent, cardPlacement, fullImageUrl, imageCredit, wrapIndex } from '../../src/app/guideCard';
 import { buildIndex } from '../../src/app/view';
 
 const obj = (id: string, taskId: string, candidates: number[], kind: Objective['kind'] = 'route'): Objective => ({
@@ -126,5 +126,27 @@ describe('cardPlacement', () => {
 
   test('카드가 지도 칸보다 크면 왼쪽 위에 맞춘다', () => {
     expect(cardPlacement({ x: 500, y: 300 }, { w: 300, h: 200 }, card)).toEqual({ left: 0, top: 0 });
+  });
+});
+
+describe('사진 크게 보기', () => {
+  test('이전·다음은 끝에서 반대쪽 끝으로 돈다', () => {
+    expect(wrapIndex(1, 3)).toBe(1);
+    expect(wrapIndex(3, 3)).toBe(0); // 마지막에서 다음
+    expect(wrapIndex(-1, 3)).toBe(2); // 처음에서 이전
+    expect(wrapIndex(-4, 3)).toBe(2);
+    expect(wrapIndex(0, 1)).toBe(0);
+  });
+
+  test('위키 사진은 축소 경로를 뺀 원본 주소, 직접 찍은 사진은 그대로', () => {
+    const thumb = 'https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/6/6d/A_B.png/revision/latest/scale-to-width-down/480?cb=20181227013136';
+    expect(fullImageUrl({ ...wiki('a'), thumb })).toBe(
+      'https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/6/6d/A_B.png/revision/latest?cb=20181227013136',
+    );
+    // 원본이 480px보다 작아 축소 경로가 없는 주소
+    const small = 'https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/1/1a/S.png/revision/latest?cb=1';
+    expect(fullImageUrl({ ...wiki('s'), thumb: small })).toBe(small);
+    const local: GuideImage = { ...wiki('l'), source: 'local', thumb: '/guides/shoreline/scale-to-width-down/480.png' };
+    expect(fullImageUrl(local)).toBe('/guides/shoreline/scale-to-width-down/480.png');
   });
 });

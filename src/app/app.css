@@ -1041,3 +1041,117 @@ input:focus-visible {
   margin-top: 6px;
   font-size: 11px;
 }
+
+/* 카드의 큰 사진: 누르면 크게 보기 */
+.gc-zoom {
+  display: block;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  cursor: zoom-in;
+}
+
+/* 사진 크게 보기: 앱 전체를 덮는 모달. 각진 모서리, 앰버 1px 테두리, 그림자·그라데이션 없음. */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(18, 17, 16, 0.92);
+}
+
+.lb-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: min(320px, 100%);
+  max-width: 100%;
+  max-height: 100%;
+  padding: 8px 12px 12px;
+  background: var(--bg);
+  border: 1px solid var(--amber);
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.lb-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.lb-count {
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+/* 화면에 맞춘다: 여백(16px×2), 패널 안쪽(12px×2·테두리), 위 막대·캡션·출처·이전/다음 높이(약 110px)를 뺀 크기 */
+.lb-img {
+  display: block;
+  max-width: calc(100vw - 58px);
+  max-height: calc(100vh - 150px);
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+  object-fit: contain;
+  background: var(--map-bg);
+  border: 1px solid var(--rule);
+}
+
+.lb-fail {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(480px, calc(100vw - 58px));
+  height: 270px;
+  border: 1px dashed var(--rule);
+  color: var(--muted);
+}
+
+/* 캡션·출처는 사진 폭을 넓히지 않고 그 폭 안에서 줄을 바꾼다 */
+.lb-caption,
+.lb-credit {
+  width: 0;
+  min-width: 100%;
+}
+
+.lb-caption {
+  margin-top: 6px;
+  color: var(--bright);
+}
+
+.lb-credit {
+  margin-top: 2px;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.lb-credit a {
+  color: var(--muted);
+}
+
+.lb-nav {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.lb-btn {
+  padding: 2px 10px;
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  color: var(--fg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lb-btn:hover {
+  border-color: var(--amber);
+  color: var(--amber);
+}

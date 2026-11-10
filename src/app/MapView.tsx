@@ -338,6 +338,7 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
           // 위치를 잡기 전 첫 그림은 보이지 않게 둔다(크기만 잰다).
           style={cardPos ? { left: cardPos.left, top: cardPos.top } : { left: 0, top: 0, visibility: 'hidden' }}
           onClose={() => cardActions.current.close()}
+          onPin={() => card && cardActions.current.pin(card.objectiveId, card.poiId)}
           onMouseEnter={() => cardActions.current.stay()}
           onMouseLeave={() => cardActions.current.leave()}
         />
