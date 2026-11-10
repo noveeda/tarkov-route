@@ -68,6 +68,8 @@ const RAW_NAMES:(keyof RawBundle)[] = [
 const SOURCE = 'json.tarkov.dev/regular';
 const MAP_NAME = 'shoreline';
 const DUPLICATE_METERS = 1;
+// 쇼어라인의 PMC 스폰은 한 장소에 5개씩 몰려 있다(무리 지름 최대 19m). 20m 안끼리 이어 한 지점으로 합친다.
+const SPAWN_CLUSTER_METERS = 20;
 const ON_THE_WAY_TYPES = new Set(['shoot', 'extract', 'findItem', 'useItem']);
 // 사격 대상 이름. 한국어 사전보다 먼저 본다: 사전 값이 틀렸거나("Any" → "아무 지역"),
 // 길거나("아무 PMC 대원"), 영어 그대로인 키가 있어서다. 한국어 이름이 없는 대상은 게임의 영어 이름을 쓴다.
@@ -133,6 +135,35 @@ function distance(a: Vec3, b: Vec3): number {
   return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
 
+// 단일 연결 묶기: 수평(x, z) 거리가 meters 이하인 점끼리 이어진 덩어리.
+// 무리는 첫 멤버의 순서대로, 무리 안의 멤버도 원래 순서대로 돌려준다.
+export function clusterPoints(points: Vec3[], meters: number): number[][] {
+  const root = points.map((_, i) => i);
+  const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      if (Math.hypot(points[i].x - points[j].x, points[i].z - points[j].z) <= meters) root[find(j)] = find(i);
+    }
+  }
+  const groups = new Map<number, number[]>();
+  points.forEach((_, i) => {
+    const r = find(i);
+    const list = groups.get(r);
+    if (list) list.push(i);
+    else groups.set(r, [i]);
+  });
+  return [...groups.values()];
+}
+
+// 가장 많은 층. 같으면 먼저 나온 멤버의 층.
+function majorityFloor(positions: Vec3[]): Floor {
+  const counts = new Map<Floor, number>();
+  for (const p of positions) counts.set(floorOf(p), (counts.get(floorOf(p)) ?? 0) + 1);
+  let best = floorOf(positions[0]);
+  for (const [floor, count] of counts) if (count > counts.get(best)!) best = floor;
+  return best;
+}
+
 // 쇼어라인 좌표만 모으고, 같은 zone id나 1m 안의 중복은 하나로 합친다.
 function candidatePositions(o: RawObjective, mapId: string): { zoneId?: string; position: Vec3 }[] {
   const out: { zoneId?: string; position: Vec3 }[] = [];
@@ -184,9 +215,29 @@ export function buildMapData(raw: RawBundle): MapData {
     return id;
   };
 
-  map.spawns
+  // 스폰 무리 하나 = 지점 하나. 위치는 멤버의 중심, 번호는 중심의 sy → sx 순서.
+  // memberPoints는 중심을 걸을 수 있는 칸으로 옮기지 못할 때 거리 행렬 빌드가 대신 쓴다.
+  const spawnPositions = map.spawns
     .filter((s) => (s.sides.includes('pmc') || s.sides.includes('all')) && s.categories.includes('player'))
-    .forEach((s, i) => addPoi('spawn', s.position, `스폰 ${i + 1}`));
+    .map((s) => s.position);
+  clusterPoints(spawnPositions, SPAWN_CLUSTER_METERS)
+    .map((members) => {
+      const positions = members.map((i) => spawnPositions[i]);
+      const mean = (f: (p: Vec3) => number) => positions.reduce((sum, p) => sum + f(p), 0) / positions.length;
+      const centroid = { x: mean((p) => p.x), y: mean((p) => p.y), z: mean((p) => p.z) };
+      return { positions, centroid, svg: gameToSvg(SHORELINE, centroid.x, centroid.z) };
+    })
+    .sort((a, b) => a.svg.sy - b.svg.sy || a.svg.sx - b.svg.sx)
+    .forEach(({ positions, centroid }, i) =>
+      addPoi('spawn', centroid, `스폰 ${i + 1}`, {
+        floor: majorityFloor(positions),
+        members: positions.length,
+        memberPoints: positions.map((p) => {
+          const { sx, sy } = gameToSvg(SHORELINE, p.x, p.z);
+          return { sx: round2(sx), sy: round2(sy) };
+        }),
+      }),
+    );
 
   const buildObjective = (o: RawObjective, task: RawTask, questName: string): Objective => {
     const description = tTask(o.description);

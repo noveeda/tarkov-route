@@ -7,7 +7,8 @@
           { "position": { "x": -100, "y": -55, "z": 100 }, "sides": ["pmc"], "categories": ["player"], "zoneName": "s1" },
           { "position": { "x": 200, "y": -60, "z": -200 }, "sides": ["all"], "categories": ["player", "bot"], "zoneName": "s2" },
           { "position": { "x": 0, "y": -55, "z": 0 }, "sides": ["scav"], "categories": ["player"], "zoneName": "s3" },
-          { "position": { "x": 10, "y": -55, "z": 10 }, "sides": ["pmc"], "categories": ["bot"], "zoneName": "s4" }
+          { "position": { "x": 10, "y": -55, "z": 10 }, "sides": ["pmc"], "categories": ["bot"], "zoneName": "s4" },
+          { "position": { "x": -110, "y": -55, "z": 100 }, "sides": ["pmc"], "categories": ["player"], "zoneName": "s5" }
         ],
         "extracts": [
           { "id": "e1", "name": "Alpinist", "faction": "pmc", "switches": [], "position": { "x": -300, "y": -40, "z": 400 } },

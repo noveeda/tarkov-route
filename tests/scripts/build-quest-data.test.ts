@@ -1,5 +1,5 @@
 // tests/scripts/build-quest-data.test.ts
-import { buildMapData, readBundle } from '../../scripts/build-quest-data';
+import { buildMapData, clusterPoints, readBundle } from '../../scripts/build-quest-data';
 import type { Objective, Poi } from '../../src/data/types';
 
 const loadFixtureBundle = () => readBundle('tests/fixtures/tarkovdev');
@@ -21,7 +21,7 @@ test('쇼어라인 관련 퀘스트만', () => {
 
 const exits = () => data.pois.filter(p => p.kind === 'exit');
 
-test('PMC 플레이어 스폰 2개, PMC/shared 탈출구 8개', () => {
+test('PMC 플레이어 스폰 3개를 20m 안끼리 묶어 스폰 지점 2개, PMC/shared 탈출구 8개', () => {
   expect(data.pois.filter(p => p.kind === 'spawn')).toHaveLength(2);
   expect(exits().map(p => p.conditional)).toEqual([true, true, true, true, true, true, true, false]);
 });
@@ -86,7 +86,7 @@ test('층 표시', () => {
   // y = 0 → 2층, y = -10이고 서관 지하 범위(x -237~-137, z -104~-68) 안 → 지하
   expect(floorOf(objective('oB1'))).toEqual(['2층', '지하']);
   expect(floorOf(objective('oC1'))).toEqual(['지상']); // y = -48, 지하 범위 밖
-  expect(poi(0).floor).toBe('지상'); // 스폰 y = -55, 지하 범위 밖
+  expect(poi(1).floor).toBe('지상'); // 스폰 y = -55, 지하 범위 밖
   expect(exits()[3].floor).toBe('지상'); // RedRebel_alp y = -3, 지하 범위 밖
 });
 
@@ -102,8 +102,32 @@ test('다른 맵 전용 목표는 빼고 개수만 센다', () => {
 
 test('좌표는 gameToSvg 값을 그대로 저장한다', () => {
   // SHORELINE bounds[0] = [504, -415] → sx = 504 - x, sy = z + 415
-  expect(poi(0)).toMatchObject({ kind: 'spawn', sx: 604, sy: 515 });
+  expect(poi(0)).toMatchObject({ kind: 'spawn', sx: 304, sy: 215 }); // s2 (200, -200)
   expect(poi(objective('oA1').candidates[0])).toMatchObject({ kind: 'objective', sx: 504, sy: 415 });
+});
+
+describe('스폰 묶기', () => {
+  const spawns = () => data.pois.filter((p) => p.kind === 'spawn');
+
+  test('20m 안의 스폰은 무리의 중심 한 지점으로, 멤버 수와 멤버 위치를 함께 둔다', () => {
+    // s1 (-100, 100)과 s5 (-110, 100)은 10m 떨어져 한 무리, s2 (200, -200)는 혼자다.
+    expect(spawns().map((p) => p.members)).toEqual([1, 2]);
+    expect(spawns()[1]).toMatchObject({ sx: 609, sy: 515, floor: '지상' }); // 중심 (-105, 100)
+    expect(spawns()[1].memberPoints).toEqual([{ sx: 604, sy: 515 }, { sx: 614, sy: 515 }]);
+    expect(spawns()[0].memberPoints).toEqual([{ sx: 304, sy: 215 }]);
+  });
+
+  test('번호는 중심의 sy, 다음 sx 순서', () => {
+    expect(spawns().map((p) => p.label)).toEqual(['스폰 1', '스폰 2']);
+  });
+
+  test('단일 연결: 이웃끼리만 20m 안이어도 한 무리', () => {
+    const at = (x: number, z: number) => ({ x, y: 0, z });
+    // 0-1, 1-2는 15m, 0-2는 30m. 3은 2에서 21m.
+    expect(clusterPoints([at(0, 0), at(15, 0), at(30, 0), at(51, 0)], 20)).toEqual([[0, 1, 2], [3]]);
+    // 경계 20m는 묶는다. 무리 안 순서는 원래 순서.
+    expect(clusterPoints([at(20, 0), at(100, 0), at(0, 0)], 20)).toEqual([[0, 2], [1]]);
+  });
 });
 
 test('탈출구는 원본 이름 키를 exitKey로 갖는다', () => {

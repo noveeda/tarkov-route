@@ -88,3 +88,25 @@ describe('막힌 주머니 안의 지점 (큰 지역까지 16칸)', () => {
     expect(r.meta.snapMeters[2]).toBe(0);
   });
 });
+
+describe('스폰 무리의 중심을 옮길 수 없을 때', () => {
+  // 0열 주머니에 중심이 있고, 멤버는 17열·20열(큰 지역)과 0열에 있다.
+  const pocket = gridFrom(['.' + '#'.repeat(15) + '.....']);
+  const spawn = (memberCols: number[]): Poi => ({
+    ...poi(0, 'spawn', 0, 0),
+    members: memberCols.length,
+    memberPoints: memberCols.map((c) => ({ sx: c + 0.5, sy: 0.5 })),
+  });
+
+  test('옮길 수 있는 멤버 중 중심에 가장 가까운 멤버 위치로 옮긴다', () => {
+    const r = buildDistanceMatrix(pocket, [spawn([20, 0, 17]), poi(1, 'exit', 20, 0)], '');
+    expect(r.meta.snapped[0]).toEqual({ col: 17, row: 0 });
+    expect(r.meta.snapMeters[0]).toBeCloseTo(17); // 중심에서 잰 거리
+    expect(r.dist[1]).toBeCloseTo(3);
+  });
+
+  test('멤버도 모두 옮길 수 없으면 null', () => {
+    const r = buildDistanceMatrix(pocket, [spawn([0]), poi(1, 'exit', 20, 0)], '');
+    expect(r.meta.snapped[0]).toBeNull();
+  });
+});

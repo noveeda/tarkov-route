@@ -5,6 +5,8 @@ export type PoiKind = 'spawn' | 'objective' | 'exit';
 export type Poi = {
   id: number; kind: PoiKind; sx: number; sy: number; floor: Floor; label: string; conditional?: boolean; exitKey?: string;
   conditionReason?: string;      // 조건부 탈출구의 이유(여러 개면 " · "로 이음). 조건 없는 탈출구에는 없음
+  // 스폰만: 20m 안끼리 묶은 게임 스폰 무리. sx/sy는 멤버의 중심이고, memberPoints는 멤버 각각의 SVG 위치다.
+  members?: number; memberPoints?: Array<{ sx: number; sy: number }>;
 };
 export type ObjectiveKind = 'route' | 'onTheWay' | 'offRaid';
 export type ItemRef = { id: string; name: string; count: number };

@@ -11,6 +11,7 @@ const SNAP_RADIUS_M = 10;
 const OBJECTIVE_SNAP_RADIUS_M = 30;
 
 // dist는 n × n 행 우선. dist[i * n + j] = 지점 i에서 j까지의 환산 거리.
+// 스폰 무리는 중심을 먼저 옮기고, 안 되면 memberPoints 중 중심에 가까운 멤버부터 옮겨 본다. snapMeters는 늘 중심에서 잰다.
 // 옮긴 지점의 대각선은 0, 스폰끼리와 도달 불가는 Infinity, 옮길 수 없는 지점의 행·열은 대각선까지 Infinity.
 // 다익스트라는 스폰이 아닌 지점에서만 돌리고, 각 쌍은 한 번만 읽어 양쪽에 넣으므로 행렬은 정확히 대칭이다.
 // questsBuiltAt은 pois를 읽은 quests.json의 builtAt이다.
@@ -24,11 +25,23 @@ export function buildDistanceMatrix(
   // 1단계와 같이 가장 큰 덩어리 안의 칸으로만 옮긴다.
   const { labels, largest } = walkableComponents(grid);
   const inLargest = (idx: number) => largest !== -1 && labels[idx] === largest;
+  const snapNear = (sx: number, sy: number, meters: number) => {
+    const raw = svgToCell(sx, sy, cellSize);
+    return snapToWalkable(grid, raw.col, raw.row, meters / cellSize, inLargest);
+  };
   const snapped = pois.map((p) => {
-    const raw = svgToCell(p.sx, p.sy, cellSize);
-    const near = snapToWalkable(grid, raw.col, raw.row, SNAP_RADIUS_M / cellSize, inLargest);
-    if (near || p.kind !== 'objective') return near;
-    return snapToWalkable(grid, raw.col, raw.row, OBJECTIVE_SNAP_RADIUS_M / cellSize, inLargest);
+    const near = snapNear(p.sx, p.sy, SNAP_RADIUS_M);
+    if (near) return near;
+    if (p.kind === 'objective') return snapNear(p.sx, p.sy, OBJECTIVE_SNAP_RADIUS_M);
+    // 스폰 무리의 중심이 담 안 등에 떨어지면, 옮길 수 있는 멤버 중 중심에 가장 가까운 멤버의 위치에서 10m로 찾는다.
+    const members = [...(p.memberPoints ?? [])].sort(
+      (a, b) => Math.hypot(a.sx - p.sx, a.sy - p.sy) - Math.hypot(b.sx - p.sx, b.sy - p.sy),
+    );
+    for (const m of members) {
+      const cell = snapNear(m.sx, m.sy, SNAP_RADIUS_M);
+      if (cell) return cell;
+    }
+    return null;
   });
   const snapMeters = pois.map((p, i) => {
     const cell = snapped[i];
