@@ -22,7 +22,7 @@ export type QuestRoute = {
   unreachable: string[];
 };
 
-// 준비물 행의 taskIds: 그 준비물을 쓰는 아직 안 한 목표가 있는 퀘스트. 고른 순서, 중복 없음.
+// 준비물 행의 taskIds: 그 행의 개수에 들어간 퀘스트(완료 목표 제외 규칙을 따른다). 고른 순서, 중복 없음.
 // 대안 묶음: items 중 아무 하나를 count개. items가 하나면 대안이 없다.
 export type KitGroup = { items: Array<Pick<ItemRef, 'id' | 'name'>>; count: number; taskIds: string[] };
 // 열쇠 묶음: names 중 아무 하나.

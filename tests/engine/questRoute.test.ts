@@ -359,4 +359,16 @@ describe('buildKit', () => {
       { names: ['혼자 키'], taskIds: ['s3'] },
     ]);
   });
+
+  test('퀘스트마다 순서가 다른 같은 열쇠 묶음은 한 행에 두 퀘스트를 적는다', () => {
+    const swapped: MapData = {
+      ...data,
+      quests: [
+        quest('u1', [obj('u', 'u1', 'route', { keys: [['키A', '키B']] })]),
+        quest('v1', [obj('v', 'v1', 'route', { keys: [['키B', '키A']] })]),
+      ],
+    };
+    // 글자는 데이터에서 처음 나온 순서, 퀘스트는 고른 순서.
+    expect(buildKit(swapped, ['v1', 'u1'], []).keys).toEqual([{ names: ['키A', '키B'], taskIds: ['v1', 'u1'] }]);
+  });
 });
