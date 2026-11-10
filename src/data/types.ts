@@ -46,3 +46,15 @@ export type MatrixMeta = {
   snapped: Array<{ col: number; row: number } | null>;
   snapMeters: Array<number | null>;
 };
+
+// guides.json(GuideData)의 형식. 위키 Guide 섹션에서 뽑은 설명 글과 사진, 미션별 사진 짝.
+// source 'local': 직접 찍은 사진(public/guides/shoreline/). thumb는 '/guides/shoreline/<파일>' 상대 주소, 크기는 0, 캡션은 ''.
+// source 'wiki': thumb는 위키 CDN(https://static.wikia.nocookie.net/) 주소만. 파일은 내려받지 않는다.
+export type GuideImage = {
+  source: 'local' | 'wiki'; file: string; thumb: string; width: number; height: number; caption: string; isOverview: boolean;
+};
+export type QuestGuide = { taskId: string; pageTitle: string; pageUrl: string; text: string; images: GuideImage[] };
+// objectiveImages: 미션 id → 그 퀘스트 images의 순번. exact가 false면 짝을 못 찾아 퀘스트 전체 사진을 보여 준다.
+export type GuideData = {
+  builtAt: string; quests: Record<string, QuestGuide>; objectiveImages: Record<string, { images: number[]; exact: boolean }>;
+};

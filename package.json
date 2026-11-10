@@ -12,7 +12,8 @@
     "build:grid": "tsx scripts/build-cost-grid.ts",
     "build:quests": "tsx scripts/build-quest-data.ts",
     "build:matrix": "tsx scripts/build-distance-matrix.ts",
-    "build:data": "npm run build:grid && npm run build:quests && npm run build:matrix"
+    "build:guides": "tsx scripts/build-wiki-guides.ts",
+    "build:data": "npm run build:grid && npm run build:quests && npm run build:matrix && npm run build:guides"
   },
   "dependencies": {
     "leaflet": "1.9.4",
