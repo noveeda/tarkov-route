@@ -1,7 +1,7 @@
 import type { MapData, Quest } from '../data/types.ts';
 import { RouteList } from './RouteList.tsx';
 import type { AppState } from './state.ts';
-import { objectiveGroups, objectiveProgress, questList, type DataIndex } from './view.ts';
+import { objectiveGroups, objectiveProgress, questList, questMetaText, type DataIndex } from './view.ts';
 
 export type Tab = 'quests' | 'route';
 
@@ -69,8 +69,8 @@ function QuestList({ data, state, onSearch, onToggleTask, onToggleDone }: ListPr
               <span className="quest-body">
                 <span className="quest-name">{q.name}</span>
                 <span className="quest-meta">
-                  {q.trader} · Lv{q.minPlayerLevel}
-                  {q.kappa && <span className="quest-kappa"> · K</span>} · 미션 {q.objectives.length}
+                  {questMetaText(q)}
+                  {q.kappa && <span className="quest-kappa"> · K</span>}
                   {completed.has(q.id) && ' · 완료'}
                 </span>
               </span>

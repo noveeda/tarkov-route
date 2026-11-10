@@ -1,4 +1,4 @@
-import type { MapData, Objective, ObjectiveKind, Poi, Quest, Transit } from '../data/types.ts';
+import type { Compare, MapData, Objective, ObjectiveKind, Poi, Quest, Transit } from '../data/types.ts';
 import type { Kit, KitGroup, QuestRoute, RouteStop } from '../engine/questRoute.ts';
 import type { PlanRequest } from '../engine/questWorkerCore.ts';
 import type { AppState } from './state.ts';
@@ -25,6 +25,17 @@ export function questList(quests: Quest[], search: string, completedTaskIds: str
   const hits = q ? quests.filter((x) => x.name.toLowerCase().includes(q)) : quests;
   const completed = new Set(completedTaskIds);
   return [...hits.filter((x) => !completed.has(x.id)), ...hits.filter((x) => completed.has(x.id))];
+}
+
+// 퀘스트 목록 행의 조건 줄: "<트레이더> LL<n> · Lv<레벨> · 미션 <k>개 · 평판 ≥ <값>". 조건이 없으면 그 부분을 뺀다.
+// 미션 수는 이 맵에서 할 목표(레이드 밖 포함) 수로, 펼쳤을 때 보이는 목록과 같다.
+const COMPARE_SIGN: Record<Compare, string> = { '>=': '≥', '>': '>', '<=': '≤', '<': '<' };
+
+export function questMetaText(q: Quest): string {
+  const trader = q.loyaltyLevel === undefined ? q.trader : `${q.trader} LL${q.loyaltyLevel}`;
+  const parts = [trader, `Lv${q.minPlayerLevel}`, `미션 ${q.objectives.length}개`];
+  if (q.reputation) parts.push(`평판 ${COMPARE_SIGN[q.reputation.compare]} ${q.reputation.value}`);
+  return parts.join(' · ');
 }
 
 export const stopNumber = (i: number) => String(i + 1).padStart(2, '0');

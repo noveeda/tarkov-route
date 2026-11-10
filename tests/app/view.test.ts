@@ -20,6 +20,7 @@ import {
   polylineMeters,
   questCompletion,
   questList,
+  questMetaText,
   stopMarkers,
   stopNumber,
   transitLabel,
@@ -87,6 +88,26 @@ describe('questList', () => {
 
   it('moves completed quests to the bottom', () => {
     expect(questList(qs, '', ['1', '3']).map((q) => q.id)).toEqual(['2', '4', '1', '3']);
+  });
+});
+
+describe('questMetaText', () => {
+  const objs = [obj('o1', '1', 'route'), obj('o2', '1', 'offRaid'), obj('o3', '1', 'onTheWay')];
+
+  it('shows trader, loyalty level, player level and mission count', () => {
+    const q = { ...quest('1', 'A', objs), minPlayerLevel: 5, loyaltyLevel: 2 };
+    expect(questMetaText(q)).toBe('Prapor LL2 · Lv5 · 미션 3개');
+  });
+
+  it('omits LL when the quest has no loyalty requirement', () => {
+    expect(questMetaText(quest('1', 'A', objs))).toBe('Prapor · Lv1 · 미션 3개');
+  });
+
+  it('appends the reputation requirement with its comparison', () => {
+    const q = (compare: '>=' | '>' | '<=' | '<', value: number) => ({ ...quest('1', 'A', objs), reputation: { compare, value } });
+    expect(questMetaText({ ...q('>=', 0.2), loyaltyLevel: 3 })).toBe('Prapor LL3 · Lv1 · 미션 3개 · 평판 ≥ 0.2');
+    expect(questMetaText(q('<=', -1))).toBe('Prapor · Lv1 · 미션 3개 · 평판 ≤ -1');
+    expect(questMetaText(q('<', -1))).toBe('Prapor · Lv1 · 미션 3개 · 평판 < -1');
   });
 });
 
