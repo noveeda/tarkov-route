@@ -112,6 +112,18 @@
             "maps": ["5704e554d2720bac5b8b456e"]
           }
         ]
+      },
+      "V": {
+        "id": "V", "name": "V name", "normalizedName": "vitamins-bear", "trader": "T1", "map": null,
+        "minPlayerLevel": 1, "kappaRequired": false, "wikiLink": "https://wiki/V", "taskRequirements": [],
+        "traderRequirements": [],
+        "objectives": [
+          {
+            "id": "oV1", "type": "findQuestItem", "description": "oV1", "optional": false,
+            "possibleLocations": [{ "map": "5704e554d2720bac5b8b456e", "positions": [{ "x": 5, "y": 0, "z": 5 }] }],
+            "maps": ["56f40101d2720b2a4d8b45d6", "5704e554d2720bac5b8b456e"]
+          }
+        ]
       }
     },
     "questItems": {
