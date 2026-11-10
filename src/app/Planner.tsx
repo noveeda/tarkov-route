@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { GuideData, MapData } from '../data/types.ts';
 import { buildKit } from '../engine/questRoute.ts';
 import type { WorkerResponse } from '../engine/questWorkerCore.ts';
@@ -17,9 +17,9 @@ function getStorage(): Storage | null {
   }
 }
 
-type Props = { data: MapData; guides: GuideData | null; worker: Worker };
+type Props = { data: MapData; guides: GuideData | null; worker: Worker; mapSelect: ReactNode };
 
-export function Planner({ data, guides, worker }: Props) {
+export function Planner({ data, guides, worker, mapSelect }: Props) {
   const index = useMemo(() => buildIndex(data), [data]);
   const storage = useMemo(() => getStorage(), []);
   const [state, dispatch] = useReducer(reducer, undefined, () =>
@@ -104,6 +104,7 @@ export function Planner({ data, guides, worker }: Props) {
         tab={tab}
         nextIdx={nextIdx}
         error={currentError}
+        mapSelect={mapSelect}
         onTab={setTabChoice}
         onSearch={(text) => dispatch({ type: 'setSearch', text })}
         onToggleTask={(taskId) => dispatch({ type: 'toggleTask', taskId })}

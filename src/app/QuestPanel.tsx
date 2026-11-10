@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { MapData, Quest } from '../data/types.ts';
 import { RouteList } from './RouteList.tsx';
 import type { AppState } from './state.ts';
@@ -12,6 +13,7 @@ type Props = {
   tab: Tab;
   nextIdx: number | null;
   error: string | null;
+  mapSelect: ReactNode;
   onTab: (tab: Tab) => void;
   onSearch: (text: string) => void;
   onToggleTask: (taskId: string) => void;
@@ -19,12 +21,15 @@ type Props = {
 };
 
 // 왼쪽 패널: 퀘스트 고르기 | 루트 정류장 목록.
-export function QuestPanel({ data, index, state, tab, nextIdx, error, onTab, onSearch, onToggleTask, onToggleDone }: Props) {
+export function QuestPanel({ data, index, state, tab, nextIdx, error, mapSelect, onTab, onSearch, onToggleTask, onToggleDone }: Props) {
   return (
     <aside className="panel panel-left">
       <div className="panel-top">
         <div className="panel-head">
-          <span>SHORELINE · PMC</span>
+          <span className="panel-head-map">
+            {mapSelect}
+            <span>· PMC</span>
+          </span>
           <span className="panel-head-count">선택 {state.selectedTaskIds.length}</span>
         </div>
         <div className="tabs" role="tablist">
