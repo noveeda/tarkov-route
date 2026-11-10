@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import { XMLBuilder, XMLParser } from 'fast-xml-parser';
 import type { CostGrid, CostGridMeta } from '../src/engine/grid.ts';
-import { bakeReviewed, parseWalls } from '../src/engine/walls.ts';
+import { bakeApplied, parseWalls } from '../src/engine/walls.ts';
 import { RESORT_WALLS_PATH } from '../src/maps/shoreline-resort.ts';
 import { SHORELINE, SHORELINE_PAINT_ORDER, type LayerRule } from '../src/maps/shoreline.ts';
 
@@ -250,7 +250,7 @@ export function buildCostGrid(
 const SOURCE_URL = 'https://assets.tarkov.dev/maps/svg/Shoreline.svg';
 const RAW_PATH = 'data/raw/Shoreline.svg';
 const OUT_DIR = 'public/data/shoreline';
-const CELL_SIZE = 1;
+export const CELL_SIZE = 1;
 
 async function main(): Promise<void> {
   const start = performance.now();
@@ -262,9 +262,9 @@ async function main(): Promise<void> {
     writeFileSync(RAW_PATH, await res.text());
   }
 
-  // 리조트 1층 벽·문은 지상 격자에 굽는다(사용자가 확인한 경우만).
+  // 리조트 1층 벽·문은 지상 격자에 굽는다(자동 반영했거나 사용자가 확인한 경우만).
   const walls = parseWalls(readFileSync(RESORT_WALLS_PATH, 'utf8'));
-  const grid = bakeReviewed(
+  const grid = bakeApplied(
     buildCostGrid(readFileSync(RAW_PATH, 'utf8'), SHORELINE.viewBox, SHORELINE_PAINT_ORDER, CELL_SIZE),
     0,
     0,

@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 import type { CostGrid, CostGridMeta } from '../src/engine/grid.ts';
 import { parseCostGrid } from '../src/engine/grid.ts';
 import type { FloorKey, FloorsMeta, LayerLink, LayeredGrid } from '../src/engine/layered.ts';
-import { bakeReviewed, emptyWalls, parseWalls, wallStatus, type ResortWalls } from '../src/engine/walls.ts';
+import { bakeApplied, emptyWalls, parseWalls, wallStatus, type ResortWalls } from '../src/engine/walls.ts';
 import { SHORELINE, type LayerRule } from '../src/maps/shoreline.ts';
 import {
   FLOOR_ORDER,
@@ -30,7 +30,7 @@ export type FloorBuildConfig = {
   margin: number;
   linkCost: number;
   maxOffset: number;
-  walls?: ResortWalls; // 리조트 벽·문. reviewed 층만 굽는다(1층은 build:grid가 지상 격자에 굽는다)
+  walls?: ResortWalls; // 리조트 벽·문. auto·reviewed 층만 굽는다(1층은 build:grid가 지상 격자에 굽는다)
 };
 
 export type FloorBuild = LayeredGrid & { stairs: FloorsMeta['stairs']; walls: FloorsMeta['walls'] };
@@ -110,7 +110,7 @@ export function buildFloorGrids(
   const layers = config.layers.map((l, i) => {
     const grid = full[i];
     return grid
-      ? { key: l.key, grid: bakeReviewed(crop(grid, col0, row0, width, height), col0, row0, walls, l.key), originCol: col0, originRow: row0 }
+      ? { key: l.key, grid: bakeApplied(crop(grid, col0, row0, width, height), col0, row0, walls, l.key), originCol: col0, originRow: row0 }
       : { key: l.key, grid: ground, originCol: 0, originRow: 0 };
   });
 
@@ -184,6 +184,17 @@ export function floorSvgs(svgText: string): { ground: string } & Partial<Record<
   return out;
 }
 
+// 쇼어라인 리조트의 층 격자 설정(벽 없음). draft:walls도 닫힌 영역 검사에 쓴다.
+export const RESORT_FLOOR_CONFIG: FloorBuildConfig = {
+  layers: RESORT_LAYERS,
+  stairLayers: RESORT_STAIR_LAYERS,
+  stairs: RESORT_STAIRS,
+  basementStairs: RESORT_BASEMENT_STAIRS,
+  margin: RESORT_MARGIN,
+  linkCost: STAIR_LINK_COST,
+  maxOffset: STAIR_MAX_OFFSET,
+};
+
 const RAW_PATH = 'data/raw/Shoreline.svg'; // build:grid가 내려받는다
 const OUT_DIR = 'public/data/shoreline';
 
@@ -194,13 +205,7 @@ async function main(): Promise<void> {
   const ground = parseCostGrid(meta, groundBuf.buffer.slice(groundBuf.byteOffset, groundBuf.byteOffset + groundBuf.byteLength));
   const svgText = readFileSync(RAW_PATH, 'utf8');
   const built = buildFloorGrids(svgText, SHORELINE.viewBox, ground, {
-    layers: RESORT_LAYERS,
-    stairLayers: RESORT_STAIR_LAYERS,
-    stairs: RESORT_STAIRS,
-    basementStairs: RESORT_BASEMENT_STAIRS,
-    margin: RESORT_MARGIN,
-    linkCost: STAIR_LINK_COST,
-    maxOffset: STAIR_MAX_OFFSET,
+    ...RESORT_FLOOR_CONFIG,
     walls: parseWalls(readFileSync(RESORT_WALLS_PATH, 'utf8')),
   });
 

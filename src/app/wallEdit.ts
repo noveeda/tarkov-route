@@ -71,7 +71,7 @@ export function editReducer(s: EditState, a: EditAction): EditState {
     }
     case 'toggleReviewed': {
       const f = s.walls.floors[a.floor];
-      return commit(s, withFloor(s.walls, a.floor, { ...f, status: f.status === 'reviewed' ? 'draft' : 'reviewed' }));
+      return commit(s, withFloor(s.walls, a.floor, { ...f, status: f.status === 'reviewed' ? 'auto' : 'reviewed' }));
     }
     case 'undo': {
       const prev = s.history.at(-1);

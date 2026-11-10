@@ -166,4 +166,7 @@ describe('벽 미확인 층의 층 안 경로', () => {
     expect(roughLegText([pt(0, '1'), pt(1, '1')], draft)).toBeNull(); // 지상만
     expect(roughLegText(r.legs[0], null)).toBeNull(); // 층 격자 없는 맵
   });
+  test('벽을 자동으로 반영한(auto) 층은 "대략"이 아니다', () => {
+    expect(roughLegText(r.legs[0], { U: 'auto', 1: 'auto', 2: 'auto', 3: 'auto' })).toBeNull();
+  });
 });

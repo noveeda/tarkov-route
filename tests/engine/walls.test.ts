@@ -1,6 +1,6 @@
 // tests/engine/walls.test.ts — 리조트 벽·문 굽기
 import { distancesFrom } from '../../src/engine/dijkstra';
-import { bakeReviewed, bakeWalls, emptyWalls, parseWalls, serializeWalls, supercoverCells, type ResortWalls } from '../../src/engine/walls';
+import { bakeApplied, bakeWalls, emptyWalls, parseWalls, serializeWalls, supercoverCells, type ResortWalls } from '../../src/engine/walls';
 import { gridFrom } from './helpers';
 
 const seg = (ax: number, ay: number, bx: number, by: number) => ({ a: { sx: ax, sy: ay }, b: { sx: bx, sy: by } });
@@ -60,14 +60,16 @@ describe('벽 굽기', () => {
   });
 });
 
-describe('확인한 층만 굽기', () => {
-  test('draft면 같은 격자, reviewed면 구운 격자', () => {
+describe('반영하는 층만 굽기', () => {
+  test('draft면 같은 격자, auto·reviewed면 구운 격자', () => {
     const g = open(4, 2);
     const w = emptyWalls();
     w.floors['1'].walls = [seg(1.5, 0, 1.5, 2)];
-    expect(bakeReviewed(g, 0, 0, w, '1')).toBe(g);
+    expect(bakeApplied(g, 0, 0, w, '1')).toBe(g);
     w.floors['1'].status = 'reviewed';
-    expect(at(bakeReviewed(g, 0, 0, w, '1'), 1, 0)).toBe(0);
+    expect(at(bakeApplied(g, 0, 0, w, '1'), 1, 0)).toBe(0);
+    w.floors['1'].status = 'auto';
+    expect(at(bakeApplied(g, 0, 0, w, '1'), 1, 0)).toBe(0);
   });
 });
 
@@ -82,6 +84,17 @@ describe('JSON 읽기·쓰기', () => {
     expect(back.floors['2'].doors).toEqual([seg(0, 0, 1, 0)]);
     expect(parseWalls(serializeWalls(back))).toEqual(back);
     expect(Object.keys(back.floors).sort()).toEqual(['1', '2', '3', 'U']);
+  });
+  test('auto 상태와 문의 출처(source)를 지킨다', () => {
+    const w: ResortWalls = emptyWalls();
+    w.floors['3'] = {
+      status: 'auto',
+      walls: [seg(0, 0, 4, 0)],
+      doors: [{ ...seg(1, 0, 2, 0), source: 'gap' }, { ...seg(3.25, 0.5, 3.75, 0.5), source: 'auto' }, seg(5, 0, 6, 0)],
+    };
+    const back = parseWalls(serializeWalls(w));
+    expect(back.floors['3']).toEqual(w.floors['3']);
+    expect(() => parseWalls('{"version":1,"floors":{"2":{"status":"auto","walls":[],"doors":[{"a":{"sx":0,"sy":0},"b":{"sx":1,"sy":0},"source":"x"}]}}}')).toThrow(/source/);
   });
   test('형식이 틀리면 멈춘다', () => {
     expect(() => parseWalls('{"version":2,"floors":{}}')).toThrow(/version/);

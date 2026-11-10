@@ -47,7 +47,7 @@ describe('편집 상태', () => {
     let s = editReducer(start(), { type: 'toggleReviewed', floor: 'U' });
     expect(s.walls.floors.U.status).toBe('reviewed');
     s = editReducer(s, { type: 'toggleReviewed', floor: 'U' });
-    expect(s.walls.floors.U.status).toBe('draft');
+    expect(s.walls.floors.U.status).toBe('auto'); // 확인을 풀어도 벽은 계속 반영한다(자동 반영 상태)
     s = editReducer(editReducer(s, { type: 'undo' }), { type: 'undo' });
     expect(s.walls.floors.U.status).toBe('draft');
   });

@@ -151,7 +151,7 @@ describe.skipIf(!existsSync(RAW))('쇼어라인 리조트 층 격자(실데이�
 describe('벽 굽기(확인한 층만)', () => {
   // 2층 칸 (6,4)~(6,6) = SVG x 10.5 세로선. 바닥 10인 칸이다(위 테스트).
   const wall = { a: { sx: 10.5, sy: 5 }, b: { sx: 10.5, sy: 8 } };
-  const withWalls = (status: 'draft' | 'reviewed') => {
+  const withWalls = (status: 'draft' | 'auto' | 'reviewed') => {
     const walls = emptyWalls();
     walls.floors['2'] = { status, walls: [wall], doors: [] };
     return buildFloorGrids(fixture, fixtureView, fixtureGround, { ...fixtureConfig, walls });
@@ -159,6 +159,10 @@ describe('벽 굽기(확인한 층만)', () => {
   const at2 = (b: ReturnType<typeof withWalls>) => costAt(b.layers.find((l) => l.key === '2')!.grid, 10 - 4, 6 - 2);
   test('reviewed 층은 벽 칸을 막는다', () => {
     expect(at2(withWalls('reviewed'))).toBe(0);
+  });
+  test('auto 층도 벽 칸을 막는다', () => {
+    expect(at2(withWalls('auto'))).toBe(0);
+    expect(withWalls('auto').walls['2']).toBe('auto');
   });
   test('draft 층은 격자에 넣지 않는다', () => {
     expect(at2(withWalls('draft'))).toBe(10);

@@ -2,9 +2,11 @@ import type { CostGrid } from './grid.ts';
 import type { FloorKey } from './layered.ts';
 
 // 리조트 층 안의 벽·문(src/maps/shoreline-resort-walls.json). 좌표는 SVG(1단위 = 1m).
-// status: 'draft'는 지도 파일에서 뽑은 초안이라 격자에 넣지 않는다. 사용자가 편집 도구로 확인하면 'reviewed'.
+// status: 'draft'는 격자에 넣지 않는다. 'auto'는 지도 파일에서 자동으로 정한 벽·문(draft:walls), 'reviewed'는 편집 도구로 확인한 층.
+// 문의 source: 'gap' = 초안 벽이 끊긴 자리, 'auto' = 닫힌 영역을 열려고 뚫은 칸. 없으면 편집 도구로 그린 문.
 export type Seg = { a: { sx: number; sy: number }; b: { sx: number; sy: number } };
-export type FloorWalls = { status: 'draft' | 'reviewed'; walls: Seg[]; doors: Seg[] };
+export type Door = Seg & { source?: 'gap' | 'auto' };
+export type FloorWalls = { status: 'draft' | 'auto' | 'reviewed'; walls: Seg[]; doors: Door[] };
 export type ResortWalls = { version: 1; floors: Record<FloorKey, FloorWalls> };
 
 const KEYS: FloorKey[] = ['U', '1', '2', '3'];
@@ -80,12 +82,12 @@ export function bakeWalls(grid: CostGrid, originCol: number, originRow: number, 
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
-const segText = (s: Seg) =>
-  JSON.stringify({ a: { sx: round2(s.a.sx), sy: round2(s.a.sy) }, b: { sx: round2(s.b.sx), sy: round2(s.b.sy) } });
+const segText = (s: Door) =>
+  JSON.stringify({ a: { sx: round2(s.a.sx), sy: round2(s.a.sy) }, b: { sx: round2(s.b.sx), sy: round2(s.b.sy) }, source: s.source });
 
 // 사람이 고치고 diff로 보기 쉽게 선분 하나를 한 줄에 쓴다.
 export function serializeWalls(w: ResortWalls): string {
-  const list = (segs: Seg[]) => (segs.length === 0 ? '[]' : `[\n${segs.map((s) => `        ${segText(s)}`).join(',\n')}\n      ]`);
+  const list = (segs: Door[]) => (segs.length === 0 ? '[]' : `[\n${segs.map((s) => `        ${segText(s)}`).join(',\n')}\n      ]`);
   const floors = KEYS.map((k) => {
     const f = w.floors[k];
     return `    "${k}": {\n      "status": "${f.status}",\n      "walls": ${list(f.walls)},\n      "doors": ${list(f.doors)}\n    }`;
@@ -93,11 +95,13 @@ export function serializeWalls(w: ResortWalls): string {
   return `{\n  "version": 1,\n  "floors": {\n${floors.join(',\n')}\n  }\n}\n`;
 }
 
-function parseSeg(v: unknown, where: string): Seg {
-  const s = v as Seg;
+function parseSeg(v: unknown, where: string): Door {
+  const s = v as Door;
   const ok = (p: unknown) => typeof p === 'object' && p !== null && Number.isFinite((p as { sx: number }).sx) && Number.isFinite((p as { sy: number }).sy);
   if (!s || !ok(s.a) || !ok(s.b)) throw new Error(`벽 파일 형식 오류: ${where}의 선분`);
-  return { a: { sx: round2(s.a.sx), sy: round2(s.a.sy) }, b: { sx: round2(s.b.sx), sy: round2(s.b.sy) } };
+  if (s.source !== undefined && s.source !== 'gap' && s.source !== 'auto') throw new Error(`벽 파일 형식 오류: ${where}의 source ${String(s.source)}`);
+  const seg = { a: { sx: round2(s.a.sx), sy: round2(s.a.sy) }, b: { sx: round2(s.b.sx), sy: round2(s.b.sy) } };
+  return s.source ? { ...seg, source: s.source } : seg;
 }
 
 // 없는 층은 빈 초안으로 채운다. 형식이 틀리면 멈춘다(빌드가 엉뚱한 벽을 굽지 않도록).
@@ -108,7 +112,7 @@ export function parseWalls(text: string): ResortWalls {
   for (const k of KEYS) {
     const f = raw.floors?.[k];
     if (!f) continue;
-    if (f.status !== 'draft' && f.status !== 'reviewed') throw new Error(`벽 파일 형식 오류: ${k}층 status ${String(f.status)}`);
+    if (f.status !== 'draft' && f.status !== 'auto' && f.status !== 'reviewed') throw new Error(`벽 파일 형식 오류: ${k}층 status ${String(f.status)}`);
     out.floors[k] = {
       status: f.status,
       walls: (f.walls ?? []).map((s, i) => parseSeg(s, `${k}층 walls[${i}]`)),
@@ -118,10 +122,10 @@ export function parseWalls(text: string): ResortWalls {
   return out;
 }
 
-// 사용자가 확인한(reviewed) 층만 굽는다. draft면 같은 격자를 돌려준다(초안 벽은 문이 없어 방을 닫으므로).
-export function bakeReviewed(grid: CostGrid, originCol: number, originRow: number, w: ResortWalls, key: FloorKey): CostGrid {
+// 자동으로 정했거나(auto) 사용자가 확인한(reviewed) 층만 굽는다. draft면 같은 격자를 돌려준다.
+export function bakeApplied(grid: CostGrid, originCol: number, originRow: number, w: ResortWalls, key: FloorKey): CostGrid {
   const f = w.floors[key];
-  return f.status === 'reviewed' ? bakeWalls(grid, originCol, originRow, f) : grid;
+  return f.status === 'draft' ? grid : bakeWalls(grid, originCol, originRow, f);
 }
 
 export function wallStatus(w: ResortWalls): Record<FloorKey, FloorWalls['status']> {

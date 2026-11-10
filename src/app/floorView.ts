@@ -139,7 +139,7 @@ export function parseFloorAuto(raw: string | null): boolean {
 
 // 벽을 확인하지 않은(draft) 지하·2층·3층을 지나는 구간은 층 안 경로가 벽을 뚫을 수 있으므로 "대략"으로 알린다.
 // 지상(1층)은 리조트 밖과 같은 격자라 이 표시에서 뺀다. status가 null이면 층 격자가 없는 맵.
-export function roughLegText(leg: RoutePoint[], status: Record<FloorKey, 'draft' | 'reviewed'> | null): string | null {
+export function roughLegText(leg: RoutePoint[], status: FloorsMeta['walls'] | null): string | null {
   if (!status) return null;
   return leg.some((p) => p.floor !== '1' && status[p.floor] === 'draft') ? '층 안 경로 대략(벽 미확인)' : null;
 }
