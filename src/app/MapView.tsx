@@ -6,6 +6,7 @@ import { SHORELINE } from '../maps/shoreline.ts';
 import { doneInRaid, type AppState } from './state.ts';
 import {
   candidatePoiIds,
+  exitMarkerStyle,
   exitPoisToShow,
   legStates,
   otherCandidates,
@@ -40,9 +41,21 @@ const LEG_STYLE: Record<LegState, L.PolylineOptions> = {
   remaining: { color: '#e0a526', weight: 2, dashArray: '8 6', opacity: 0.7 },
 };
 
+// 마커는 모양으로 종류를 구분한다: 스폰 원, 임무 후보 마름모, 정류장 사각형, 탈출구 삼각형.
+// html에는 고정 문자열만 넣는다(데이터 문자열은 툴팁의 textContent로만).
 function pin(cls: string, size: number, label = ''): L.DivIcon {
   return L.divIcon({ className: `pin ${cls}`, html: label, iconSize: [size, size] });
 }
+
+const TRIANGLE = '10,1.5 19,18.5 1,18.5';
+const EXIT_HTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><polygon points="${TRIANGLE}"/></svg><span class="pin-tag">EX</span>`;
+
+const LEGEND: Array<{ cls: string; label: string; text?: string }> = [
+  { cls: 'pin-spawn', label: '스폰' },
+  { cls: 'pin-candidate', label: '임무' },
+  { cls: 'pin-stop', label: '정류장', text: '1' },
+  { cls: 'pin-exit', label: '탈출구' },
+];
 
 // 툴팁 문자열은 데이터에서 오므로 HTML로 넣지 않는다.
 function tip(lines: string[]): HTMLElement {
@@ -113,24 +126,24 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
 
     // 루트가 있으면 고른 탈출구만 보인다. "모든 탈출구"를 켜면 나머지도 작게 보인다.
     for (const p of exitPoisToShow(data.pois, route, showAllExits)) {
-      if (route && route.exitPoiId === p.id) add(p, pin('pin-exit is-chosen', 22, 'EX'), exitTip(p), 500);
-      else add(p, pin(p.conditional ? 'pin-exit is-conditional' : 'pin-exit', 12), exitTip(p));
+      const s = exitMarkerStyle(p, route?.exitPoiId ?? null);
+      add(p, pin(s.cls, s.size, EXIT_HTML), exitTip(p), s.z);
     }
 
     if (spawnPoiId === null) {
       for (const p of data.pois) {
         if (p.kind !== 'spawn') continue;
-        add(p, pin('pin-spawn', 14), [p.label]).on('click', () => pickRef.current(p.id));
+        add(p, pin('pin-spawn', 16), [p.label]).on('click', () => pickRef.current(p.id));
       }
     } else {
       const spawn = index.pois.get(spawnPoiId);
-      if (spawn) add(spawn, pin('pin-start', 18, 'S'), [`스폰 · ${spawn.label}`], 400);
+      if (spawn) add(spawn, pin('pin-start', 22, 'S'), [`스폰 · ${spawn.label}`], 400);
     }
 
     if (!route) {
       for (const id of candidatePoiIds(data, selectedTaskIds)) {
         const p = index.pois.get(id);
-        if (p) add(p, pin('pin-candidate', 14), [p.label]);
+        if (p) add(p, pin('pin-candidate', 16), [p.label]);
       }
       return;
     }
@@ -183,7 +196,25 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
       {showExitWarning && (
         <div className="map-warn">경고: 퀘스트가 지정한 탈출구를 지도에서 찾지 못해 일반 탈출구 중에서 골랐습니다.</div>
       )}
-      <div ref={hostRef} className="map-host" />
+      <div className="map-stage">
+        <div ref={hostRef} className="map-host" />
+        <ul className="map-legend" aria-label="지도 범례">
+          {LEGEND.map((l) => (
+            <li key={l.cls}>
+              <span className={`pin ${l.cls}`}>
+                {l.cls === 'pin-exit' ? (
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <polygon points={TRIANGLE} />
+                  </svg>
+                ) : (
+                  l.text
+                )}
+              </span>
+              {l.label}
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }

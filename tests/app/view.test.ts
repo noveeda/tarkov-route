@@ -6,6 +6,7 @@ import {
   buildIndex,
   candidatePoiIds,
   currentLegIndex,
+  exitMarkerStyle,
   exitPoisToShow,
   floorText,
   kitSections,
@@ -295,6 +296,19 @@ describe('exitPoisToShow', () => {
     expect(exitPoisToShow(pois, route(), false).map((x) => x.id)).toEqual([99]);
     expect(exitPoisToShow(pois, route(), true).map((x) => x.id)).toEqual([97, 98, 99]);
     expect(exitPoisToShow(pois, route({ exitPoiId: null }), false)).toEqual([]);
+  });
+});
+
+describe('exitMarkerStyle', () => {
+  it('fills and enlarges the chosen exit above the others, even when it is conditional', () => {
+    expect(exitMarkerStyle({ id: 5, conditional: false }, 5)).toEqual({ cls: 'pin-exit is-chosen', size: 24, z: 500 });
+    expect(exitMarkerStyle({ id: 5, conditional: true }, 5)).toEqual({ cls: 'pin-exit is-chosen', size: 24, z: 500 });
+  });
+
+  it('greys conditional exits and leaves plain exits outlined', () => {
+    expect(exitMarkerStyle({ id: 5, conditional: true }, null)).toEqual({ cls: 'pin-exit is-conditional', size: 20, z: 0 });
+    expect(exitMarkerStyle({ id: 5, conditional: false }, 6)).toEqual({ cls: 'pin-exit', size: 20, z: 0 });
+    expect(exitMarkerStyle({ id: 5 }, null)).toEqual({ cls: 'pin-exit', size: 20, z: 0 });
   });
 });
 

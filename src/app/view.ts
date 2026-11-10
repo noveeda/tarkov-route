@@ -168,6 +168,14 @@ export function exitPoisToShow(pois: Poi[], route: QuestRoute | null, showAll: b
   return route && !showAll ? exits.filter((p) => p.id === route.exitPoiId) : exits;
 }
 
+// 탈출구 마커(삼각형)의 모양. 고른 탈출구는 조건부여도 채워서 크게, 위에 그린다. 조건부는 회색, 나머지는 초록 테두리.
+export type MarkerStyle = { cls: string; size: number; z: number };
+
+export function exitMarkerStyle(p: Pick<Poi, 'id' | 'conditional'>, chosenExitId: number | null): MarkerStyle {
+  if (p.id === chosenExitId) return { cls: 'pin-exit is-chosen', size: 24, z: 500 };
+  return { cls: p.conditional ? 'pin-exit is-conditional' : 'pin-exit', size: 20, z: 0 };
+}
+
 // 한 퀘스트를 "완료로 기록"할 수 있는지. 선택("optional") 목표는 따지지 않는다.
 // 이 맵에서 할 일(route·onTheWay)을 다 했어도 다른 맵 목표가 있으면 기록 버튼 대신 남은 수를 보여 준다.
 export type QuestCompletion = { kind: 'ready' } | { kind: 'otherMap'; remaining: number } | { kind: 'pending' };
