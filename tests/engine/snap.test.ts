@@ -34,3 +34,16 @@ test('accept를 주면 그 칸만 고르고, 통과 가능해도 accept 밖이�
   expect(snapToWalkable(g, 0, 1, 10, accept)).toEqual({ col: 1, row: 0 });
   expect(snapToWalkable(g, 1, 1, 0.5, accept)).toBeNull();
 });
+
+test('point를 주면 그 위치에서 칸 중심까지의 거리로 고른다(벽 칸 위의 지점은 지점이 있는 쪽 칸)', () => {
+  const g = gridFrom(['.#.']);
+  expect(snapToWalkable(g, 1, 0, 10, undefined, { x: 1.7, y: 0.5 })).toEqual({ col: 2, row: 0 });
+  expect(snapToWalkable(g, 1, 0, 10, undefined, { x: 1.3, y: 0.5 })).toEqual({ col: 0, row: 0 });
+  expect(snapToWalkable(g, 1, 0, 10)).toEqual({ col: 0, row: 0 }); // 주지 않으면 칸 사이 거리, 동점은 col이 작은 쪽
+});
+test('point를 주면 반경도 그 위치에서 잰다', () => {
+  const g = gridFrom(['#..']);
+  // (0.9, 0.5)에서 칸 (1,0)의 중심 (1.5, 0.5)까지 0.6
+  expect(snapToWalkable(g, 0, 0, 0.7, undefined, { x: 0.9, y: 0.5 })).toEqual({ col: 1, row: 0 });
+  expect(snapToWalkable(g, 0, 0, 0.5, undefined, { x: 0.9, y: 0.5 })).toBeNull();
+});

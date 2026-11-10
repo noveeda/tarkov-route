@@ -1,4 +1,5 @@
 // tests/scripts/wall-doors.test.ts — 벽이 끊긴 자리의 문, 닫힌 영역 자동 열기
+import { buildDistanceMatrix } from '../../scripts/build-distance-matrix';
 import { gapDoors, openSealedRooms, resortTargets } from '../../scripts/wall-doors';
 import { walkableComponents } from '../../src/engine/components';
 import type { CostGrid } from '../../src/engine/grid';
@@ -175,9 +176,51 @@ describe('리조트 지점 → 열어 줄 칸', () => {
     expect(resortTargets(base, walls, [poi(0, 8.5, 4.8, '2층')]).targets.at(-1)).toEqual({ name: '#0 p0', cell: { layer: 1, col: 3, row: 3 } });
     expect(resortTargets(base, walls, [poi(0, 8.5, 4.2, '2층')]).targets.at(-1)).toEqual({ name: '#0 p0', cell: { layer: 1, col: 3, row: 1 } });
   });
-  test('잠긴 방·바닥 밖의 지점은 건너뛴다(거리 행렬이 10m 안에서 옮긴다)', () => {
-    const { targets, skipped } = resortTargets(base, walls, [poi(0, 7.5, 3.5, '2층'), poi(1, 7.5, 3.5, '3층')]);
-    expect(targets).toHaveLength(2); // 계단 링크만
+  test('잠긴 방·바닥 밖의 지점은 10m 안의 가장 가까운 열린 칸에서 검사한다(거리 행렬이 옮기는 칸)', () => {
+    // (7.7, 3.5)는 잠긴 방 칸(2층 (2,1)) 안에서 동쪽에 치우쳐 있다 → 동쪽 칸 (3,1).
+    const { targets, skipped } = resortTargets(base, walls, [poi(0, 7.7, 3.5, '2층')]);
+    expect(targets.at(-1)).toEqual({ name: '#0 p0', cell: { layer: 1, col: 3, row: 1 } });
+    expect(skipped).toEqual([]);
+  });
+  test('그 층 격자가 없거나 10m 안에 열린 칸이 없는 지점은 건너뛴다', () => {
+    const far: LayeredGrid = {
+      layers: [
+        { key: '1', grid: open(40, 10), originCol: 0, originRow: 0 },
+        { key: '2', grid: gridFrom(['..' + '#'.repeat(28)]), originCol: 5, originRow: 2 },
+      ],
+      links: [],
+    };
+    const { targets, skipped } = resortTargets(far, autoWalls({}), [poi(0, 30.5, 2.5, '2층'), poi(1, 7.5, 2.5, '3층')]);
+    expect(targets).toEqual([]);
     expect(skipped.map((s) => s.name)).toEqual(['#0 p0', '#1 p1']);
+  });
+});
+
+describe('닫힌 영역 검사와 거리 행렬이 같은 칸을 쓴다', () => {
+  const poi = (sx: number, sy: number): Poi => ({ id: 0, kind: 'objective', sx, sy, floor: '2층', label: 'p0' });
+  // 2층 격자(원점 100,50). 계단은 서쪽 끝 (0,0)이라 서쪽이 주 연결 지역이다.
+  const two = (rows: string[]): LayeredGrid => ({
+    layers: [
+      { key: '1', grid: open(200, 60), originCol: 0, originRow: 0 },
+      { key: '2', grid: gridFrom(rows), originCol: 100, originRow: 50 },
+    ],
+    links: [{ a: { layer: 0, col: 100, row: 50 }, b: { layer: 1, col: 0, row: 0 }, cost: 2, stair: 's' }],
+  });
+  const snappedAfter = (base: LayeredGrid, w: ResortWalls, p: Poi) => {
+    const { targets } = resortTargets(base, w, [p]);
+    const opened = openSealedRooms(base, w, targets);
+    return { target: targets.at(-1)!.cell, walls: opened.walls, snapped: buildDistanceMatrix(bakeAll(base, opened.walls), [p], 'b').meta.snapped[0] };
+  };
+  test('벽 칸 위의 지점: 지점이 있는 쪽 방의 칸', () => {
+    // 열 3의 벽(행 0~1), 행 2는 트여 있다. 지점은 벽 칸 (3,0) 안에서 동쪽에 치우쳐 있다.
+    const r = snappedAfter(two(['.......', '.......', '.......']), autoWalls({ 2: [seg(103.4, 50, 103.4, 52)] }), poi(103.7, 50.5));
+    expect(r.target).toEqual({ layer: 1, col: 4, row: 0 });
+    expect(r.snapped).toEqual(r.target);
+  });
+  test('바닥 밖의 지점: 가장 가까운 방이 닫혀 있으면 열고 그 방의 칸에 둔다', () => {
+    // 열 3의 벽으로 동쪽 방(열 4~5)이 닫혀 있다. 지점은 그 옆 바닥 밖 칸(열 6).
+    const r = snappedAfter(two(['......#']), autoWalls({ 2: [seg(103.5, 50, 103.5, 51)] }), poi(106.3, 50.5));
+    expect(autoDoorCells(r.walls, '2')).toEqual([[[103, 50]]]);
+    expect(r.snapped).toEqual({ layer: 1, col: 5, row: 0 });
   });
 });

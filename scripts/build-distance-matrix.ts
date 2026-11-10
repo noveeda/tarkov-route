@@ -26,9 +26,10 @@ const OBJECTIVE_SNAP_RADIUS_M = 30;
 const FLOOR_KEY: Record<Poi['floor'], FloorKey> = { 지상: '1', 지하: 'U', '2층': '2', '3층': '3' };
 // 지상이 아닌 지점은 그 층 바닥에서 이 거리 안에서만 옮긴다. 더 멀면 실외(높이 때문에 층이 잘못 잡힌 점)로 보고 지상에 둔다.
 // 잠긴 방(통과 불가) 안의 지점과 지도에 바닥이 덜 그려진 지하 지점이 3.5~6 m 떨어져 있어 지상 보정 반경과 같은 10 m로 둔다.
-const FLOOR_SNAP_RADIUS_M = 10;
+export const FLOOR_SNAP_RADIUS_M = 10;
 
 // dist는 n × n 행 우선. dist[i * n + j] = 지점 i에서 j까지의 환산 거리.
+// 옮길 때는 칸 번호가 아니라 지점의 위치에서 칸 중심까지의 거리로 가장 가까운 칸을 고른다(벽 칸 위의 지점은 지점이 있는 쪽).
 // 층 격자 묶음이면 지점을 floor에 맞는 층에 둔다. 그 층 격자가 없거나 범위 밖, 바닥 밖이면 지상에 두고
 // floorFallbacks에 사유를 남긴다. snapped의 layer는 지상(0번 층)이면 적지 않는다.
 // 스폰 무리는 중심을 먼저 옮기고, 안 되면 memberPoints 중 중심에 가까운 멤버부터 옮겨 본다. snapMeters는 늘 중심에서 잰다.
@@ -50,7 +51,7 @@ export function buildDistanceMatrix(
   const inLargest = (layer: number) => (idx: number) => largest !== -1 && labels[offsets[layer] + idx] === largest;
   const snapNear = (sx: number, sy: number, meters: number): SnappedCell | null => {
     const raw = svgToCell(sx, sy, cellSize);
-    return snapToWalkable(ground, raw.col, raw.row, meters / cellSize, inLargest(0));
+    return snapToWalkable(ground, raw.col, raw.row, meters / cellSize, inLargest(0), { x: sx / cellSize, y: sy / cellSize });
   };
   const floorFallbacks: Array<{ id: number; reason: string }> = [];
   // 지상이 아닌 층에 둘 수 있으면 그 칸, 아니면 null(사유를 남긴다).
@@ -69,7 +70,8 @@ export function buildDistanceMatrix(
       floorFallbacks.push({ id: p.id, reason: `${p.floor} 층 격자 범위 밖` });
       return null;
     }
-    const cell = snapToWalkable(grid, col, row, FLOOR_SNAP_RADIUS_M / cellSize, inLargest(layer));
+    const at = { x: p.sx / cellSize - originCol, y: p.sy / cellSize - originRow };
+    const cell = snapToWalkable(grid, col, row, FLOOR_SNAP_RADIUS_M / cellSize, inLargest(layer), at);
     if (!cell) {
       floorFallbacks.push({ id: p.id, reason: `${p.floor} 바닥 밖(${FLOOR_SNAP_RADIUS_M} m 안에 바닥 없음)` });
       return null;

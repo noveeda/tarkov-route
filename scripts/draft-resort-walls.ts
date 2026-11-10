@@ -167,7 +167,7 @@ function main(): void {
     console.log(`${FLOOR_LABEL[key]}: 벽 ${f.walls.length}개, 끊긴 자리 문 ${count('gap')}개, 자동으로 연 문 ${count('auto')}개`);
   }
   console.log(`검사한 칸 ${targets.length}개(계단 링크 끝 ${base.links.length * 2}, 리조트 지점 ${targets.length - base.links.length * 2})`);
-  console.log(`잠긴 방·바닥 밖이라 건너뛴 지점 ${skipped.length}개(거리 행렬이 10m 안에서 옮긴다)`);
+  console.log(`건너뛴 지점 ${skipped.length}개(그 층 격자가 없거나 10m 안에 열린 칸이 없음. 거리 행렬이 지상에 둔다)`);
   for (const s of skipped) console.log(`  ${s.name}: ${s.reason}`);
   console.log(`끝내 닿지 않은 칸 ${unreached.length}개`);
   for (const u of unreached) console.log(`  ${u.name}: ${u.reason}`);

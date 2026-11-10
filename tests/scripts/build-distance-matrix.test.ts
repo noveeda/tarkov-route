@@ -112,6 +112,27 @@ describe('스폰 무리의 중심을 옮길 수 없을 때', () => {
   });
 });
 
+describe('막힌 칸(벽) 위의 지점', () => {
+  // 칸 (1,0)이 벽. 양옆 (0,0)·(2,0)과 아래 (1,1)이 모두 같은 지역이다.
+  const walled = gridFrom(['.#.', '...']);
+  const on = (sx: number): Poi => ({ id: 0, kind: 'objective', sx, sy: 0.5, floor: '지상', label: 'p0' });
+  test('칸 번호가 아니라 지점의 위치에서 가까운 쪽 칸으로 옮긴다', () => {
+    expect(buildDistanceMatrix(walled, [on(1.7)], 'b').meta.snapped[0]).toEqual({ col: 2, row: 0 });
+    expect(buildDistanceMatrix(walled, [on(1.3)], 'b').meta.snapped[0]).toEqual({ col: 0, row: 0 });
+  });
+  test('층 격자에서도 지점이 있는 쪽 칸으로 옮긴다', () => {
+    const lg: LayeredGrid = {
+      layers: [
+        { key: '1', grid: gridFrom(Array(3).fill('........')), originCol: 0, originRow: 0 },
+        { key: '2', grid: gridFrom(['.#..', '....', '....']), originCol: 2, originRow: 0 },
+      ],
+      links: [{ a: { layer: 0, col: 3, row: 1 }, b: { layer: 1, col: 1, row: 1 }, cost: 2, stair: 's' }],
+    };
+    const p: Poi = { id: 0, kind: 'objective', sx: 3.7, sy: 0.5, floor: '2층', label: 'p0' }; // 2층 칸 (1,0) = 벽, 동쪽으로 치우침
+    expect(buildDistanceMatrix(lg, [p], 'b').meta.snapped[0]).toEqual({ layer: 1, col: 2, row: 0 });
+  });
+});
+
 describe('층 격자 묶음', () => {
   // 지상 8×3, 2층 4×3(원점 (2,0), 바닥은 가운데 2×3), 계단은 지상 (3,1) ↔ 2층 (1,1).
   const lg: LayeredGrid = {

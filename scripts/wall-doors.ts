@@ -1,10 +1,12 @@
 import type { Poi } from '../src/data/types.ts';
 import { walkableComponents } from '../src/engine/components.ts';
 import { svgToCell } from '../src/engine/coords.ts';
+import { snapToWalkable } from '../src/engine/dijkstra.ts';
 import { MinHeap } from '../src/engine/heap.ts';
 import { layerIndex, type FloorKey, type LayerCell, type LayeredGrid } from '../src/engine/layered.ts';
 import { bakeApplied, type Door, type ResortWalls, type Seg } from '../src/engine/walls.ts';
 import { FLOOR_LABEL } from '../src/maps/shoreline-resort.ts';
+import { FLOOR_SNAP_RADIUS_M } from './build-distance-matrix.ts';
 
 // 리조트 벽의 문을 사람 손 없이 정한다(사용자 결정, 2026-11-11).
 //   1) 초안 벽이 끊긴 자리 = 문(gapDoors)
@@ -128,9 +130,11 @@ export function openSealedRooms(base: LayeredGrid, walls: ResortWalls, targets: 
 
 const FLOOR_KEY: Record<Poi['floor'], FloorKey> = { 지상: '1', 지하: 'U', '2층': '2', '3층': '3' };
 
-// 닫혀 있으면 열어 줄 칸: 계단 링크 양 끝과 리조트 범위(층 격자 범위) 안의 지점. 지점은 자기 층의 칸에 둔다.
-// 벽 칸 위의 지점은 지점에서 가장 가까운 열린 이웃 칸으로 옮긴다(지점이 있는 쪽 방).
-// 잠긴 방·바닥 밖의 지점은 skipped로 돌려준다(거리 행렬이 10m 안의 주 연결 지역 칸으로 옮긴다).
+// 닫혀 있으면 열어 줄 칸: 계단 링크 양 끝과 리조트 범위(층 격자 범위) 안의 지점.
+// 지점은 거리 행렬(build-distance-matrix.ts)과 같은 규칙으로 자기 층의 칸에 둔다: 지점의 위치에서 10m 안의 가장 가까운 열린 칸.
+// 다만 주 연결 지역만 보지 않고 닫힌 영역의 칸도 고른다. 그 칸이 닫혀 있으면 openSealedRooms가 열고, 그 뒤 행렬이 같은 칸으로 옮긴다.
+// 벽 칸 위의 지점은 지점이 있는 쪽 방, 잠긴 방·바닥 밖의 지점은 가장 가까운 방의 칸이 된다.
+// 그 층 격자가 없거나 10m 안에 열린 칸이 없는 지점은 skipped로 돌려준다(행렬이 지상에 둔다).
 export function resortTargets(base: LayeredGrid, walls: ResortWalls, pois: Poi[]): { targets: OpenTarget[]; skipped: Unreached[] } {
   const lg = bakeAll(base, walls);
   const targets: OpenTarget[] = [];
@@ -148,23 +152,14 @@ export function resortTargets(base: LayeredGrid, walls: ResortWalls, pois: Poi[]
     const name = `#${p.id} ${p.label}`;
     const index = base.layers.findIndex((l) => l.key === FLOOR_KEY[p.floor]);
     const layer = base.layers[index];
-    const [col, row] = layer ? [raw.col - layer.originCol, raw.row - layer.originRow] : [-1, -1];
-    if (!layer || col < 0 || row < 0 || col >= layer.grid.width || row >= layer.grid.height || layer.grid.costs[row * layer.grid.width + col] === 0) {
-      skipped.push({ name, reason: `${p.floor} 잠긴 방이거나 바닥 밖` });
+    if (!layer) {
+      skipped.push({ name, reason: `${p.floor} 층 격자 없음` });
       continue;
     }
-    const { width, height, costs } = lg.layers[index].grid;
-    let best: LayerCell | null = null;
-    let bestD = Infinity;
-    for (let r = Math.max(0, row - 1); r <= Math.min(height - 1, row + 1); r++) {
-      for (let c = Math.max(0, col - 1); c <= Math.min(width - 1, col + 1); c++) {
-        if (costs[r * width + c] === 0) continue;
-        const d = Math.hypot((c + layer.originCol + 0.5) * cellSize - p.sx, (r + layer.originRow + 0.5) * cellSize - p.sy);
-        if (d < bestD) [best, bestD] = [{ layer: index, col: c, row: r }, d];
-      }
-    }
-    if (best) targets.push({ name, cell: best });
-    else skipped.push({ name, reason: `${p.floor} 벽에 둘러싸인 칸` });
+    const at = { x: p.sx / cellSize - layer.originCol, y: p.sy / cellSize - layer.originRow };
+    const cell = snapToWalkable(lg.layers[index].grid, raw.col - layer.originCol, raw.row - layer.originRow, FLOOR_SNAP_RADIUS_M / cellSize, undefined, at);
+    if (cell) targets.push({ name, cell: { layer: index, ...cell } });
+    else skipped.push({ name, reason: `${p.floor} 바닥에서 ${FLOOR_SNAP_RADIUS_M}m 넘게 떨어짐` });
   }
   return { targets, skipped };
 }

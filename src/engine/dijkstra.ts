@@ -114,16 +114,20 @@ export function pathTo(field: DistanceField, grid: CostGrid, col: number, row: n
 // (col,row)가 고를 수 없는 칸이면 유클리드 거리 maxRadiusCells 이내(경계 포함)의 가장 가까운 고를 수 있는 칸으로 옮긴다.
 // 고를 수 있는 칸: 격자 안이고 accept(인덱스)가 참인 칸. accept를 주지 않으면 통과 가능한 칸.
 // 거리가 같으면 row가 작은 쪽, 그다음 col이 작은 쪽. 없으면 null. 훑는 범위는 격자 안으로 자르므로 반경이 Infinity여도 끝난다.
+// point(칸 단위의 정확한 위치, 칸 (c,r)의 중심 = (c+0.5, r+0.5))를 주면 거리와 반경을 칸 (col,row)의 중심이 아니라
+// 그 위치에서 잰다. 벽 칸 위의 지점이 벽 반대편이 아니라 지점이 있는 쪽 칸으로 가게 하려는 것이다.
 export function snapToWalkable(
   grid: CostGrid,
   col: number,
   row: number,
   maxRadiusCells: number,
   accept: (idx: number) => boolean = (idx) => grid.costs[idx] !== 0,
+  point?: { x: number; y: number },
 ): { col: number; row: number } | null {
   const { width, height } = grid;
   if (col >= 0 && row >= 0 && col < width && row < height && accept(row * width + col)) return { col, row };
-  const r = Math.floor(maxRadiusCells);
+  const [fromCol, fromRow] = point ? [point.x - 0.5, point.y - 0.5] : [col, row];
+  const r = Math.floor(maxRadiusCells) + (point ? 1 : 0); // 위치는 칸 중심에서 반 칸까지 벗어난다
   const maxD2 = maxRadiusCells * maxRadiusCells;
   const rowLo = Math.max(0, row - r);
   const rowHi = Math.min(height - 1, row + r);
@@ -134,7 +138,7 @@ export function snapToWalkable(
   // row, col 오름차순으로 훑고 더 가까울 때만 바꾸므로 동점이면 먼저 본 칸이 남는다.
   for (let rr = rowLo; rr <= rowHi; rr++) {
     for (let cc = colLo; cc <= colHi; cc++) {
-      const d2 = (cc - col) * (cc - col) + (rr - row) * (rr - row);
+      const d2 = (cc - fromCol) * (cc - fromCol) + (rr - fromRow) * (rr - fromRow);
       if (d2 > maxD2 || d2 >= bestD2) continue;
       if (!accept(rr * width + cc)) continue;
       best = { col: cc, row: rr };
