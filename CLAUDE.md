@@ -2,6 +2,10 @@
 
 타르코프 퀘스트 루트 플래너. 설계 문서: `docs/superpowers/specs/2026-11-09-tarkov-route-design.md`
 
+## 세션 시작 시 현재 상태 확인
+
+현재 진행 상태는 Orca 워크트리 코멘트가 기준이다. 새 세션은 먼저 `orca worktree list --repo path:<이 저장소 경로>`로 tarkov-route 워크트리들의 코멘트를 확인하고, 작업에 필요할 때만 설계 문서, 계획서, git 기록을 읽는다. 메모리에는 진행 상태를 적지 않는다.
+
 ## 작업 방식: Orca CLI 사용
 
 이 프로젝트의 작업은 Orca CLI(`orca`)로 한다. 실행 파일은 환경 변수 `ORCA_CLI_COMMAND`가 있으면 그 값을 쓰고, 명령 전에 `orca skills get orca-cli`로 버전에 맞는 가이드를 읽는다.
@@ -11,3 +15,5 @@
 - **화면 확인은 Orca 내장 브라우저에서**: 개발 서버 화면, 디자인 시안, 경로 시험판 결과를 사용자에게 보여 줄 때 쓴다.
 - **진행 상황은 워크트리 코멘트로**: 재현, 구현, 검증, 막힘 같은 단계마다 `orca worktree set --worktree active --comment "<한 줄 상태>" --json`으로 갱신한다.
 - **다른 에이전트에 넘길 때**: `orca worktree create ... --agent <id> --prompt "<작업 설명>"` 또는 `orca agent launch`를 쓴다.
+- **메인 탭이 서브에이전트를 기다리지 않게 한다**: 계획서 단위의 구현은 내장 서브에이전트(Agent 도구, `subagent-driven-development`)로 돌리지 않는다. `orca worktree create --name <작업명> --parent-worktree active --agent claude --prompt "<작업 설명>" --json`으로 하위 워크트리 에이전트에 넘기고, 그 에이전트는 계획서를 서브에이전트 없이 직접 따라간다(`executing-plans`). 결과를 받아야 하는 작은 작업은 `orca orchestration worker-start`를 쓴다. 메인 탭은 상태 확인, 계획, 결정을 맡는다.
+- **검토는 별도 Claude 워커에게 맡긴다**: 하위 워크트리 에이전트는 구현을 마치면 같은 워크트리에서 `orca orchestration worker-start --spec "<검토 범위, 기준 브랜치, 계획서 경로>" --worktree current --agent claude`로 검토 워커를 띄운다. 검토 결과를 받아 고친 뒤 워크트리 코멘트를 갱신한다. 검토 워커는 코드를 고치지 않고 발견 사항만 보고한다.
