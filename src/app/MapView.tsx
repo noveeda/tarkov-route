@@ -180,7 +180,11 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
     map.on('move zoom resize', () => setViewTick((t) => t + 1));
     layerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
+    // 세로 ↔ 가로 배치가 바뀌거나 지도 칸 크기가 바뀌면 Leaflet에 알린다(창 크기 변화만으로는 다 잡히지 않는다).
+    const ro = new ResizeObserver(() => map.invalidateSize());
+    ro.observe(hostRef.current!);
     return () => {
+      ro.disconnect();
       map.remove();
       layerRef.current = null;
       mapRef.current = null;
