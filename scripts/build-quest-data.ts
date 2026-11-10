@@ -8,6 +8,7 @@ import {
   SHORELINE_EXIT_EXCLUDED,
   SHORELINE_EXIT_REQUIREMENTS,
   SHORELINE_EXIT_UNCONDITIONAL,
+  SHORELINE_QUEST_EXCLUDED,
   SHORELINE_TRANSIT_CONDITIONS,
 } from '../src/maps/shoreline.ts';
 
@@ -35,6 +36,7 @@ type RawObjective = {
 type RawTask = {
   id: string;
   name: string;
+  normalizedName: string;
   trader: string;
   map: string | null;
   minPlayerLevel: number;
@@ -112,7 +114,7 @@ const TARGET_NAMES: Record<string, string> = {
 };
 
 // 한국어 → 영어 → 키 문자열 순서로 찾는다.
-function translator(ko: Dict, en: Dict) {
+export function translator(ko: Dict, en: Dict) {
   return (key: string): string => ko.data[key] ?? en.data[key] ?? key;
 }
 
@@ -255,6 +257,10 @@ export function curatedTableMismatches(raw: RawBundle): string[] {
     const target = raw.maps.data.maps[t.map]?.normalizedName ?? t.map;
     if (!SHORELINE_TRANSIT_CONDITIONS[target]) problems.push(`조건 표에 없는 맵 이동: ${t.id} → ${target}`);
   }
+  const taskNames = new Set(Object.values(raw.tasks.data.tasks).map((t) => t.normalizedName));
+  for (const name of SHORELINE_QUEST_EXCLUDED) {
+    if (!taskNames.has(name)) problems.push(`제외 표에 있는 퀘스트가 원본에 없음: ${name}`);
+  }
   return problems;
 }
 
@@ -340,6 +346,7 @@ export function buildMapData(raw: RawBundle): MapData {
 
   const quests: Quest[] = Object.values(raw.tasks.data.tasks)
     .filter((t) => t.map === map.id || t.objectives.some((o) => o.maps?.includes(map.id)))
+    .filter((t) => !SHORELINE_QUEST_EXCLUDED.has(t.normalizedName))
     .map((t) => {
       const name = tTask(t.name);
       const trader = raw.traders.data[t.trader];
@@ -425,7 +432,7 @@ async function main(): Promise<void> {
   const problems = curatedTableMismatches(raw);
   if (problems.length > 0) {
     throw new Error(
-      `탈출구·맵 이동 조건 표(src/maps/shoreline.ts)가 원본과 맞지 않음. EFT Library를 다시 확인하고 표를 고치세요.\n${problems.join('\n')}`,
+      `탈출구·맵 이동 조건 표나 퀘스트 제외 표(src/maps/shoreline.ts)가 원본과 맞지 않음. EFT Library와 원본을 다시 확인하고 표를 고치세요.\n${problems.join('\n')}`,
     );
   }
   const data = buildMapData(raw);

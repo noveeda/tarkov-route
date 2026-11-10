@@ -1,46 +1,57 @@
+import type { ReactNode } from 'react';
 import type { MapData, Quest } from '../data/types.ts';
+import { TAB_LABEL, type Tab } from './layout.ts';
 import { RouteList } from './RouteList.tsx';
 import type { AppState } from './state.ts';
 import { objectiveGroups, objectiveProgress, questList, questMetaText, type DataIndex } from './view.ts';
-
-export type Tab = 'quests' | 'route';
 
 type Props = {
   data: MapData;
   index: DataIndex;
   state: AppState;
+  tabs: Tab[];
   tab: Tab;
+  // 세로 배치에서만: 어느 탭에서나 탭 바로 아래 보일 퀘스트 완료 기록, 준비물 탭 내용.
+  completion?: ReactNode;
+  kit?: ReactNode;
   nextIdx: number | null;
   error: string | null;
+  mapSelect: ReactNode;
   onTab: (tab: Tab) => void;
   onSearch: (text: string) => void;
   onToggleTask: (taskId: string) => void;
   onToggleDone: (objectiveId: string) => void;
 };
 
-// 왼쪽 패널: 퀘스트 고르기 | 루트 정류장 목록.
-export function QuestPanel({ data, index, state, tab, nextIdx, error, onTab, onSearch, onToggleTask, onToggleDone }: Props) {
+// 왼쪽 패널: 퀘스트 고르기 | 루트 정류장 목록. 세로 배치에서는 지도 아래 탭 패널이 되고 준비물 탭이 붙는다.
+export function QuestPanel(props: Props) {
+  const { data, index, state, tabs, tab, completion, kit, nextIdx, error, mapSelect, onTab, onSearch, onToggleTask, onToggleDone } = props;
   return (
     <aside className="panel panel-left">
       <div className="panel-top">
         <div className="panel-head">
-          <span>SHORELINE · PMC</span>
+          <span className="panel-head-map">
+            {mapSelect}
+            <span>· PMC</span>
+          </span>
           <span className="panel-head-count">선택 {state.selectedTaskIds.length}</span>
         </div>
         <div className="tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'quests'} onClick={() => onTab('quests')}>
-            퀘스트
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'route'} onClick={() => onTab('route')}>
-            루트
-          </button>
+          {tabs.map((t) => (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => onTab(t)}>
+              {TAB_LABEL[t]}
+            </button>
+          ))}
         </div>
       </div>
-      {tab === 'quests' ? (
+      {completion}
+      {tab === 'quests' && (
         <QuestList data={data} state={state} onSearch={onSearch} onToggleTask={onToggleTask} onToggleDone={onToggleDone} />
-      ) : (
+      )}
+      {tab === 'route' && (
         <RouteList index={index} state={state} nextIdx={nextIdx} error={error} onToggleDone={onToggleDone} />
       )}
+      {tab === 'kit' && kit}
     </aside>
   );
 }

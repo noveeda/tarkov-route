@@ -4,7 +4,7 @@ import type { QuestRoute } from '../../src/engine/questRoute';
 import { reducer, type AppState } from '../../src/app/state';
 import {
   buildIndex,
-  candidatePoiIds,
+  candidateObjectives,
   currentLegIndex,
   exitMarkerStyle,
   exitPoisToShow,
@@ -234,7 +234,7 @@ describe('stopMarkers', () => {
   });
 });
 
-describe('candidatePoiIds', () => {
+describe('candidateObjectives', () => {
   it('lists route candidates of selected quests once', () => {
     const data = {
       quests: [
@@ -244,8 +244,9 @@ describe('candidatePoiIds', () => {
       ],
       pois: [],
     } as unknown as MapData;
-    expect(candidatePoiIds(data, ['t1', 't2'], [])).toEqual([5, 6, 7]);
-    expect(candidatePoiIds(data, [], [])).toEqual([]);
+    // 같은 지점(6)이면 먼저 나온 미션.
+    expect([...candidateObjectives(data, ['t1', 't2'], [])]).toEqual([[5, 'a'], [6, 'a'], [7, 'c']]);
+    expect([...candidateObjectives(data, [], [])]).toEqual([]);
   });
 
   it('skips objectives already done, keeping spots another open objective still needs', () => {
@@ -256,8 +257,8 @@ describe('candidatePoiIds', () => {
       ],
       pois: [],
     } as unknown as MapData;
-    expect(candidatePoiIds(data, ['t1', 't2'], ['a'])).toEqual([6, 7]);
-    expect(candidatePoiIds(data, ['t1', 't2'], ['a', 'c'])).toEqual([]);
+    expect([...candidateObjectives(data, ['t1', 't2'], ['a'])]).toEqual([[6, 'c'], [7, 'c']]);
+    expect([...candidateObjectives(data, ['t1', 't2'], ['a', 'c'])]).toEqual([]);
   });
 });
 

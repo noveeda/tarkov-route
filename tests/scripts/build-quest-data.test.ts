@@ -15,8 +15,9 @@ function poi(id: number): Poi {
   return data.pois[id];
 }
 
-test('쇼어라인 관련 퀘스트만', () => {
+test('쇼어라인 관련 퀘스트만. 제외 표의 퀘스트(V = vitamins-bear)는 쇼어라인 목표가 있어도 뺀다', () => {
   expect(data.quests.map(q => q.id).sort()).toEqual(['A', 'B', 'C', 'E']);
+  expect(data.pois.some((p) => p.label.startsWith('V name'))).toBe(false);
 });
 
 const exits = () => data.pois.filter(p => p.kind === 'exit');
@@ -90,6 +91,12 @@ describe('조건 표와 원본 맞춰 보기', () => {
     const tunnel = raw.maps.data.maps['5704e554d2720bac5b8b456e'].extracts.find((e) => e.name === 'Tunnel')!;
     tunnel.switches = [{ id: 'sw' }];
     expect(curatedTableMismatches(raw)).toContain('조건 없는 탈출구에 원본 조건(스위치·통행료)이 생김: Tunnel');
+  });
+
+  test('퀘스트 제외 표의 이름이 원본에서 사라지면 알린다', () => {
+    const raw = loadFixtureBundle();
+    raw.tasks.data.tasks.V.normalizedName = 'vitamins-renamed';
+    expect(curatedTableMismatches(raw)).toContain('제외 표에 있는 퀘스트가 원본에 없음: vitamins-bear');
   });
 });
 

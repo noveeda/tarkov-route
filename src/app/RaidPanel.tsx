@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { Kit } from '../engine/questRoute.ts';
 import type { AppState } from './state.ts';
 import { floorText, kitSections, nextLegMeters, questCompletion, stopNumber, type DataIndex } from './view.ts';
@@ -10,33 +9,50 @@ type Props = {
   nextIdx: number | null;
   ms: number | null;
   error: string | null;
+  // 준비물 체크 표시. 저장하지 않지만 세로 ↔ 가로 배치가 바뀌어도 남도록 Planner가 들고 있다.
+  kitChecked: Set<string>;
+  onToggleKit: (rowId: string) => void;
   onToggleDone: (objectiveId: string) => void;
   onMarkCompleted: (taskId: string) => void;
 };
 
 // 오른쪽 패널: 다음 목표와 [ 완료 ], 퀘스트 완료 기록, 준비물, 계산 정보.
-export function RaidPanel({ index, state, kit, nextIdx, ms, error, onToggleDone, onMarkCompleted }: Props) {
+export function RaidPanel(props: Props) {
+  const { index, state, nextIdx, error, onToggleDone, onMarkCompleted } = props;
   const route = state.route;
-  const questName = (taskId: string) => index.quests.get(taskId)?.name ?? taskId;
 
   return (
     <aside className="panel panel-right">
       {error && <div className="error-box">계산 실패: {error}</div>}
       {route && <NextBlock index={index} state={state} nextIdx={nextIdx} onToggleDone={onToggleDone} />}
       <Completion index={index} state={state} onMarkCompleted={onMarkCompleted} />
-      <KitList kit={kit} questName={questName} />
+      <KitInfo {...props} />
+    </aside>
+  );
+}
+
+// 준비물 체크리스트와 계산 정보. 세로 배치에서는 "준비물" 탭에 들어간다.
+type KitInfoProps = Pick<Props, 'index' | 'state' | 'kit' | 'ms' | 'kitChecked' | 'onToggleKit'>;
+
+export function KitInfo({ index, state, kit, ms, kitChecked, onToggleKit }: KitInfoProps) {
+  const route = state.route;
+  const questName = (taskId: string) => index.quests.get(taskId)?.name ?? taskId;
+  return (
+    <>
+      <KitList kit={kit} questName={questName} checked={kitChecked} onToggle={onToggleKit} />
       {route && (
         <div className="calc">
           계산 {ms === null ? '-' : Math.round(ms)} ms · 총 {Math.round(route.totalMeters)} m
         </div>
       )}
-    </aside>
+    </>
   );
 }
 
 type NextProps = Pick<Props, 'index' | 'state' | 'nextIdx' | 'onToggleDone'>;
 
-function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
+// 다음 미션과 [ 완료 ]. 세로 배치에서는 맨 위 띠에 들어간다.
+export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
   const route = state.route!;
   const meters = nextLegMeters(route, nextIdx);
   const distance = meters === null ? null : `다음 정류장까지 ${Math.round(meters)} m`;
@@ -83,7 +99,8 @@ function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
   );
 }
 
-function Completion({ index, state, onMarkCompleted }: Pick<Props, 'index' | 'state' | 'onMarkCompleted'>) {
+// 퀘스트 완료 기록. 세로 배치에서는 "루트" 탭의 정류장 목록 아래에 들어간다.
+export function Completion({ index, state, onMarkCompleted }: Pick<Props, 'index' | 'state' | 'onMarkCompleted'>) {
   const rows = state.selectedTaskIds.flatMap((taskId) => {
     const q = index.quests.get(taskId);
     if (!q) return [];
@@ -113,15 +130,15 @@ function Completion({ index, state, onMarkCompleted }: Pick<Props, 'index' | 'st
 }
 
 // 체크 상태는 이 화면 안에서만 쓰고 저장하지 않는다.
-function KitList({ kit, questName }: { kit: Kit; questName: (taskId: string) => string }) {
-  const [checked, setChecked] = useState<Set<string>>(() => new Set());
+type KitListProps = {
+  kit: Kit;
+  questName: (taskId: string) => string;
+  checked: Set<string>;
+  onToggle: (rowId: string) => void;
+};
+
+function KitList({ kit, questName, checked, onToggle: toggle }: KitListProps) {
   const sections = kitSections(kit, questName);
-  const toggle = (id: string) =>
-    setChecked((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
   return (
     <section>
       <h4>준비물</h4>

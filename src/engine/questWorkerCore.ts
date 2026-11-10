@@ -1,4 +1,4 @@
-import type { MapData, MatrixMeta } from '../data/types.ts';
+import type { GuideData, MapData, MatrixMeta } from '../data/types.ts';
 import { parseCostGrid, type CostGrid, type CostGridMeta } from './grid.ts';
 import { planQuestRoute, type QuestRoute } from './questRoute.ts';
 
@@ -6,11 +6,11 @@ import { planQuestRoute, type QuestRoute } from './questRoute.ts';
 
 export type PlanRequest = { type: 'plan'; requestId: number; spawnPoiId: number; taskIds: string[]; doneObjectiveIds: string[] };
 export type WorkerResponse =
-  | { type: 'ready'; data: MapData }
+  | { type: 'ready'; data: MapData; guides: GuideData | null }
   | { type: 'result'; requestId: number; route: QuestRoute; ms: number }
   | { type: 'error'; requestId?: number; message: string };
 
-export type LoadedData = { data: MapData; meta: MatrixMeta; dist: Float32Array; grid: CostGrid };
+export type LoadedData = { data: MapData; meta: MatrixMeta; dist: Float32Array; grid: CostGrid; guides: GuideData | null };
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -28,15 +28,21 @@ async function fetchFile<T>(fetchFn: typeof fetch, baseUrl: string, name: string
 }
 
 // baseUrl은 '/'로 끝난다(예: '/data/shoreline/').
-export async function loadData(fetchFn: typeof fetch, baseUrl: string): Promise<LoadedData> {
+// guides.json(미션 카드의 위키 가이드)은 없거나 깨져도 앱이 돌아가야 하므로 guides를 null로 두고 경고만 한 번 남긴다.
+export async function loadData(fetchFn: typeof fetch, baseUrl: string, warn: (msg: string) => void = console.warn): Promise<LoadedData> {
   const json = <T>(name: string) => fetchFile(fetchFn, baseUrl, name, (r) => r.json() as Promise<T>);
   const bin = (name: string) => fetchFile(fetchFn, baseUrl, name, (r) => r.arrayBuffer());
-  const [data, meta, distBuf, gridMeta, gridBuf] = await Promise.all([
+  const guidesP = json<GuideData>('guides.json').catch((err: unknown) => {
+    warn(`${errorMessage(err)}. 미션 카드에 가이드 없이 진행합니다`);
+    return null;
+  });
+  const [data, meta, distBuf, gridMeta, gridBuf, guides] = await Promise.all([
     json<MapData>('quests.json'),
     json<MatrixMeta>('distance-matrix.json'),
     bin('distance-matrix.bin'),
     json<CostGridMeta>('cost-grid.json'),
     bin('cost-grid.bin'),
+    guidesP,
   ]);
   // 맵 이동(transits)이 생기기 전에 만든 quests.json. 행렬 검사는 통과하지만 지도를 그리다 멈춘다.
   if (!Array.isArray(data.transits)) {
@@ -61,7 +67,7 @@ export async function loadData(fetchFn: typeof fetch, baseUrl: string): Promise<
   } catch (err) {
     throw new Error(`cost-grid.bin: ${errorMessage(err)}. ${REBUILD_HINT}`);
   }
-  return { data, meta, dist: new Float32Array(distBuf), grid };
+  return { data, meta, dist: new Float32Array(distBuf), grid, guides };
 }
 
 export function handlePlan(state: LoadedData, req: PlanRequest): QuestRoute {
@@ -72,7 +78,7 @@ export function handlePlan(state: LoadedData, req: PlanRequest): QuestRoute {
 // 돌려주는 함수는 plan 요청을 받는다. 로드 전에 온 요청은 같은 Promise에 순서대로 걸어 두므로 로드 뒤 순서대로 답한다.
 export function createHandler(post: (msg: WorkerResponse) => void, load: Promise<LoadedData>): (req: PlanRequest) => void {
   load.then(
-    (state) => post({ type: 'ready', data: state.data }),
+    (state) => post({ type: 'ready', data: state.data, guides: state.guides }),
     (err) => post({ type: 'error', message: errorMessage(err) }),
   );
   return (req) => {

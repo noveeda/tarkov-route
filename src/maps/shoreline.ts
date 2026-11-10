@@ -35,6 +35,11 @@ export const SHORELINE_EXIT_UNCONDITIONAL: ReadonlySet<string> = new Set([
 // Alpinist = Cliff Descent.
 export const SHORELINE_EXIT_EXCLUDED: ReadonlySet<string> = new Set(['Alpinist', 'Rock Passage', 'CCP Temporary']);
 
+// 쇼어라인 퀘스트 목록에서 뺄 퀘스트. 키는 tarkov.dev task normalizedName.
+// vitamins-bear(Vitamins): 화학 용기 찾기 목표가 팩토리·쇼어라인 둘 다에 걸려 쇼어라인 루트에 들어왔다. 사용자 요청으로 뺀다(2026-11-11).
+// 원본에 USEC 쪽 Vitamins는 없다(2026-11-11 확인). 표의 이름이 원본에서 사라지면 build:quests가 멈춘다.
+export const SHORELINE_QUEST_EXCLUDED: ReadonlySet<string> = new Set(['vitamins-bear']);
+
 // 조건부 탈출구의 조건. 여기 있는 탈출구는 원본(switches, transferItem)에서 만든 이유 대신 이 문구만 쓴다.
 // RedRebel_alp = Climber's Trail, Shorl_V-Ex = Road to North V-Ex, shoreline_secret_heartbeat = Mountain Bunker.
 export const SHORELINE_EXIT_REQUIREMENTS: Record<string, string> = {

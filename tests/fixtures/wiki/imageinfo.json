@@ -1,0 +1,58 @@
+{
+ "batchcomplete": true,
+ "query": {
+  "normalized": [
+   {
+    "fromencoded": false,
+    "from": "File:Nonexistent_zz.png",
+    "to": "File:Nonexistent zz.png"
+   }
+  ],
+  "pages": [
+   {
+    "ns": 6,
+    "title": "File:Nonexistent zz.png",
+    "missing": true,
+    "imagerepository": ""
+   },
+   {
+    "pageid": 10682,
+    "ns": 6,
+    "title": "File:Ambulance2.png",
+    "imagerepository": "local",
+    "imageinfo": [
+     {
+      "size": 2844302,
+      "width": 1920,
+      "height": 1080,
+      "thumburl": "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/2/23/Ambulance2.png/revision/latest/scale-to-width-down/480?cb=20180624224725",
+      "thumbwidth": 480,
+      "thumbheight": 270,
+      "url": "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/2/23/Ambulance2.png/revision/latest?cb=20180624224725",
+      "descriptionurl": "https://escapefromtarkov.fandom.com/wiki/File:Ambulance2.png",
+      "descriptionshorturl": "https://escapefromtarkov.fandom.com/index.php?curid=10682"
+     }
+    ]
+   },
+   {
+    "pageid": 11048,
+    "ns": 6,
+    "title": "File:HCPP1.png",
+    "imagerepository": "local",
+    "imageinfo": [
+     {
+      "size": 4317405,
+      "width": 6668,
+      "height": 4567,
+      "thumburl": "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/5/56/HCPP1.png/revision/latest/scale-to-width-down/480?cb=20260804222255",
+      "thumbwidth": 480,
+      "thumbheight": 329,
+      "url": "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/5/56/HCPP1.png/revision/latest?cb=20260804222255",
+      "descriptionurl": "https://escapefromtarkov.fandom.com/wiki/File:HCPP1.png",
+      "descriptionshorturl": "https://escapefromtarkov.fandom.com/index.php?curid=11048"
+     }
+    ]
+   }
+  ]
+ }
+}

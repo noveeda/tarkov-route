@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
-import type { MapData } from '../data/types.ts';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { GuideData, MapData } from '../data/types.ts';
 import type { WorkerResponse } from '../engine/questWorkerCore.ts';
 import { Planner } from './Planner.tsx';
 import './app.css';
 
-type Loaded = { worker: Worker; data: MapData };
+type Loaded = { worker: Worker; data: MapData; guides: GuideData | null };
 
 // Worker를 띄우고 데이터가 오기를 기다린다. 데이터가 오면 Planner가 저장된 상태를 복원한다.
-export function App() {
+export function App({ mapSelect }: { mapSelect: ReactNode }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -18,7 +18,7 @@ export function App() {
       const m = e.data;
       if (m.type === 'ready') {
         ready = true;
-        setLoaded({ worker, data: m.data });
+        setLoaded({ worker, data: m.data, guides: m.guides });
       } else if (m.type === 'error' && m.requestId === undefined) {
         setLoadError(m.message);
       }
@@ -42,6 +42,8 @@ export function App() {
         {!loadError.includes('npm run build:data') && (
           <div className="screen-msg-detail">데이터 파일이 없거나 서로 맞지 않으면 npm run build:data로 다시 만드세요.</div>
         )}
+        {/* 쇼어라인 데이터가 없어도 다른 맵 지도는 볼 수 있게 한다. */}
+        <div className="screen-msg-detail">{mapSelect}</div>
       </div>
     );
   }
@@ -49,8 +51,9 @@ export function App() {
     return (
       <div className="screen-msg">
         <div className="screen-msg-detail">데이터 불러오는 중</div>
+        <div className="screen-msg-detail">{mapSelect}</div>
       </div>
     );
   }
-  return <Planner data={loaded.data} worker={loaded.worker} />;
+  return <Planner data={loaded.data} guides={loaded.guides} worker={loaded.worker} mapSelect={mapSelect} />;
 }
