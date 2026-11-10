@@ -38,6 +38,10 @@ export async function loadData(fetchFn: typeof fetch, baseUrl: string): Promise<
     json<CostGridMeta>('cost-grid.json'),
     bin('cost-grid.bin'),
   ]);
+  // 맵 이동(transits)이 생기기 전에 만든 quests.json. 행렬 검사는 통과하지만 지도를 그리다 멈춘다.
+  if (!Array.isArray(data.transits)) {
+    throw new Error(`quests.json에 맵 이동(transits)이 없음: 예전 빌드. ${REBUILD_HINT}`);
+  }
   // 행렬 인덱스 = Poi id이므로, quests.json만 다시 만들고 행렬을 안 만들면 엉뚱한 지점끼리 거리를 읽는다.
   if (meta.n !== data.pois.length) {
     throw new Error(`distance-matrix.json이 quests.json과 맞지 않음: 지점 ${meta.n}개, quests.json은 ${data.pois.length}개. ${REBUILD_HINT}`);

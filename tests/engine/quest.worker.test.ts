@@ -94,6 +94,13 @@ describe('loadData', () => {
     await expect(loadData(fakeFetch(served), BASE)).rejects.toThrow(/distance-matrix\.json.*quests\.json.*npm run build:data/);
   });
 
+  test('맵 이동(transits)이 없는 예전 quests.json이면 build:data 안내와 함께 거부한다', async () => {
+    const { transits: _, ...old } = data;
+    await expect(loadData(fakeFetch({ ...files(), 'quests.json': JSON.stringify(old) }), BASE)).rejects.toThrow(
+      /transits.*npm run build:data/,
+    );
+  });
+
   test('격자 바이트 수가 맞지 않으면 cost-grid.bin 이름과 build:data 안내를 담아 거부한다', async () => {
     const short = grid.costs.slice(1).buffer;
     await expect(loadData(fakeFetch({ ...files(), 'cost-grid.bin': short }), BASE)).rejects.toThrow(
