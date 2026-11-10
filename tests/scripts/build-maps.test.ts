@@ -17,8 +17,13 @@ function upstreamOf(maps: typeof MAPS) {
     minZoom: m.minZoom,
     maxZoom: m.maxZoom,
     tilePath: m.tileUrl,
+    tileSize: m.tileSize,
     labels: m.labels.map((l) => ({ ...l, size: l.size ?? null, rotation: l.rotation ?? 0, extra: 1 })),
-    layers: m.layers,
+    // 원본 extent bounds에는 세 번째 값(설명 문자열)이 붙어 있다.
+    layers: m.layers.map((l) => ({
+      ...l,
+      extents: l.extents.map((e) => (e.bounds ? { ...e, bounds: e.bounds.map((b) => [...b, 'comment']) } : e)),
+    })),
   }));
   const groups: [{ maps: typeof interactive }, { maps: { key: string; projection: string }[] }] = [
     { maps: interactive },
@@ -42,6 +47,21 @@ test('registryDiff: 바뀐 값과 빠진 맵을 알린다', () => {
   expect(diff[0]).toMatch(/^reserve\.rotation: 표 180 ≠ 원본 90/);
   expect(diff[1]).toMatch(/^reserve\.labels:/);
   expect(diff[2]).toBe('terminal: 원본에 없음');
+});
+
+test('registryDiff: 층 범위(extents)나 show가 바뀌어도 알린다', () => {
+  const upstream = upstreamOf(MAPS);
+  const interchange = upstream[0].maps.find((m) => m.key === 'interchange')!;
+  interchange.layers = interchange.layers.map((l, i) => (i === 0 ? { ...l, show: false, extents: [{ height: [20, 34] }] } : l));
+  const diff = registryDiff(MAPS, upstream);
+  expect(diff).toHaveLength(1);
+  expect(diff[0]).toMatch(/^interchange\.layers:/);
+});
+
+test('CSS 선택자로 쓸 수 없는 층 id는 멈춘다(규칙 전체가 무시되므로)', () => {
+  expect(() => withHiddenGroups('<svg viewBox="0 0 1 1"></svg>', ['Second_Floor', '2nd Floor'])).toThrow(
+    'CSS 선택자로 쓸 수 없는 층 id: 2nd Floor',
+  );
 });
 
 const SVG = `<?xml version="1.0"?>

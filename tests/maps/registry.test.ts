@@ -107,3 +107,12 @@ describe('isOnBaseLevel (tarkov-dev markerIsOnActiveLayer, 층을 고르지 않�
     expect(isOnBaseLevel(factory, { text: 'far', position: [500, 500] })).toBe(false);
   });
 });
+
+test('인터체인지: tarkov-dev는 2nd Floor(show: true)를 기본으로 켜지만 이 앱은 기본 층만 보인다', () => {
+  const interchange = findMap('interchange')!;
+  expect(interchange.layers.find((l) => l.name === '2nd Floor')?.show).toBe(true);
+  const shown = interchange.labels.filter((l) => isOnBaseLevel(interchange, l)).map((l) => l.text);
+  expect(shown).toContain('Power Station'); // 몰 밖 라벨
+  expect(shown).not.toContain('IDEA'); // 몰 2층 가게
+  expect(shown).toHaveLength(14);
+});

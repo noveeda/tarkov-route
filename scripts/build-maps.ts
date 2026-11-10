@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { XMLParser } from 'fast-xml-parser';
 import { planeSize } from '../src/engine/coords.ts';
-import { MAPS, type MapEntry, type PlaceLabel } from '../src/maps/registry.ts';
+import { MAPS, type MapEntry, type MapLayer, type PlaceLabel } from '../src/maps/registry.ts';
 
 // 쇼어라인 외 맵의 지도 그림을 받아 public/data/<id>/map.svg에 둔다.
 // 쇼어라인의 map.svg는 build:grid가 원본 그대로 복사한다(비용 격자와 같은 그림이어야 한다).
@@ -47,8 +47,9 @@ export function registryDiff(maps: readonly MapEntry[], upstreamGroups: { maps?:
       ['maxZoom', m.maxZoom, u.maxZoom],
       // 타일 주소는 SVG가 없는 맵에만 둔다.
       ['tileUrl', m.tileUrl, m.svgSource ? undefined : u.tilePath],
+      ['tileSize', m.tileSize, m.svgSource ? undefined : ((u.tileSize as number | undefined) ?? 256)],
       ['labels', m.labels.map(labelKey), ((u.labels as PlaceLabel[] | undefined) ?? []).map(labelKey)],
-      ['layers', m.layers.map((l) => l.name), ((u.layers as { name: string }[] | undefined) ?? []).map((l) => l.name)],
+      ['layers', m.layers.map(layerKey), ((u.layers as MapLayer[] | undefined) ?? []).map(layerKey)],
     ];
     for (const [field, mine, theirs] of pairs) {
       if (JSON.stringify(mine) !== JSON.stringify(theirs)) {
@@ -62,6 +63,12 @@ export function registryDiff(maps: readonly MapEntry[], upstreamGroups: { maps?:
 // 원본의 size: null, rotation: 0은 표에서 뺐다. rotation이 문자열("6")인 라벨이 있어 숫자로 바꿔 비교한다.
 function labelKey(l: PlaceLabel): unknown[] {
   return [l.text, l.position, l.size ?? undefined, Number(l.rotation) || undefined, l.top, l.bottom];
+}
+
+// 원본 extent bounds의 세 번째 값(설명 문자열 "mall" 등)은 표에서 뺐다.
+function layerKey(l: MapLayer): unknown[] {
+  const extents = l.extents.map((e) => [e.height, e.bounds?.map((b) => [b[0], b[1]])]);
+  return [l.name, l.svgLayer, l.tilePath, Boolean(l.show), extents];
 }
 
 // tarkov-dev는 기본 층(svgLayer, 또는 data-keep-with-group이 svgLayer인 그룹)만 보이고 나머지 맨 위 그룹(id 있는 <g>)은 숨긴다.
@@ -89,6 +96,9 @@ export function withHiddenGroups(svgText: string, ids: string[]): string {
   const open = /<svg\b[^>]*>/.exec(svgText);
   if (!open) throw new Error('<svg> 여는 태그가 없습니다');
   const at = open.index + open[0].length;
+  // 선택자 하나라도 틀리면 규칙 전체가 무시되어 모든 층이 겹쳐 보인다. 그대로 쓸 수 없는 id면 멈춘다.
+  const bad = ids.filter((id) => !/^[A-Za-z_][\w-]*$/.test(id));
+  if (bad.length > 0) throw new Error(`CSS 선택자로 쓸 수 없는 층 id: ${bad.join(', ')}`);
   const css = `${ids.map((id) => `#${id}`).join(', ')} { display: none; }`;
   return `${svgText.slice(0, at)}<style>${css}</style>${svgText.slice(at)}`;
 }

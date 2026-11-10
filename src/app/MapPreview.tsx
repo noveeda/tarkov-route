@@ -34,6 +34,7 @@ export function MapPreview({ map, mapSelect }: Props) {
     const maxZoom = Math.max(7, map.maxZoom);
     const lmap = L.map(hostRef.current!, {
       crs,
+      minZoom: -10, // 아래 getBoundsZoom이 0에서 잘리지 않게 한다. 맞춘 뒤 다시 정한다.
       maxZoom,
       zoomSnap: 0.25,
       doubleClickZoom: false,

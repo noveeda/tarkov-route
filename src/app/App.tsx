@@ -51,6 +51,7 @@ export function App({ mapSelect }: { mapSelect: ReactNode }) {
     return (
       <div className="screen-msg">
         <div className="screen-msg-detail">데이터 불러오는 중</div>
+        <div className="screen-msg-detail">{mapSelect}</div>
       </div>
     );
   }
