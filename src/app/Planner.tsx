@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import type { GuideData, MapData } from '../data/types.ts';
 import { buildKit } from '../engine/questRoute.ts';
 import type { WorkerResponse } from '../engine/questWorkerCore.ts';
+import { effectiveTab, panelTabs, PORTRAIT_QUERY, useMediaQuery, type Tab } from './layout.ts';
 import { MapView } from './MapView.tsx';
-import { QuestPanel, type Tab } from './QuestPanel.tsx';
-import { RaidPanel } from './RaidPanel.tsx';
+import { MissionBar } from './MissionBar.tsx';
+import { QuestPanel } from './QuestPanel.tsx';
+import { Completion, KitInfo, RaidPanel } from './RaidPanel.tsx';
 import { loadState, nextStopIndex, reducer, saveState } from './state.ts';
 import { buildIndex, needsReplan, planRequest } from './view.ts';
 
@@ -38,7 +40,9 @@ export function Planner({ data, guides, worker }: Props) {
     setTabFor(hasSpawn);
     setTabChoice(null);
   }
-  const tab: Tab = tabChoice ?? (hasSpawn ? 'route' : 'quests');
+  // 세로 모니터에서는 다음 미션 띠, 지도, 탭 패널(퀘스트 | 루트 | 준비물)을 위아래로 쌓는다.
+  const portrait = useMediaQuery(PORTRAIT_QUERY);
+  const tab = effectiveTab(tabChoice, hasSpawn, portrait);
   const [stats, setStats] = useState<{ ms: number } | null>(null);
   const [planError, setPlanError] = useState<{ requestId: number; message: string } | null>(null);
   const lastRequestId = useRef(0);
@@ -94,20 +98,34 @@ export function Planner({ data, guides, worker }: Props) {
     planError && planError.requestId === state.pendingRequestId ? planError.message : null;
   // Worker는 요청 순서대로 답하므로, 루트가 있을 때 마지막에 온 결과가 그 루트의 결과다.
   const ms = state.route ? (stats?.ms ?? null) : null;
+  const toggleDone = (objectiveId: string) => dispatch({ type: 'toggleObjectiveDone', objectiveId });
+  const markCompleted = (taskId: string) =>
+    dispatch({
+      type: 'markTaskCompleted',
+      taskId,
+      objectiveIds: index.quests.get(taskId)?.objectives.map((o) => o.id) ?? [],
+    });
 
+  // 배치가 바뀌어도 자식 자리는 그대로 두어 지도(Leaflet)를 다시 만들지 않는다. 자리 배치는 CSS(.is-portrait)가 한다.
   return (
-    <div className="app">
+    <div className={portrait ? 'app is-portrait' : 'app'}>
+      {portrait && (
+        <MissionBar index={index} state={state} nextIdx={nextIdx} error={currentError} onToggleDone={toggleDone} />
+      )}
       <QuestPanel
         data={data}
         index={index}
         state={state}
+        tabs={panelTabs(portrait)}
         tab={tab}
+        routeFooter={portrait && <Completion index={index} state={state} onMarkCompleted={markCompleted} />}
+        kit={portrait ? <KitInfo index={index} state={state} kit={kit} ms={ms} /> : undefined}
         nextIdx={nextIdx}
         error={currentError}
         onTab={setTabChoice}
         onSearch={(text) => dispatch({ type: 'setSearch', text })}
         onToggleTask={(taskId) => dispatch({ type: 'toggleTask', taskId })}
-        onToggleDone={(objectiveId) => dispatch({ type: 'toggleObjectiveDone', objectiveId })}
+        onToggleDone={toggleDone}
       />
       <MapView
         data={data}
@@ -120,22 +138,18 @@ export function Planner({ data, guides, worker }: Props) {
         onResetSpawn={() => dispatch({ type: 'resetSpawn' })}
         onEndRaid={() => dispatch({ type: 'endRaid' })}
       />
-      <RaidPanel
-        index={index}
-        state={state}
-        kit={kit}
-        nextIdx={nextIdx}
-        ms={ms}
-        error={currentError}
-        onToggleDone={(objectiveId) => dispatch({ type: 'toggleObjectiveDone', objectiveId })}
-        onMarkCompleted={(taskId) =>
-          dispatch({
-            type: 'markTaskCompleted',
-            taskId,
-            objectiveIds: index.quests.get(taskId)?.objectives.map((o) => o.id) ?? [],
-          })
-        }
-      />
+      {!portrait && (
+        <RaidPanel
+          index={index}
+          state={state}
+          kit={kit}
+          nextIdx={nextIdx}
+          ms={ms}
+          error={currentError}
+          onToggleDone={toggleDone}
+          onMarkCompleted={markCompleted}
+        />
+      )}
     </div>
   );
 }

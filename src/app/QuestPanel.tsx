@@ -1,15 +1,19 @@
+import type { ReactNode } from 'react';
 import type { MapData, Quest } from '../data/types.ts';
+import { TAB_LABEL, type Tab } from './layout.ts';
 import { RouteList } from './RouteList.tsx';
 import type { AppState } from './state.ts';
 import { objectiveGroups, objectiveProgress, questList, questMetaText, type DataIndex } from './view.ts';
-
-export type Tab = 'quests' | 'route';
 
 type Props = {
   data: MapData;
   index: DataIndex;
   state: AppState;
+  tabs: Tab[];
   tab: Tab;
+  // 세로 배치에서만: 루트 탭의 정류장 목록 아래에 붙일 것, 준비물 탭 내용.
+  routeFooter?: ReactNode;
+  kit?: ReactNode;
   nextIdx: number | null;
   error: string | null;
   onTab: (tab: Tab) => void;
@@ -18,8 +22,9 @@ type Props = {
   onToggleDone: (objectiveId: string) => void;
 };
 
-// 왼쪽 패널: 퀘스트 고르기 | 루트 정류장 목록.
-export function QuestPanel({ data, index, state, tab, nextIdx, error, onTab, onSearch, onToggleTask, onToggleDone }: Props) {
+// 왼쪽 패널: 퀘스트 고르기 | 루트 정류장 목록. 세로 배치에서는 지도 아래 탭 패널이 되고 준비물 탭이 붙는다.
+export function QuestPanel(props: Props) {
+  const { data, index, state, tabs, tab, routeFooter, kit, nextIdx, error, onTab, onSearch, onToggleTask, onToggleDone } = props;
   return (
     <aside className="panel panel-left">
       <div className="panel-top">
@@ -28,18 +33,27 @@ export function QuestPanel({ data, index, state, tab, nextIdx, error, onTab, onS
           <span className="panel-head-count">선택 {state.selectedTaskIds.length}</span>
         </div>
         <div className="tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'quests'} onClick={() => onTab('quests')}>
-            퀘스트
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'route'} onClick={() => onTab('route')}>
-            루트
-          </button>
+          {tabs.map((t) => (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => onTab(t)}>
+              {TAB_LABEL[t]}
+            </button>
+          ))}
         </div>
       </div>
-      {tab === 'quests' ? (
+      {tab === 'quests' && (
         <QuestList data={data} state={state} onSearch={onSearch} onToggleTask={onToggleTask} onToggleDone={onToggleDone} />
-      ) : (
-        <RouteList index={index} state={state} nextIdx={nextIdx} error={error} onToggleDone={onToggleDone} />
+      )}
+      {tab === 'route' && (
+        <>
+          <RouteList index={index} state={state} nextIdx={nextIdx} error={error} onToggleDone={onToggleDone} />
+          {routeFooter}
+        </>
+      )}
+      {/* 준비물 체크 표시는 저장하지 않으므로, 다른 탭을 보는 동안에도 내용을 지우지 않고 숨기기만 한다. */}
+      {kit !== undefined && (
+        <div className="kit-tab" hidden={tab !== 'kit'}>
+          {kit}
+        </div>
       )}
     </aside>
   );

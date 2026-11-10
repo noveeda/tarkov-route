@@ -17,26 +17,37 @@ type Props = {
 // 오른쪽 패널: 다음 목표와 [ 완료 ], 퀘스트 완료 기록, 준비물, 계산 정보.
 export function RaidPanel({ index, state, kit, nextIdx, ms, error, onToggleDone, onMarkCompleted }: Props) {
   const route = state.route;
-  const questName = (taskId: string) => index.quests.get(taskId)?.name ?? taskId;
 
   return (
     <aside className="panel panel-right">
       {error && <div className="error-box">계산 실패: {error}</div>}
       {route && <NextBlock index={index} state={state} nextIdx={nextIdx} onToggleDone={onToggleDone} />}
       <Completion index={index} state={state} onMarkCompleted={onMarkCompleted} />
+      <KitInfo index={index} state={state} kit={kit} ms={ms} />
+    </aside>
+  );
+}
+
+// 준비물 체크리스트와 계산 정보. 세로 배치에서는 "준비물" 탭에 들어간다.
+export function KitInfo({ index, state, kit, ms }: Pick<Props, 'index' | 'state' | 'kit' | 'ms'>) {
+  const route = state.route;
+  const questName = (taskId: string) => index.quests.get(taskId)?.name ?? taskId;
+  return (
+    <>
       <KitList kit={kit} questName={questName} />
       {route && (
         <div className="calc">
           계산 {ms === null ? '-' : Math.round(ms)} ms · 총 {Math.round(route.totalMeters)} m
         </div>
       )}
-    </aside>
+    </>
   );
 }
 
 type NextProps = Pick<Props, 'index' | 'state' | 'nextIdx' | 'onToggleDone'>;
 
-function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
+// 다음 미션과 [ 완료 ]. 세로 배치에서는 맨 위 띠에 들어간다.
+export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
   const route = state.route!;
   const meters = nextLegMeters(route, nextIdx);
   const distance = meters === null ? null : `다음 정류장까지 ${Math.round(meters)} m`;
@@ -83,7 +94,8 @@ function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
   );
 }
 
-function Completion({ index, state, onMarkCompleted }: Pick<Props, 'index' | 'state' | 'onMarkCompleted'>) {
+// 퀘스트 완료 기록. 세로 배치에서는 "루트" 탭의 정류장 목록 아래에 들어간다.
+export function Completion({ index, state, onMarkCompleted }: Pick<Props, 'index' | 'state' | 'onMarkCompleted'>) {
   const rows = state.selectedTaskIds.flatMap((taskId) => {
     const q = index.quests.get(taskId);
     if (!q) return [];
