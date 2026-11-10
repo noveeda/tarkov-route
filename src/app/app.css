@@ -814,6 +814,13 @@ h4.warn {
   color: var(--dim);
 }
 
+.kit-quests {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
 .error-box {
   border: 1px solid var(--warn);
   color: var(--warn);

@@ -220,16 +220,18 @@ export function questCompletion(quest: Quest, doneObjectiveIds: string[]): Quest
   return quest.otherMapObjectives > 0 ? { kind: 'otherMap', remaining: quest.otherMapObjectives } : { kind: 'ready' };
 }
 
-// 준비물 체크리스트 행. id는 화면 안 체크 상태의 키다. detail은 대안 아이템 전체 이름(줄바꿈으로 구분).
-export type KitRow = { id: string; text: string; detail?: string };
+// 준비물 체크리스트 행. id는 화면 안 체크 상태의 키다. quests는 행 아래에 적는 퀘스트 이름 줄.
+// detail은 마우스를 올리면 보이는 설명: 대안 아이템 전체 이름, 퀘스트가 넷 이상이면 퀘스트 전체 목록(줄바꿈으로 구분).
+export type KitRow = { id: string; text: string; quests: string; detail?: string };
 export type KitSection = { title: string; rows: KitRow[] };
+type ItemRow = Omit<KitRow, 'quests'>;
 
 const countText = (name: string, count: number) => (count > 1 ? `${name} ×${count}` : name);
 
 // 대안이 여럿이면 첫 이름만 적고 나머지는 종류 수로 줄인다("BEAR 군번줄 외 22종 중 하나 ×20").
-function groupRow(prefix: string, g: KitGroup): KitRow {
+function groupRow(prefix: string, g: KitGroup): ItemRow {
   const [first, ...rest] = g.items;
-  const row: KitRow = { id: `${prefix}:${g.items.map((i) => i.id).join('|')}`, text: countText(first.name, g.count) };
+  const row: ItemRow = { id: `${prefix}:${g.items.map((i) => i.id).join('|')}`, text: countText(first.name, g.count) };
   if (rest.length === 0) return row;
   return {
     ...row,
@@ -238,15 +240,37 @@ function groupRow(prefix: string, g: KitGroup): KitRow {
   };
 }
 
+const KIT_QUESTS_SHOWN = 3;
+
+// 준비물 행 아래 퀘스트 줄. 넷 이상이면 셋만 적고 나머지는 수로 줄이며, full에 전체 목록을 담는다.
+export function kitQuestLine(names: string[]): { text: string; full?: string } {
+  if (names.length <= KIT_QUESTS_SHOWN) return { text: names.join(' · ') };
+  return {
+    text: `${names.slice(0, KIT_QUESTS_SHOWN).join(' · ')} 외 ${names.length - KIT_QUESTS_SHOWN}개`,
+    full: [`퀘스트 ${names.length}개`, ...names].join('\n'),
+  };
+}
+
 export function kitSections(kit: Kit, questName: (taskId: string) => string): KitSection[] {
+  const withQuests = (row: ItemRow, taskIds: string[]): KitRow => {
+    const line = kitQuestLine(taskIds.map(questName));
+    const detail = [row.detail, line.full].filter(Boolean).join('\n\n');
+    return { id: row.id, text: row.text, quests: line.text, ...(detail && { detail }) };
+  };
   const sections: KitSection[] = [
-    { title: '열쇠', rows: kit.keys.map((k) => ({ id: `key:${k.names.join('|')}`, text: k.names.join(' 또는 ') })) },
-    { title: '마커', rows: kit.markers.map((m) => ({ id: `marker:${m.id}`, text: countText(m.name, m.count) })) },
-    { title: '설치 아이템', rows: kit.plants.map((g) => groupRow('plant', g)) },
-    { title: 'FIR 획득', rows: kit.firItems.map((g) => groupRow('fir', g)) },
+    {
+      title: '열쇠',
+      rows: kit.keys.map((k) => withQuests({ id: `key:${k.names.join('|')}`, text: k.names.join(' 또는 ') }, k.taskIds)),
+    },
+    {
+      title: '마커',
+      rows: kit.markers.map((m) => withQuests({ id: `marker:${m.id}`, text: countText(m.name, m.count) }, m.taskIds)),
+    },
+    { title: '설치 아이템', rows: kit.plants.map((g) => withQuests(groupRow('plant', g), g.taskIds)) },
+    { title: 'FIR 획득', rows: kit.firItems.map((g) => withQuests(groupRow('fir', g), g.taskIds)) },
     {
       title: '사격 조건',
-      rows: kit.shootRules.map((r, i) => ({ id: `shoot:${r.taskId}:${i}`, text: `${questName(r.taskId)} · ${r.text}` })),
+      rows: kit.shootRules.map((r, i) => withQuests({ id: `shoot:${r.taskId}:${i}`, text: r.text }, [r.taskId])),
     },
   ];
   return sections.filter((s) => s.rows.length > 0);

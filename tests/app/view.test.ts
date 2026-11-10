@@ -9,6 +9,7 @@ import {
   exitMarkerStyle,
   exitPoisToShow,
   floorText,
+  kitQuestLine,
   kitSections,
   legStates,
   needsReplan,
@@ -386,53 +387,82 @@ describe('questCompletion', () => {
   });
 });
 
+describe('kitQuestLine', () => {
+  it('joins up to three quest names', () => {
+    expect(kitQuestLine(['사냥꾼'])).toEqual({ text: '사냥꾼' });
+    expect(kitQuestLine(['A', 'B', 'C'])).toEqual({ text: 'A · B · C' });
+  });
+
+  it('shortens more than three to the first three and a count, with the full list for the tooltip', () => {
+    expect(kitQuestLine(['A', 'B', 'C', 'D', 'E'])).toEqual({
+      text: 'A · B · C 외 2개',
+      full: '퀘스트 5개\nA\nB\nC\nD\nE',
+    });
+  });
+});
+
 describe('kitSections', () => {
-  it('turns the kit into checklist rows and drops empty sections', () => {
+  const names: Record<string, string> = { t1: '사냥꾼', t2: '등대지기', t3: '셋', t4: '넷', t5: '다섯' };
+
+  it('turns the kit into checklist rows with their quests and drops empty sections', () => {
     const sections = kitSections(
       {
         keys: [
-          { names: ['Key A', 'Key B'], taskIds: ['t1'] },
-          { names: ['Key C'], taskIds: ['t1'] },
+          { names: ['Key A', 'Key B'], taskIds: ['t1', 't2'] },
+          { names: ['Key C'], taskIds: ['t2'] },
         ],
-        markers: [{ id: 'm', name: 'MS2000', count: 2, taskIds: ['t1'] }],
+        markers: [{ id: 'm', name: 'MS2000', count: 2, taskIds: ['t1', 't2', 't3', 't4'] }],
         plants: [{ items: [{ id: 'p', name: 'Plant' }], count: 3, taskIds: ['t1'] }],
         firItems: [
           { items: [{ id: 'f', name: 'Salewa' }], count: 1, taskIds: ['t1'] },
           {
             items: [{ id: 'd1', name: 'BEAR 군번줄 1' }, { id: 'd2', name: 'BEAR 군번줄 2' }, { id: 'd3', name: 'BEAR 군번줄 3' }],
             count: 20,
-            taskIds: ['t1'],
+            taskIds: ['t1', 't2', 't3', 't4', 't5'],
           },
           { items: [{ id: 'g1', name: 'Gas' }, { id: 'g2', name: 'Gas 2' }], count: 1, taskIds: ['t1'] },
         ],
         shootRules: [{ taskId: 't1', text: '스캐브 5명' }],
       },
-      (id) => (id === 't1' ? '사냥꾼' : id),
+      (id) => names[id] ?? id,
     );
     expect(sections).toEqual([
       {
         title: '열쇠',
         rows: [
-          { id: 'key:Key A|Key B', text: 'Key A 또는 Key B' },
-          { id: 'key:Key C', text: 'Key C' },
+          { id: 'key:Key A|Key B', text: 'Key A 또는 Key B', quests: '사냥꾼 · 등대지기' },
+          { id: 'key:Key C', text: 'Key C', quests: '등대지기' },
         ],
       },
-      { title: '마커', rows: [{ id: 'marker:m', text: 'MS2000 ×2' }] },
-      { title: '설치 아이템', rows: [{ id: 'plant:p', text: 'Plant ×3' }] },
+      {
+        title: '마커',
+        // 퀘스트가 넷 이상이면 셋만 적고, 전체 목록은 마우스를 올리면 보이는 설명으로 넘긴다.
+        rows: [
+          {
+            id: 'marker:m',
+            text: 'MS2000 ×2',
+            quests: '사냥꾼 · 등대지기 · 셋 외 1개',
+            detail: '퀘스트 4개\n사냥꾼\n등대지기\n셋\n넷',
+          },
+        ],
+      },
+      { title: '설치 아이템', rows: [{ id: 'plant:p', text: 'Plant ×3', quests: '사냥꾼' }] },
       {
         title: 'FIR 획득',
         rows: [
-          { id: 'fir:f', text: 'Salewa' },
-          // 대안 전체는 마우스를 올리면 보이는 설명으로 넘긴다.
+          { id: 'fir:f', text: 'Salewa', quests: '사냥꾼' },
+          // 대안 전체도 설명으로 넘긴다. 퀘스트 전체 목록이 함께 있으면 빈 줄로 나눈다.
           {
             id: 'fir:d1|d2|d3',
             text: 'BEAR 군번줄 1 외 2종 중 하나 ×20',
-            detail: 'BEAR 군번줄 1\nBEAR 군번줄 2\nBEAR 군번줄 3',
+            quests: '사냥꾼 · 등대지기 · 셋 외 2개',
+            detail: 'BEAR 군번줄 1\nBEAR 군번줄 2\nBEAR 군번줄 3\n\n퀘스트 5개\n사냥꾼\n등대지기\n셋\n넷\n다섯',
           },
-          { id: 'fir:g1|g2', text: 'Gas 외 1종 중 하나', detail: 'Gas\nGas 2' },
+          { id: 'fir:g1|g2', text: 'Gas 외 1종 중 하나', quests: '사냥꾼', detail: 'Gas\nGas 2' },
         ],
       },
-      { title: '사격 조건', rows: [{ id: 'shoot:t1:0', text: '사냥꾼 · 스캐브 5명' }] },
+      // 사격 조건도 퀘스트 이름을 문장 앞이 아니라 아래 줄에 적는다.
+      { title: '사격 조건', rows: [{ id: 'shoot:t1:0', text: '스캐브 5명', quests: '사냥꾼' }] },
     ]);
   });
 });
