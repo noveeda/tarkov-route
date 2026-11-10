@@ -172,7 +172,7 @@ type ObjectiveImages = Record<string, { images: number[]; exact: boolean }>;
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth'];
 
 const ordinalWord = (s: string): number | null => {
-  const words = s.toLowerCase().match(/[a-z]+/g) ?? [];
+  const words: string[] = s.toLowerCase().match(/[a-z]+/g) ?? [];
   const k = ORDINALS.findIndex((w) => words.includes(w));
   return k >= 0 ? k + 1 : null;
 };
