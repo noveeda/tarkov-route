@@ -3,7 +3,7 @@ import 'leaflet/dist/leaflet.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MapData, Poi } from '../data/types.ts';
 import { gameToSvg } from '../engine/coords.ts';
-import { SHORELINE, SHORELINE_LABELS } from '../maps/shoreline.ts';
+import { SHORELINE, SHORELINE_LABELS, SHORELINE_TRANSIT_LABEL_LEFT } from '../maps/shoreline.ts';
 import { doneInRaid, type AppState } from './state.ts';
 import {
   candidatePoiIds,
@@ -157,7 +157,8 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
     // 맵 이동은 루트와 상관없이 늘 보인다. 루트 후보가 아니다.
     for (const t of data.transits) {
       add(t, pin('pin-transit', 20, TRANSIT_HTML), transitTipLines(t));
-      nameLabel(transitLabel(t), 'is-transit', latLng(t)).addTo(layer);
+      const cls = SHORELINE_TRANSIT_LABEL_LEFT.has(t.id) ? 'is-transit is-left' : 'is-transit';
+      nameLabel(transitLabel(t), cls, latLng(t)).addTo(layer);
     }
 
     // 루트가 있으면 고른 탈출구만 보인다. "모든 탈출구"를 켜면 나머지도 작게 보인다.

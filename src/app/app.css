@@ -512,8 +512,9 @@ h4.warn {
   color: var(--fg);
 }
 
-/* 탈출구 이름: 표지 바로 아래 */
-.map-label.is-exit span {
+/* 탈출구·맵 이동 이름: 표지 바로 아래. 맵 이동 중 아래가 막힌 곳(SHORELINE_TRANSIT_LABEL_LEFT)은 왼쪽 */
+.map-label.is-exit span,
+.map-label.is-transit span {
   transform: translate(-50%, 13px);
   font-size: 11px;
   font-weight: 600;
@@ -524,12 +525,12 @@ h4.warn {
   color: var(--muted);
 }
 
-/* 맵 이동 이름: 겹화살표 바로 아래 */
 .map-label.is-transit span {
-  transform: translate(-50%, 13px);
-  font-size: 11px;
-  font-weight: 600;
   color: var(--transit);
+}
+
+.map-label.is-transit.is-left span {
+  transform: translate(calc(-100% - 12px), -50%);
 }
 
 .map-base {
@@ -680,7 +681,8 @@ h4.warn {
   --exit-ink: var(--bg);
 }
 
-.pin-exit svg {
+.pin-exit svg,
+.pin-transit svg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -708,14 +710,6 @@ h4.warn {
 }
 
 /* 맵 이동: 빨간 겹화살표(>>). 바탕색 테두리를 먼저 그어 지도 위에서도 읽힌다 */
-.pin-transit svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
 .pin-transit path {
   fill: none;
   stroke-linecap: square;

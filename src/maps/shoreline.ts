@@ -53,6 +53,10 @@ export const SHORELINE_TRANSIT_CONDITIONS: Record<string, string> = {
   terminal: '레이드 시작 1분 후, 21:00~06:00 · 항구 인터폰에 출입 아이템 제시 필요',
 };
 
+// 맵 이동 이름을 겹화살표 왼쪽에 둘 트랜짓 id. 나머지는 아래에 둔다.
+// 쇄빙선(51)은 아래에 두면 Pier Boat 표지에 깔린다. 줌 −1, −0.5, 0에서 겹친 넓이로 비교했다(2026-11-10).
+export const SHORELINE_TRANSIT_LABEL_LEFT: ReadonlySet<string> = new Set(['51']);
+
 // 뒤에 오는 규칙이 앞의 규칙을 덮어쓴다. 어떤 규칙에도 칠해지지 않은 칸은 0(통과 불가).
 export const SHORELINE_PAINT_ORDER: LayerRule[] = [
   { ids: ['Base_Terrain'], cost: 10 },
