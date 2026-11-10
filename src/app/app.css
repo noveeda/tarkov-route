@@ -1023,7 +1023,9 @@ input:focus-visible {
   white-space: pre-line;
 }
 
+/* 접힌 3줄에는 빈 줄(문단 사이)을 넣지 않는다. */
 .gc-text.is-clamped {
+  white-space: normal;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;

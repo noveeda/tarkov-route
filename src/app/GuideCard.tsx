@@ -91,11 +91,10 @@ function CardBody({ c, pinned, onClose }: { c: CardContent; pinned: boolean; onC
       )}
 
       {c.images.length > 1 && (
-        <div className="gc-thumbs" role="list">
+        <div className="gc-thumbs">
           {c.images.map((t, i) => (
             <button
               type="button"
-              role="listitem"
               key={`${i}:${t.thumb}`}
               className={i === sel ? 'gc-thumb is-sel' : 'gc-thumb'}
               aria-label={`사진 ${i + 1}`}
