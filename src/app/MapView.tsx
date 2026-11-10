@@ -43,7 +43,7 @@ const LEG_STYLE: Record<LegState, L.PolylineOptions> = {
   remaining: { color: '#e0a526', weight: 2, dashArray: '8 6', opacity: 0.7 },
 };
 
-// 마커는 모양으로 종류를 구분한다: 스폰 원, 임무 후보 점 박힌 사각형, 정류장 번호 사각형, 탈출구 비상구 표지.
+// 마커는 모양으로 종류를 구분한다: 스폰 원, 목표 후보 점 박힌 사각형, 정류장 번호 사각형, 탈출구 비상구 표지.
 // html에는 고정 문자열만 넣는다(데이터 문자열은 툴팁의 textContent로만).
 function pin(cls: string, size: number, label = ''): L.DivIcon {
   return L.divIcon({ className: `pin ${cls}`, html: label, iconSize: [size, size] });
@@ -60,7 +60,7 @@ const EXIT_HTML =
 
 const LEGEND: Array<{ cls: string; label: string; text?: string }> = [
   { cls: 'pin-spawn', label: '스폰' },
-  { cls: 'pin-candidate', label: '임무' },
+  { cls: 'pin-candidate', label: '목표' },
   { cls: 'pin-stop', label: '정류장', text: '1' },
   { cls: 'pin-exit', label: '탈출구' },
 ];

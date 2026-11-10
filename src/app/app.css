@@ -497,8 +497,7 @@ h4.warn {
     1px 1px 0 var(--bg),
     -1px -1px 0 var(--bg),
     1px -1px 0 var(--bg),
-    -1px 1px 0 var(--bg),
-    0 0 4px var(--bg);
+    -1px 1px 0 var(--bg);
 }
 
 .map-label.is-major span {
