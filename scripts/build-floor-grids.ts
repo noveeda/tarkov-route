@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import type { CostGrid, CostGridMeta } from '../src/engine/grid.ts';
 import { parseCostGrid } from '../src/engine/grid.ts';
 import type { FloorKey, FloorsMeta, LayerLink, LayeredGrid } from '../src/engine/layered.ts';
+import { bakeReviewed, emptyWalls, parseWalls, wallStatus, type ResortWalls } from '../src/engine/walls.ts';
 import { SHORELINE, type LayerRule } from '../src/maps/shoreline.ts';
 import {
   FLOOR_ORDER,
@@ -11,6 +12,7 @@ import {
   RESORT_BASEMENT_STAIRS,
   RESORT_LAYERS,
   RESORT_MARGIN,
+  RESORT_WALLS_PATH,
   RESORT_STAIR_LAYERS,
   RESORT_STAIRS,
   STAIR_LINK_COST,
@@ -28,9 +30,10 @@ export type FloorBuildConfig = {
   margin: number;
   linkCost: number;
   maxOffset: number;
+  walls?: ResortWalls; // 리조트 벽·문. reviewed 층만 굽는다(1층은 build:grid가 지상 격자에 굽는다)
 };
 
-export type FloorBuild = LayeredGrid & { stairs: FloorsMeta['stairs'] };
+export type FloorBuild = LayeredGrid & { stairs: FloorsMeta['stairs']; walls: FloorsMeta['walls'] };
 
 type Cell = [number, number]; // 지상 격자 기준 [col, row]
 
@@ -103,10 +106,11 @@ export function buildFloorGrids(
   const row0 = Math.max(0, minRow - pad);
   const width = Math.min(ground.width, maxCol + pad + 1) - col0;
   const height = Math.min(ground.height, maxRow + pad + 1) - row0;
+  const walls = config.walls ?? emptyWalls();
   const layers = config.layers.map((l, i) => {
     const grid = full[i];
     return grid
-      ? { key: l.key, grid: crop(grid, col0, row0, width, height), originCol: col0, originRow: row0 }
+      ? { key: l.key, grid: bakeReviewed(crop(grid, col0, row0, width, height), col0, row0, walls, l.key), originCol: col0, originRow: row0 }
       : { key: l.key, grid: ground, originCol: 0, originRow: 0 };
   });
 
@@ -163,7 +167,7 @@ export function buildFloorGrids(
   if (problems.length > 0) {
     throw new Error(`리조트 계단 표가 SVG와 맞지 않습니다(src/maps/shoreline-resort.ts):\n  ${problems.join('\n  ')}`);
   }
-  return { layers, links, stairs };
+  return { layers, links, stairs, walls: wallStatus(walls) };
 }
 
 // 지도 화면용 그림. ground = 지상 레이어만, 층 키 = 그 층 레이어만(나머지는 SVG 안 <style>로 숨김, 원본 내용은 그대로).
@@ -197,6 +201,7 @@ async function main(): Promise<void> {
     margin: RESORT_MARGIN,
     linkCost: STAIR_LINK_COST,
     maxOffset: STAIR_MAX_OFFSET,
+    walls: parseWalls(readFileSync(RESORT_WALLS_PATH, 'utf8')),
   });
 
   mkdirSync(OUT_DIR, { recursive: true });
@@ -211,6 +216,7 @@ async function main(): Promise<void> {
     }),
     stairs: built.stairs,
     links: built.links,
+    walls: built.walls,
   };
   writeFileSync(`${OUT_DIR}/floors.json`, `${JSON.stringify(out)}\n`);
   const svgs = floorSvgs(svgText);

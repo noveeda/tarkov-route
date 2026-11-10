@@ -833,6 +833,13 @@ h4.warn {
   color: var(--amber);
 }
 
+.stop-rough,
+.next-rough {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+
 /* ---- 오른쪽 패널 ---- */
 .panel-right > section:first-of-type > h4:first-child {
   margin-top: 0;

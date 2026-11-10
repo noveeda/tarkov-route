@@ -82,7 +82,7 @@ describe('loadData', () => {
 
   test('floors.json이 있으면 층 파일까지 받아 층 격자 묶음으로 만든다', async () => {
     const floors: FloorsMeta = {
-      mapId: 'shoreline', builtAt: '', cellSize: 1, stairs: [],
+      mapId: 'shoreline', builtAt: '', cellSize: 1, stairs: [], walls: { U: 'draft', 1: 'draft', 2: 'draft', 3: 'draft' },
       layers: [
         { key: '1', file: null, originCol: 0, originRow: 0, width: 9, height: 3 },
         { key: '2', file: 'floor-2.bin', originCol: 2, originRow: 0, width: 2, height: 2 },
@@ -100,7 +100,7 @@ describe('loadData', () => {
 
   test('층 파일이 없으면 그 파일 이름을 담아 거부한다', async () => {
     const floors: FloorsMeta = {
-      mapId: 'shoreline', builtAt: '', cellSize: 1, stairs: [], links: [],
+      mapId: 'shoreline', builtAt: '', cellSize: 1, stairs: [], walls: { U: 'draft', 1: 'draft', 2: 'draft', 3: 'draft' }, links: [],
       layers: [
         { key: '1', file: null, originCol: 0, originRow: 0, width: 9, height: 3 },
         { key: '2', file: 'floor-2.bin', originCol: 2, originRow: 0, width: 2, height: 2 },

@@ -29,6 +29,8 @@ export type FloorsMeta = {
     centers: Partial<Record<FloorKey, { sx: number; sy: number }>>;
   }>;
   links: LayerLink[];
+  // 층별 벽 상태(src/maps/shoreline-resort-walls.json). 'draft' 층은 벽이 격자에 없어 층 안 경로가 대략이다.
+  walls: Record<FloorKey, 'draft' | 'reviewed'>;
 };
 
 // 층 격자 묶음을 만든다. files는 층 파일 이름 → 내용이다.

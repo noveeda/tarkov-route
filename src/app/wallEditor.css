@@ -1,0 +1,56 @@
+/* ?edit=walls 벽·문 편집 도구(개발 전용): 지도 오른쪽 위 */
+.wall-editor {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1000;
+  width: 240px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--amber);
+  font-size: 12px;
+}
+
+.wall-editor .we-title {
+  color: var(--amber);
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.wall-editor .we-modes,
+.wall-editor .we-actions {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.wall-editor button {
+  flex: 1;
+  padding: 3px 6px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.wall-editor button[aria-pressed='true'] {
+  background: var(--amber);
+  color: var(--bg);
+}
+
+.wall-editor button:disabled {
+  color: var(--dim);
+  cursor: default;
+}
+
+.wall-editor .we-hint,
+.wall-editor .we-count {
+  color: var(--muted);
+}
+
+.wall-editor .we-msg {
+  margin-top: 6px;
+  color: var(--exit);
+}

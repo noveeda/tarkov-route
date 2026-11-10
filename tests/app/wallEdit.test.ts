@@ -1,0 +1,61 @@
+// tests/app/wallEdit.test.ts — 벽·문 편집 도구의 순수 도우미
+import { emptyWalls } from '../../src/engine/walls';
+import { axisLock, editReducer, initialEdit, pickSegment } from '../../src/app/wallEdit';
+
+const seg = (ax: number, ay: number, bx: number, by: number) => ({ a: { sx: ax, sy: ay }, b: { sx: bx, sy: by } });
+
+describe('그리기 도우미', () => {
+  test('Shift: 더 많이 움직인 축으로 수평·수직 고정', () => {
+    expect(axisLock({ sx: 0, sy: 0 }, { sx: 5, sy: 1 })).toEqual({ sx: 5, sy: 0 });
+    expect(axisLock({ sx: 0, sy: 0 }, { sx: 1, sy: -4 })).toEqual({ sx: 0, sy: -4 });
+  });
+  test('누른 점에서 허용 거리 안의 가장 가까운 선분(벽·문 모두)', () => {
+    const fw = { status: 'draft' as const, walls: [seg(0, 0, 10, 0), seg(0, 5, 10, 5)], doors: [seg(0, 2, 0, 3)] };
+    expect(pickSegment(fw, { sx: 5, sy: 0.4 }, 1)).toEqual({ kind: 'walls', index: 0 });
+    expect(pickSegment(fw, { sx: 5, sy: 4.2 }, 1)).toEqual({ kind: 'walls', index: 1 });
+    expect(pickSegment(fw, { sx: 0.3, sy: 2.5 }, 1)).toEqual({ kind: 'doors', index: 0 });
+    expect(pickSegment(fw, { sx: 5, sy: 2.5 }, 1)).toBeNull();
+    expect(pickSegment(fw, { sx: 12, sy: 0 }, 1)).toBeNull(); // 선분 끝 너머
+  });
+});
+
+describe('편집 상태', () => {
+  const start = () => initialEdit(emptyWalls());
+
+  test('선분 추가 → 되돌리기', () => {
+    let s = editReducer(start(), { type: 'add', floor: '2', kind: 'walls', seg: seg(0, 0, 1, 0) });
+    expect(s.walls.floors['2'].walls).toHaveLength(1);
+    expect(s.dirty).toBe(true);
+    s = editReducer(s, { type: 'undo' });
+    expect(s.walls.floors['2'].walls).toHaveLength(0);
+  });
+  test('길이 0인 선분은 넣지 않는다', () => {
+    const s = editReducer(start(), { type: 'add', floor: '2', kind: 'doors', seg: seg(1, 1, 1, 1) });
+    expect(s.walls.floors['2'].doors).toHaveLength(0);
+    expect(s.history).toHaveLength(0);
+  });
+  test('고른 선분 지우기, 고른 것이 없으면 그대로', () => {
+    let s = editReducer(start(), { type: 'add', floor: '3', kind: 'walls', seg: seg(0, 0, 1, 0) });
+    s = editReducer(s, { type: 'add', floor: '3', kind: 'walls', seg: seg(0, 1, 1, 1) });
+    expect(editReducer(s, { type: 'removeSelected', floor: '3' })).toBe(s);
+    s = editReducer(s, { type: 'select', pick: { kind: 'walls', index: 0 } });
+    s = editReducer(s, { type: 'removeSelected', floor: '3' });
+    expect(s.walls.floors['3'].walls).toEqual([seg(0, 1, 1, 1)]);
+    expect(s.selected).toBeNull();
+  });
+  test('층별 확인 완료 토글도 되돌릴 수 있다', () => {
+    let s = editReducer(start(), { type: 'toggleReviewed', floor: 'U' });
+    expect(s.walls.floors.U.status).toBe('reviewed');
+    s = editReducer(s, { type: 'toggleReviewed', floor: 'U' });
+    expect(s.walls.floors.U.status).toBe('draft');
+    s = editReducer(editReducer(s, { type: 'undo' }), { type: 'undo' });
+    expect(s.walls.floors.U.status).toBe('draft');
+  });
+  test('저장하면 dirty가 풀리고, 원본 객체는 바꾸지 않는다', () => {
+    const w = emptyWalls();
+    let s = editReducer(initialEdit(w), { type: 'add', floor: '1', kind: 'walls', seg: seg(0, 0, 2, 0) });
+    s = editReducer(s, { type: 'saved' });
+    expect(s.dirty).toBe(false);
+    expect(w.floors['1'].walls).toHaveLength(0);
+  });
+});

@@ -32,6 +32,9 @@ export const RESORT_LAYERS: Array<{ key: FloorKey; rules: LayerRule[] | null }> 
   },
 ];
 
+// 리조트 벽·문 파일(큐레이션 데이터, 커밋한다). ?edit=walls 편집 도구가 이 파일에 저장한다.
+export const RESORT_WALLS_PATH = 'src/maps/shoreline-resort-walls.json';
+
 // 미션이 몰린 랜드마크. 줌 0 미만에서 반경 안의 미션 마커가 3곳 이상이면 마커 하나로 합친다.
 // 중심은 게임 좌표(x, z), 반경은 m. 중심은 지명 표(SHORELINE_LABELS) 위치, 리조트는 층 격자 범위의 중심이다.
 export type Landmark = { name: string; x: number; z: number; radius: number };

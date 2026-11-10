@@ -11,6 +11,7 @@ import {
   markerOpacity,
   parseFloorAuto,
   poiFloor,
+  roughLegText,
   shownFloor,
   stairBadge,
   stairInfos,
@@ -100,7 +101,7 @@ describe('층별 거르기·흐리기', () => {
 
 describe('계단', () => {
   const meta: FloorsMeta = {
-    mapId: 'shoreline', builtAt: '', cellSize: 1,
+    mapId: 'shoreline', builtAt: '', cellSize: 1, walls: { U: 'draft', 1: 'draft', 2: 'draft', 3: 'draft' },
     layers: [
       { key: '1', file: null, originCol: 0, originRow: 0, width: 40, height: 10 },
       { key: 'U', file: 'floor-U.bin', originCol: 0, originRow: 0, width: 40, height: 10 },
@@ -154,5 +155,15 @@ describe('자동 켜기/끄기 저장', () => {
     expect(parseFloorAuto('false')).toBe(false);
     expect(parseFloorAuto('true')).toBe(true);
     expect(parseFloorAuto('x')).toBe(true);
+  });
+});
+
+describe('벽 미확인 층의 층 안 경로', () => {
+  const draft = { U: 'draft', 1: 'draft', 2: 'reviewed', 3: 'draft' } as const;
+  test('지하·2층·3층 중 벽을 확인하지 않은 층을 지나면 "대략"', () => {
+    expect(roughLegText(r.legs[0], draft)).toBe('층 안 경로 대략(벽 미확인)'); // 3층
+    expect(roughLegText([pt(0, '1'), pt(1, '2')], draft)).toBeNull(); // 2층은 확인함
+    expect(roughLegText([pt(0, '1'), pt(1, '1')], draft)).toBeNull(); // 지상만
+    expect(roughLegText(r.legs[0], null)).toBeNull(); // 층 격자 없는 맵
   });
 });

@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import { XMLBuilder, XMLParser } from 'fast-xml-parser';
 import type { CostGrid, CostGridMeta } from '../src/engine/grid.ts';
+import { bakeReviewed, parseWalls } from '../src/engine/walls.ts';
+import { RESORT_WALLS_PATH } from '../src/maps/shoreline-resort.ts';
 import { SHORELINE, SHORELINE_PAINT_ORDER, type LayerRule } from '../src/maps/shoreline.ts';
 
 // fast-xml-parser preserveOrder 형식: { 태그: 자식[], ':@': { '@_속성': 값 } }
@@ -260,7 +262,15 @@ async function main(): Promise<void> {
     writeFileSync(RAW_PATH, await res.text());
   }
 
-  const grid = buildCostGrid(readFileSync(RAW_PATH, 'utf8'), SHORELINE.viewBox, SHORELINE_PAINT_ORDER, CELL_SIZE);
+  // 리조트 1층 벽·문은 지상 격자에 굽는다(사용자가 확인한 경우만).
+  const walls = parseWalls(readFileSync(RESORT_WALLS_PATH, 'utf8'));
+  const grid = bakeReviewed(
+    buildCostGrid(readFileSync(RAW_PATH, 'utf8'), SHORELINE.viewBox, SHORELINE_PAINT_ORDER, CELL_SIZE),
+    0,
+    0,
+    walls,
+    '1',
+  );
   const meta: CostGridMeta = {
     mapId: SHORELINE.id,
     width: grid.width,

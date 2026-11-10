@@ -7,6 +7,7 @@ const meta: FloorsMeta = {
   mapId: 't',
   builtAt: '',
   cellSize: 1,
+  walls: { U: 'draft', 1: 'draft', 2: 'draft', 3: 'draft' },
   layers: [
     { key: '1', file: null, originCol: 0, originRow: 0, width: 4, height: 4 },
     { key: '2', file: 'floor-2.bin', originCol: 2, originRow: 1, width: 2, height: 2 },

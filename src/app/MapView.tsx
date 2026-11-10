@@ -1,6 +1,6 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GuideData, MapData, Poi } from '../data/types.ts';
 import { gameToSvg } from '../engine/coords.ts';
 import type { FloorKey } from '../engine/layered.ts';
@@ -67,6 +67,9 @@ const ATTRIBUTION =
   ' · Escape from Tarkov © Battlestate Games';
 // 개발용 층 격자 화면. 주소에 ?debug=floors를 붙이면 뜬다.
 const DEBUG_FLOORS = new URLSearchParams(window.location.search).get('debug') === 'floors';
+// 리조트 벽·문 편집 도구(?edit=walls). 개발 서버에서만 불러오므로 프로덕션 빌드에는 들어가지 않는다.
+const EDIT_WALLS = import.meta.env.DEV && new URLSearchParams(window.location.search).get('edit') === 'walls';
+const WallEditor = EDIT_WALLS ? lazy(() => import('./WallEditor.tsx')) : null;
 const CLOSE_DELAY_MS = 300; // 마커에서 마우스를 떼고 카드가 닫히기까지. 그 사이 카드로 옮기면 닫지 않는다.
 
 // SVG (sx, sy) ↔ Leaflet [lat, lng] = [viewBox.height − sy, sx]
@@ -165,6 +168,7 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
   const layerRef = useRef<L.LayerGroup | null>(null);
   const pickRef = useRef(onPickSpawn);
   const groundRef = useRef<L.ImageOverlay | null>(null);
+  const [mapObj, setMapObj] = useState<L.Map | null>(null); // 편집 도구에 넘길 지도
   const floorOverlayRef = useRef<L.ImageOverlay | null>(null);
   // 층 격자가 있는 맵(쇼어라인 리조트)만 층 버튼을 보인다.
   const hasFloors = index.stairs.length > 0;
@@ -255,6 +259,7 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
     onZoom();
     layerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
+    setMapObj(map);
     // 세로 ↔ 가로 배치가 바뀌거나 지도 칸 크기가 바뀌면 Leaflet에 알린다(창 크기 변화만으로는 다 잡히지 않는다).
     const ro = new ResizeObserver(() => map.invalidateSize());
     ro.observe(hostRef.current!);
@@ -265,6 +270,7 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
       mapRef.current = null;
       groundRef.current = null;
       floorOverlayRef.current = null;
+      setMapObj(null);
     };
     // hasFloors는 데이터가 정해지면 바뀌지 않으므로 지도는 한 번만 만든다.
   }, [hasFloors]);
@@ -532,6 +538,11 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
         />
         {DEBUG_FLOORS && <FloorDebug />}
         {hasFloors && <FloorSwitch floor={floor} auto={floorAuto} onPick={pickFloor} onToggleAuto={toggleFloorAuto} />}
+        {WallEditor && mapObj && hasFloors && (
+          <Suspense fallback={null}>
+            <WallEditor map={mapObj} floor={floor} />
+          </Suspense>
+        )}
         <ul className="map-legend" aria-label="지도 범례">
           {LEGEND.map((l) => (
             <li key={l.cls}>
