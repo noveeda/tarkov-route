@@ -98,3 +98,32 @@
   - 터널 탈출구 표지가 구급차 2 마커를 덮는다. 확대하면 닿는다.
   - 한 지점을 여러 미션이 같이 쓰면 먼저 나온 미션의 카드만 뜬다. 합친 정류장("3·4")은 다음(없으면 첫) 정류장의 카드를 연다.
 - **2단계 데이터 문제**: Vitamins의 Factory 미션("Locate the chemical container on Factory")이 쇼어라인 route 미션으로 들어가 있다. 따로 확인이 필요하다.
+
+## 퀘스트 지역 분류
+
+- 확인일: 2026-11-11 (원본 `data/raw/json/tasks.json`, 퀘스트 503개)
+- **`npm run build:regions`** (`scripts/build-quest-regions.ts`, `build:data`에서 `build:quests` 다음): `build:quests`가 받아 둔 원본을 읽어 `public/data/quest-regions.json`을 만든다.
+  - 모양: `{ builtAt, regions: [{ key, label, normalizedNames, tasks: [{ id, name, trader, minPlayerLevel }] }] }`. 이름은 한국어(없으면 영어), 트레이더도 한국어 이름이다.
+  - 지역 안의 순서는 최소 레벨, 다음 이름, 다음 id다.
+- **규칙**: 퀘스트는 `task.map`의 지역과 목표들(`objectives[].maps`)의 모든 지역에 들어간다. 둘 다 없으면 아무지역이다. 여러 지역에 들어갈 수 있고, 503개 가운데 91개가 두 지역 이상이다.
+- **지역 표**: `REGIONS`(스크립트 안). 사용자 목록에 없던 미궁(`the-labyrinth`)과 쇄빙선(`icebreaker`)은 터미널 뒤, 아무지역 앞에 덧붙였다. `maps.json`에 표에 없는 맵이 생기거나 퀘스트가 `maps.json`에 없는 맵을 가리키면 빌드가 멈춘다.
+- **Vitamins**: 쇼어라인 퀘스트 목록에서는 뺐지만(아래) 지역 분류에서는 빼지 않는다. 그래서 쇼라는 80개이고 쇼어라인 `quests.json`은 79개다.
+
+| 지역 | 맵 (normalizedName) | 퀘스트 수 |
+|---|---|---|
+| 그라운드 제로 | ground-zero, ground-zero-21, ground-zero-tutorial | 42 |
+| 랩 | the-lab, the-lab-dark, infected-lab | 25 |
+| 커스텀 | customs | 81 |
+| 스오타 | streets-of-tarkov | 79 |
+| 인터체인지 | interchange | 43 |
+| 리저브 | reserve | 64 |
+| 팩토리 | factory, night-factory, infected-factory | 45 |
+| 우드 | woods | 79 |
+| 등대 | lighthouse | 67 |
+| 쇼라 | shoreline | 80 |
+| 터미널 | terminal | 0 |
+| 미궁 | the-labyrinth | 9 |
+| 쇄빙선 | icebreaker | 20 |
+| 아무지역 | (맵 없음) | 156 |
+
+터미널은 지금 원본에 퀘스트가 하나도 없다. 합계가 503보다 큰 것은 여러 지역에 든 퀘스트 때문이다.

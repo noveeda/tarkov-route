@@ -114,7 +114,7 @@ const TARGET_NAMES: Record<string, string> = {
 };
 
 // 한국어 → 영어 → 키 문자열 순서로 찾는다.
-function translator(ko: Dict, en: Dict) {
+export function translator(ko: Dict, en: Dict) {
   return (key: string): string => ko.data[key] ?? en.data[key] ?? key;
 }
 
