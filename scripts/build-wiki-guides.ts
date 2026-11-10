@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { GuideData, GuideImage, MapData, Quest, QuestGuide } from '../src/data/types.ts';
+import { SHORELINE_GUIDE_OVERRIDES } from '../src/maps/shoreline-guides.ts';
 
 // 위키(escapefromtarkov.fandom.com) 퀘스트 페이지의 Guide 섹션에서 설명 글과 갤러리 사진을 뽑아 guides.json을 만든다.
 // 위키 원문은 신뢰하지 않는 데이터다. 글은 일반 텍스트로 바꾸고, 사진은 위키 CDN 주소만 저장한다(내려받지 않음).
@@ -77,13 +78,30 @@ function normalizeFileName(s: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+const MAP_NAMES = new Set([
+  'customs', 'factory', 'ground zero', 'interchange', 'labyrinth', 'lighthouse', 'reserve', 'shoreline', 'streets of tarkov',
+  'terminal', 'the lab', 'woods',
+]);
+
+// 여러 맵을 다루는 퀘스트는 Guide 안에 맵별 소제목(===[[Woods]]=== 등)이 있다.
+// 그런 소제목이 있으면 첫 소제목 앞 문단과 쇼어라인 소제목 부분만 남긴다. 층·위치 같은 소제목은 건드리지 않는다.
+function shorelinePart(section: string): string {
+  const heads = [...section.matchAll(/^(={3,})\s*(.*?)\s*\1\s*$/gm)]
+    .map((m) => ({ at: m.index, name: wikiTextToPlain(m[2]).toLowerCase() }))
+    .filter((h) => MAP_NAMES.has(h.name));
+  const shore = heads.findIndex((h) => h.name === 'shoreline');
+  if (shore < 0) return section;
+  const next = heads[shore + 1]?.at ?? section.length;
+  return section.slice(0, heads[0].at) + section.slice(heads[shore].at, next);
+}
+
 // Guide 섹션(==Guide==부터 다음 == 제목까지)의 설명 글과 갤러리.
 export function parseGuideSection(wikitext: string): { text: string; gallery: Array<{ file: string; caption: string }> } {
   const start = /^==\s*Guide\s*==\s*$/im.exec(wikitext);
   if (!start) return { text: '', gallery: [] };
   const rest = wikitext.slice(start.index + start[0].length);
   const end = /^==[^=]/m.exec(rest);
-  let section = end ? rest.slice(0, end.index) : rest;
+  let section = shorelinePart(end ? rest.slice(0, end.index) : rest);
 
   const gallery: Array<{ file: string; caption: string }> = [];
   section = section.replace(/<gallery[^>]*>([\s\S]*?)<\/gallery>/gi, (_, body: string) => {
@@ -149,38 +167,133 @@ async function fetchThumbs(api: WikiApi, files: string[]): Promise<Map<string, {
   return out;
 }
 
-export async function buildGuideData({ quests, api, warn }: BuildInput): Promise<GuideData> {
+type ObjectiveImages = Record<string, { images: number[]; exact: boolean }>;
+
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth'];
+
+const ordinalWord = (s: string): number | null => {
+  const words = s.toLowerCase().match(/[a-z]+/g) ?? [];
+  const k = ORDINALS.findIndex((w) => words.includes(w));
+  return k >= 0 ? k + 1 : null;
+};
+
+// 미션 영어 설명의 서수("the fourth ambulance")나 번호("#4", "number 4").
+function ordinalOf(description: string): number | null {
+  const m = /(?:#|\bnumber\s+|\bno\.\s*)([1-9])\b/i.exec(description);
+  return ordinalWord(description) ?? (m ? Number(m[1]) : null);
+}
+
+// 캡션의 번호("Ambulance 4 at …", "#4")나 서수("The first UN truck …").
+// 숫자는 1~9 한 자리만 본다(206호, 2nd 같은 것은 제외).
+function captionNumber(caption: string): number | null {
+  const m = /(?:^|[^\w.])#?([1-9])(?![\w.])/.exec(caption);
+  return m ? Number(m[1]) : ordinalWord(caption);
+}
+
+// 미션별 위키 사진 순번. 규칙을 순서대로 적용해 처음 맞는 것을 쓴다:
+// 1) 수동 표, 2) 지도 사진을 뺀 사진 수 = route 미션 수면 순서대로, 3) 서수·번호 일치, 4) 대체(전체 사진, 지도 먼저).
+export function matchObjectiveImages(
+  routeObjectives: Array<{ id: string; descriptionEn: string }>,
+  images: GuideImage[],
+  overrides: Record<string, number[]> = SHORELINE_GUIDE_OVERRIDES,
+): ObjectiveImages {
+  const photos = [...images.keys()].filter((i) => !images[i].isOverview);
+  const overviews = [...images.keys()].filter((i) => images[i].isOverview);
+  const all = [...overviews, ...photos];
+  const sameCount = photos.length === routeObjectives.length;
+  const out: ObjectiveImages = {};
+  routeObjectives.forEach((o, k) => {
+    const manual = overrides[o.id]?.filter((i) => i >= 0 && i < images.length);
+    if (manual && manual.length > 0) {
+      out[o.id] = { images: manual, exact: true };
+      return;
+    }
+    if (sameCount) {
+      out[o.id] = { images: [photos[k]], exact: true };
+      return;
+    }
+    const n = ordinalOf(o.descriptionEn);
+    const hits = n === null ? [] : photos.filter((i) => captionNumber(images[i].caption) === n);
+    out[o.id] = hits.length === 1 ? { images: hits, exact: true } : { images: all, exact: false };
+  });
+  return out;
+}
+
+// 직접 찍은 사진: <미션 id>-<n>.webp|png|jpg, n 오름차순.
+function localImagesFor(files: string[], objectiveId: string): GuideImage[] {
+  const re = /^(.+)-(\d+)\.(webp|png|jpg)$/i;
+  return files
+    .map((f) => ({ f, m: re.exec(f) }))
+    .filter((x) => x.m !== null && x.m[1] === objectiveId)
+    .sort((a, b) => Number(a.m![2]) - Number(b.m![2]))
+    .map(({ f }) => ({ source: 'local', file: f, thumb: `/guides/shoreline/${f}`, width: 0, height: 0, caption: '', isOverview: false }));
+}
+
+type PageResult = { title: string; text: string; images: GuideImage[] } | null;
+
+// 퀘스트 위키 페이지 하나: 받기 → Guide 섹션 → 썸네일. 없거나 실패하면 경고하고 null.
+async function fetchQuestPage(api: WikiApi, q: Quest, warn: (msg: string) => void): Promise<PageResult> {
+  const page = pageNameFromLink(q.wikiLink);
+  let json: { parse?: { title: string; wikitext: string }; error?: { code: string } };
+  try {
+    json = (await api({ action: 'parse', page, prop: 'wikitext', redirects: '1' })) as typeof json;
+  } catch (err) {
+    warn(`위키 받기 실패, 건너뜀: ${q.name} (${page}): ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+  if (!json.parse) {
+    warn(`위키 페이지 없음, 건너뜀: ${q.name} (${page}): ${json.error?.code ?? '알 수 없는 응답'}`);
+    return null;
+  }
+  const { text, gallery } = parseGuideSection(json.parse.wikitext);
+  let thumbs = new Map<string, { thumb: string; width: number; height: number }>();
+  if (gallery.length > 0) {
+    try {
+      thumbs = await fetchThumbs(api, gallery.map((g) => g.file));
+    } catch (err) {
+      warn(`썸네일 받기 실패: ${q.name}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  const images: GuideImage[] = [];
+  for (const g of gallery) {
+    const t = thumbs.get(g.file);
+    if (!t) {
+      warn(`썸네일 없음, 뺌: ${q.name} · ${g.file}`);
+      continue;
+    }
+    images.push({ source: 'wiki', file: g.file, ...t, caption: g.caption, isOverview: isOverviewCaption(g.caption) });
+  }
+  return { title: json.parse.title, text, images };
+}
+
+export async function buildGuideData({ quests, en, api, localDir, warn }: BuildInput): Promise<GuideData> {
+  const localFiles = existsSync(localDir) ? readdirSync(localDir) : [];
   const guides: Record<string, QuestGuide> = {};
-  const objectiveImages: GuideData['objectiveImages'] = {};
+  const objectiveImages: ObjectiveImages = {};
   for (const q of quests) {
     const routeObjectives = q.objectives.filter((o) => o.kind === 'route');
     if (routeObjectives.length === 0) continue;
-    const page = pageNameFromLink(q.wikiLink);
-    let json: { parse?: { title: string; wikitext: string }; error?: { code: string; info?: string } };
-    try {
-      json = (await api({ action: 'parse', page, prop: 'wikitext', redirects: '1' })) as typeof json;
-    } catch (err) {
-      warn(`위키 받기 실패, 건너뜀: ${q.name} (${page}): ${err instanceof Error ? err.message : String(err)}`);
-      continue;
+    const page = await fetchQuestPage(api, q, warn);
+    // 위키 사진 뒤에 직접 찍은 사진을 붙인다(위키 순번이 수동 표와 맞도록 위키 사진이 앞).
+    const images = page ? [...page.images] : [];
+    const wiki = page
+      ? matchObjectiveImages(routeObjectives.map((o) => ({ id: o.id, descriptionEn: en.get(o.id) ?? '' })), page.images)
+      : {};
+    for (const o of routeObjectives) {
+      const local = localImagesFor(localFiles, o.id);
+      const localIdx = local.map((img) => images.push(img) - 1);
+      const w = wiki[o.id];
+      if (localIdx.length > 0) objectiveImages[o.id] = { images: [...localIdx, ...(w?.images ?? [])], exact: true };
+      else if (w) objectiveImages[o.id] = w;
     }
-    if (!json.parse) {
-      warn(`위키 페이지 없음, 건너뜀: ${q.name} (${page}): ${json.error?.code ?? '알 수 없는 응답'}`);
-      continue;
-    }
-    const { text, gallery } = parseGuideSection(json.parse.wikitext);
-    const thumbs = gallery.length > 0 ? await fetchThumbs(api, gallery.map((g) => g.file)) : new Map();
-    const images: GuideImage[] = [];
-    for (const g of gallery) {
-      const t = thumbs.get(g.file);
-      if (!t) {
-        warn(`썸네일 없음, 뺌: ${q.name} · ${g.file}`);
-        continue;
-      }
-      images.push({ source: 'wiki', file: g.file, ...t, caption: g.caption, isOverview: isOverviewCaption(g.caption) });
-    }
-    guides[q.id] = { taskId: q.id, pageTitle: json.parse.title, pageUrl: pageUrlOf(json.parse.title), text, images };
-    const all = [...images.keys()].sort((a, b) => Number(images[b].isOverview) - Number(images[a].isOverview));
-    for (const o of routeObjectives) objectiveImages[o.id] = { images: all, exact: false };
+    if (!page && images.length === 0) continue;
+    guides[q.id] = {
+      taskId: q.id,
+      pageTitle: page?.title ?? '',
+      pageUrl: page ? pageUrlOf(page.title) : '',
+      text: page?.text ?? '',
+      images,
+    };
   }
   return { builtAt: new Date().toISOString(), quests: guides, objectiveImages };
 }
@@ -242,6 +355,13 @@ async function main(): Promise<void> {
   console.log(`대상 퀘스트 ${target}개 중 위키 페이지 찾음 ${qg.filter((g) => g.pageUrl).length}개`);
   console.log(`사진 ${qg.reduce((n, g) => n + g.images.length, 0)}장 (직접 촬영 ${qg.reduce((n, g) => n + g.images.filter((i) => i.source === 'local').length, 0)}장)`);
   console.log(`미션 ${marks.length}개: 정확 ${marks.filter((m) => m.exact).length}, 대체 ${marks.filter((m) => !m.exact).length}`);
+  // 대체로 끝난 미션: 수동 표(src/maps/shoreline-guides.ts)로 보정할 대상.
+  for (const q of data.quests) {
+    for (const o of q.objectives) {
+      const m = guides.objectiveImages[o.id];
+      if (m && !m.exact) console.log(`  대체: ${q.name} · ${o.description} (${o.id}, 사진 ${m.images.length}장)`);
+    }
+  }
   console.log(`소요 시간: ${Math.round(performance.now() - start)} ms`);
 }
 

@@ -1,14 +1,17 @@
 // tests/scripts/build-wiki-guides.test.ts
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   buildGuideData,
   isOverviewCaption,
+  matchObjectiveImages,
   parseGuideSection,
   parseImageInfo,
   wikiTextToPlain,
   type WikiApi,
 } from '../../scripts/build-wiki-guides';
-import type { Quest } from '../../src/data/types';
+import type { GuideImage, Quest } from '../../src/data/types';
 
 const fixture = (name: string) => JSON.parse(readFileSync(`tests/fixtures/wiki/${name}.json`, 'utf8'));
 const hcp1 = fixture('parse-health-care-privacy-1');
@@ -51,6 +54,55 @@ describe('parseGuideSection', () => {
     expect(guide.text).toMatch(/^Two of the wanted ambulances are located at the "Tunnel" extraction\./);
     expect(guide.text).toContain('The fourth one is located next at the cottages.');
     expect(guide.text).not.toMatch(/Related Quest Items|wikitable|File:|gallery|Trivia|Prapor/);
+  });
+
+  test('맵별 소제목(===[[맵]]===)이 있으면 앞 문단과 쇼어라인 부분만 남긴다', () => {
+    const wikitext = [
+      '==Guide==',
+      'Place items on several maps.',
+      '===[[Interchange]]===',
+      'In front of the mall.',
+      '<gallery>',
+      'File:Inter Map.png|Locations marked on map',
+      'File:Inter Track.png|The kart track',
+      '</gallery>',
+      '===[[Shoreline]]===',
+      'Behind the health resort.',
+      '<gallery>',
+      'File:Shore Map.png|Locations marked on the map',
+      'File:Shore Playground.png|The playground',
+      '</gallery>',
+      '===[[Woods]]===',
+      'At the sawmill.',
+      '<gallery>',
+      'File:Woods.png|The sawmill',
+      '</gallery>',
+      '==Trivia==',
+    ].join('\n');
+    const g = parseGuideSection(wikitext);
+    expect(g.gallery.map((x) => x.file)).toEqual(['Shore Map.png', 'Shore Playground.png']);
+    expect(g.text).toBe(['Place items on several maps.', 'Shoreline', 'Behind the health resort.'].join('\n'));
+  });
+
+  test('맵별 소제목이 ====[[맵]]==== 수준이어도 쇼어라인 부분만 남긴다', () => {
+    const wikitext = ['==Guide==', '====[[Woods]]====', '<gallery>', 'File:W.png|w', '</gallery>', '====[[Shoreline]]====',
+      '<gallery>', 'File:S.png|s', '</gallery>'].join('\n');
+    expect(parseGuideSection(wikitext).gallery.map((x) => x.file)).toEqual(['S.png']);
+  });
+
+  test('맵 이름이 아닌 소제목(층, 위치)은 그대로 둔다', () => {
+    const wikitext = [
+      '==Guide==',
+      '===First floor===',
+      '<gallery>',
+      'File:A.png|First spawn',
+      '</gallery>',
+      '===Second floor===',
+      '<gallery>',
+      'File:B.png|Fourth spawn',
+      '</gallery>',
+    ].join('\n');
+    expect(parseGuideSection(wikitext).gallery.map((x) => x.file)).toEqual(['A.png', 'B.png']);
   });
 
   test('Guide 섹션이 없으면 빈 결과', () => {
@@ -144,5 +196,97 @@ describe('buildGuideData', () => {
       ['Ambulance4.png', false, 'wiki'],
     ]);
     for (const i of g.images) expect(i.thumb.startsWith('https://static.wikia.nocookie.net/')).toBe(true);
+  });
+});
+
+const img = (caption: string): GuideImage => ({
+  source: 'wiki', file: `${caption}.png`, thumb: 'https://static.wikia.nocookie.net/x', width: 480, height: 270, caption,
+  isOverview: isOverviewCaption(caption),
+});
+const obj = (id: string, descriptionEn: string) => ({ id, descriptionEn });
+
+describe('matchObjectiveImages', () => {
+  test('지도 1장 + 사진 4장, 미션 4개: 지도를 뺀 사진을 순서대로 짝짓는다', () => {
+    const images = ['Ambulance locations marked on map', 'A', 'B', 'C', 'D'].map(img);
+    const objs = ['o1', 'o2', 'o3', 'o4'].map((id) => obj(id, 'Mark the ambulance'));
+    expect(matchObjectiveImages(objs, images, {})).toEqual({
+      o1: { images: [1], exact: true },
+      o2: { images: [2], exact: true },
+      o3: { images: [3], exact: true },
+      o4: { images: [4], exact: true },
+    });
+  });
+
+  test('사진 2장, 미션 3개: 짝을 모르면 퀘스트 전체 사진(지도 먼저)과 exact: false', () => {
+    const images = ['House photo', 'Dwelling locations on map', 'Boat photo'].map(img);
+    const objs = ['o1', 'o2', 'o3'].map((id) => obj(id, 'Locate the place'));
+    const r = matchObjectiveImages(objs, images, {});
+    for (const id of ['o1', 'o2', 'o3']) expect(r[id]).toEqual({ images: [1, 0, 2], exact: false });
+  });
+
+  test('서수 일치: "fourth ambulance" ↔ 캡션 "Ambulance 4 at the cottages"', () => {
+    // 사진 수(5)와 미션 수(2)가 달라 개수 규칙은 못 쓴다.
+    const images = ['Map', 'Ambulance 1 at Tunnel', 'Ambulance 2 at Tunnel', 'Ambulance 3 at the resort', 'Ambulance 4 at the cottages', 'Extra view'].map(img);
+    const r = matchObjectiveImages(
+      [obj('o4', 'Locate and mark the fourth ambulance with an MS2000 Marker'), obj('ox', 'Survive the raid')],
+      images,
+      {},
+    );
+    expect(r.o4).toEqual({ images: [4], exact: true });
+    expect(r.ox.exact).toBe(false);
+    expect(r.ox.images[0]).toBe(0); // 지도 먼저
+  });
+
+  test('서수 일치는 캡션의 서수 낱말도 본다: "first UN truck" ↔ "The first UN truck is located …"', () => {
+    const images = ['Map with truck locations marked.', 'The first UN truck is located north', 'The second UN truck is located south'].map(img);
+    const r = matchObjectiveImages(
+      [
+        obj('m1', 'Locate and mark the first UN truck'), obj('l1', 'Locate the first truck'),
+        obj('m2', 'Locate and mark the second UN truck'), obj('l2', 'Locate the second truck'),
+      ],
+      images,
+      {},
+    );
+    expect([r.m1, r.l1, r.m2, r.l2]).toEqual([
+      { images: [1], exact: true }, { images: [1], exact: true }, { images: [2], exact: true }, { images: [2], exact: true },
+    ]);
+  });
+
+  test('수동 표가 있으면 다른 규칙보다 먼저 쓴다', () => {
+    const images = ['Map', 'A', 'B'].map(img);
+    const objs = [obj('o1', 'x'), obj('o2', 'y')];
+    expect(matchObjectiveImages(objs, images, { o1: [2] })).toEqual({
+      o1: { images: [2], exact: true },
+      o2: { images: [2], exact: true }, // 개수 규칙(사진 2장 = 미션 2개)은 그대로
+    });
+  });
+});
+
+describe('직접 찍은 사진', () => {
+  test('public/guides/shoreline/<미션 id>-<n>.webp|png|jpg를 번호순으로 맨 앞에 두고 exact: true', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'guides-'));
+    for (const f of ['a2-2.png', 'a2-1.webp', 'a2-10.jpg', 'a2-x.png', 'g1-1.png', 'notes.txt']) writeFileSync(join(dir, f), '');
+    const quests = [
+      quest('hcp1', 'https://escapefromtarkov.fandom.com/wiki/Health_Care_Privacy_-_Part_1', ['a1', 'a2', 'a3']),
+      quest('gone', 'https://escapefromtarkov.fandom.com/wiki/No_Such_Quest', ['g1']),
+    ];
+    const data = await buildGuideData({ quests, en: new Map(), api: fakeApi(), localDir: dir, warn: () => {} });
+    const g = data.quests.hcp1;
+    const pick = (id: string) => data.objectiveImages[id].images.map((i) => g.images[i]);
+    const a2 = pick('a2');
+    expect(a2.slice(0, 3).map((i) => [i.source, i.thumb, i.caption])).toEqual([
+      ['local', '/guides/shoreline/a2-1.webp', ''],
+      ['local', '/guides/shoreline/a2-2.png', ''],
+      ['local', '/guides/shoreline/a2-10.jpg', ''],
+    ]);
+    expect(a2.slice(3).every((i) => i.source === 'wiki')).toBe(true);
+    expect(data.objectiveImages.a2.exact).toBe(true);
+    // 다른 미션의 대체 사진에는 직접 찍은 사진을 섞지 않는다.
+    expect(pick('a1').every((i) => i.source === 'wiki')).toBe(true);
+    // 위키 페이지가 없어도 직접 찍은 사진은 보여 준다.
+    const gone = data.quests.gone;
+    expect(gone.pageUrl).toBe('');
+    expect(data.objectiveImages.g1).toEqual({ images: [0], exact: true });
+    expect(gone.images[0].thumb).toBe('/guides/shoreline/g1-1.png');
   });
 });
