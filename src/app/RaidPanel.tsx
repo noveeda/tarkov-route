@@ -61,7 +61,7 @@ function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
   const poi = index.pois.get(stop.poiId);
   return (
     <section className="next">
-      <h4>다음</h4>
+      <h4>다음 미션</h4>
       <div className="next-title">
         <span className="next-n">{stopNumber(nextIdx)}</span> {o?.description}
         {o?.optional && <span className="tag"> 선택</span>}
@@ -103,7 +103,7 @@ function Completion({ index, state, onMarkCompleted }: Pick<Props, 'index' | 'st
                 퀘스트 완료로 기록
               </button>
             ) : (
-              c.kind === 'otherMap' && <span className="muted">다른 맵 목표 {c.remaining}개 남음</span>
+              c.kind === 'otherMap' && <span className="muted">다른 맵 미션 {c.remaining}개 남음</span>
             )}
           </li>
         ))}

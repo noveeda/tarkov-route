@@ -69,7 +69,7 @@ const TRANSIT_HTML =
 
 const LEGEND: Array<{ cls: string; label: string; text?: string }> = [
   { cls: 'pin-spawn', label: '스폰' },
-  { cls: 'pin-candidate', label: '목표' },
+  { cls: 'pin-candidate', label: '미션' },
   { cls: 'pin-stop', label: '정류장', text: '1' },
   { cls: 'pin-exit', label: '탈출구' },
   { cls: 'pin-transit', label: '맵 이동' },

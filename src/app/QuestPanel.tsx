@@ -70,7 +70,7 @@ function QuestList({ data, state, onSearch, onToggleTask, onToggleDone }: ListPr
                 <span className="quest-name">{q.name}</span>
                 <span className="quest-meta">
                   {q.trader} · Lv{q.minPlayerLevel}
-                  {q.kappa && <span className="quest-kappa"> · K</span>} · 목표 {q.objectives.length}
+                  {q.kappa && <span className="quest-kappa"> · K</span>} · 미션 {q.objectives.length}
                   {completed.has(q.id) && ' · 완료'}
                 </span>
               </span>
@@ -120,7 +120,7 @@ function QuestProgress({ quest, doneObjectiveIds }: { quest: Quest; doneObjectiv
   if (total === 0) return null;
   return (
     <div className="quest-objs-progress">
-      완료 {done}/{total}
+      미션 완료 {done}/{total}
     </div>
   );
 }
