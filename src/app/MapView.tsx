@@ -2,7 +2,8 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MapData, Poi } from '../data/types.ts';
-import { SHORELINE } from '../maps/shoreline.ts';
+import { gameToSvg } from '../engine/coords.ts';
+import { SHORELINE, SHORELINE_LABELS } from '../maps/shoreline.ts';
 import { doneInRaid, type AppState } from './state.ts';
 import {
   candidatePoiIds,
@@ -30,6 +31,7 @@ type Props = {
 const H = SHORELINE.viewBox.height;
 const BOUNDS: L.LatLngBoundsExpression = [[0, 0], [H, SHORELINE.viewBox.width]];
 const BASE_PANE = 'mapBase';
+const LABEL_PANE = 'mapLabels';
 const ATTRIBUTION = '지도·데이터: <a href="https://tarkov.dev" target="_blank" rel="noreferrer">tarkov.dev</a> (CC BY-NC-SA 4.0)';
 
 // SVG (sx, sy) ↔ Leaflet [lat, lng] = [viewBox.height − sy, sx]
@@ -74,6 +76,14 @@ function exitTip(p: Poi): HTMLElement {
   return tip(p.conditionReason ? [p.label, p.conditionReason] : [p.label]);
 }
 
+// 지명 글자. 데이터 문자열(탈출구 이름)도 들어오므로 textContent로만 넣는다. 클릭은 지도로 통과한다.
+function nameLabel(text: string, cls: string, at: L.LatLngTuple): L.Marker {
+  const el = document.createElement('span');
+  el.textContent = text;
+  const icon = L.divIcon({ className: `map-label ${cls}`, html: el, iconSize: [0, 0] });
+  return L.marker(at, { icon, interactive: false, keyboard: false, pane: LABEL_PANE });
+}
+
 export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onResetSpawn, onEndRaid }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -93,9 +103,13 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
       doubleClickZoom: false, // 두 번 누르면 스폰을 두 번 고르게 되므로 끈다(1단계 교훈).
       attributionControl: false,
     });
-    // 쌓는 순서: 지도 그림(250) < 경로선(overlayPane 400) < 마커(markerPane 600).
+    // 쌓는 순서: 지도 그림(250) < 지명(300) < 경로선(overlayPane 400) < 마커(markerPane 600).
     map.createPane(BASE_PANE).style.zIndex = '250';
+    map.createPane(LABEL_PANE).style.zIndex = '300';
     L.imageOverlay(SHORELINE.svgUrl, BOUNDS, { pane: BASE_PANE, className: 'map-base' }).addTo(map);
+    for (const l of SHORELINE_LABELS) {
+      nameLabel(l.text, `is-${l.kind}`, latLng(gameToSvg(SHORELINE, l.x, l.z))).addTo(map);
+    }
     L.control.attribution({ prefix: false, position: 'bottomright' }).addAttribution(ATTRIBUTION).addTo(map);
     map.fitBounds(BOUNDS);
     layerRef.current = L.layerGroup().addTo(map);
@@ -134,6 +148,7 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
     for (const p of exitPoisToShow(data.pois, route, showAllExits)) {
       const s = exitMarkerStyle(p, route?.exitPoiId ?? null);
       add(p, pin(s.cls, s.size, EXIT_HTML), exitTip(p), s.z);
+      nameLabel(p.label, p.conditional ? 'is-exit is-conditional' : 'is-exit', latLng(p)).addTo(layer);
     }
 
     if (spawnPoiId === null) {

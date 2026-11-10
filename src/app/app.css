@@ -463,6 +463,67 @@ h4.warn {
   font: inherit;
 }
 
+/* 지명: Pretendard(SIL OFL 1.1, public/fonts/pretendard/LICENSE.txt). 어두운 테두리로 지도 위에서도 읽히게 한다. */
+@font-face {
+  font-family: 'Pretendard';
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/pretendard/Pretendard-Bold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Pretendard';
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/pretendard/Pretendard-SemiBold.woff2') format('woff2');
+}
+
+.map-label {
+  pointer-events: none;
+}
+
+.map-label span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-family: 'Pretendard', 'IBM Plex Sans KR', sans-serif;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: #e8e2c8;
+  text-shadow:
+    1px 1px 0 var(--bg),
+    -1px -1px 0 var(--bg),
+    1px -1px 0 var(--bg),
+    -1px 1px 0 var(--bg),
+    0 0 4px var(--bg);
+}
+
+.map-label.is-major span {
+  font-size: 18px;
+  color: #f1e9cc;
+}
+
+.map-label.is-sub span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+/* 탈출구 이름: 표지 바로 아래 */
+.map-label.is-exit span {
+  transform: translate(-50%, 13px);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--exit);
+}
+
+.map-label.is-exit.is-conditional span {
+  color: var(--muted);
+}
+
 .map-base {
   filter: grayscale(1) sepia(0.35) brightness(0.55) contrast(1.15);
 }
