@@ -19,6 +19,8 @@ export type Objective = {
   markerItem?: ItemRef; plantItems?: ItemRef[]; findItems?: FindItemRef[];
   shoot?: { targets: string[]; count: number; weapons: string[]; wearing: string[][]; zoneNames: string[] };
   exitKey?: string;              // extract 목표의 exitName (번역 전 키)
+  // 영역 미션(zone 경계 폭 40m 이상): 경계 다각형(SVG 좌표). candidates는 경계 진입점이다.
+  area?: { outline: Array<{ sx: number; sy: number }> };
 };
 export type Compare = '>=' | '>' | '<=' | '<';
 export type Quest = {

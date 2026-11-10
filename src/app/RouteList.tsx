@@ -1,5 +1,5 @@
 import { doneInRaid, type AppState } from './state.ts';
-import { floorText, stopNumber, type DataIndex } from './view.ts';
+import { stopNumber, stopPlaceText, type DataIndex } from './view.ts';
 
 type Props = {
   index: DataIndex;
@@ -37,7 +37,7 @@ export function RouteList({ index, state, nextIdx, error, onToggleDone }: Props)
                     {o?.description}
                     {o?.optional && <span className="tag"> 선택</span>}
                   </span>
-                  <span className="stop-floor">{poi && floorText(poi.floor, stop.approx)}</span>
+                  <span className="stop-floor">{poi && stopPlaceText(o, poi, stop.approx)}</span>
                 </span>
               </button>
             </li>

@@ -14,7 +14,7 @@ import {
 
 // json.tarkov.dev/regular 원본 중 이 스크립트가 읽는 필드만 적는다. 문자열 이름·설명은 번역 키다.
 type Vec3 = { x: number; y: number; z: number };
-type RawZone = { id: string; map: string; position: Vec3; name?: string };
+type RawZone = { id: string; map: string; position: Vec3; name?: string; outline?: Vec3[] };
 type RawObjective = {
   id: string;
   type: string;
@@ -177,7 +177,46 @@ function majorityFloor(positions: Vec3[]): Floor {
   return best;
 }
 
-// 쇼어라인 좌표만 모으고, 같은 zone id나 1m 안의 중복은 하나로 합친다.
+// 영역 미션: zone 경계의 가로·세로 중 긴 쪽이 이 값 이상이면 넓은 영역에서 수행하는 미션으로 본다.
+const AREA_MIN_WIDTH_M = 40;
+const AREA_MAX_ENTRIES = 16;
+const AREA_MIN_SPACING_M = 20;
+
+export function isAreaOutline(outline: Array<{ x: number; z: number }>): boolean {
+  const xs = outline.map((p) => p.x);
+  const zs = outline.map((p) => p.z);
+  return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)) >= AREA_MIN_WIDTH_M;
+}
+
+// 경계(닫힌 다각형) 둘레를 따라 첫 꼭짓점부터 일정 간격으로 뽑은 진입점. 간격 = 둘레 ÷ 16(최소 20m), 최대 16개.
+export function areaEntryPoints(outline: Array<{ x: number; z: number }>): Array<{ x: number; z: number }> {
+  const edges = outline.map((a, i) => {
+    const b = outline[(i + 1) % outline.length];
+    return { a, b, len: Math.hypot(b.x - a.x, b.z - a.z) };
+  });
+  const perimeter = edges.reduce((sum, e) => sum + e.len, 0);
+  const spacing = Math.max(perimeter / AREA_MAX_ENTRIES, AREA_MIN_SPACING_M);
+  const count = Math.min(AREA_MAX_ENTRIES, Math.floor(perimeter / spacing + 1e-9));
+  const out: Array<{ x: number; z: number }> = [];
+  let edge = 0;
+  let start = 0; // 지금 변이 시작하는 둘레 위치
+  for (let k = 0; k < count; k++) {
+    const d = k * spacing;
+    while (edge < edges.length - 1 && d > start + edges[edge].len - 1e-9) start += edges[edge++].len;
+    const { a, b, len } = edges[edge];
+    const t = len === 0 ? 0 : (d - start) / len;
+    out.push({ x: round2(a.x + (b.x - a.x) * t), z: round2(a.z + (b.z - a.z) * t) });
+  }
+  return out;
+}
+
+// 이 지도에서 영역 미션 경계인 zone. 같은 id는 하나로 본다.
+function areaZones(o: RawObjective, mapId: string): RawZone[] {
+  const zones = (o.zones ?? []).filter((z) => z.map === mapId && z.outline && z.outline.length >= 3 && isAreaOutline(z.outline));
+  return zones.filter((z, i) => zones.findIndex((y) => y.id === z.id) === i);
+}
+
+// 쇼어라인 좌표만 모으고, 같은 zone id나 1m 안의 중복은 하나로 합친다. 영역 미션 경계인 zone은 뺀다(진입점을 따로 넣는다).
 function candidatePositions(o: RawObjective, mapId: string): { zoneId?: string; position: Vec3 }[] {
   const out: { zoneId?: string; position: Vec3 }[] = [];
   const add = (position: Vec3, zoneId?: string) => {
@@ -186,7 +225,8 @@ function candidatePositions(o: RawObjective, mapId: string): { zoneId?: string; 
     );
     if (!duplicate) out.push({ zoneId, position });
   };
-  for (const zone of o.zones ?? []) if (zone.map === mapId) add(zone.position, zone.id);
+  const areaIds = new Set(areaZones(o, mapId).map((z) => z.id));
+  for (const zone of o.zones ?? []) if (zone.map === mapId && !areaIds.has(zone.id)) add(zone.position, zone.id);
   for (const location of o.possibleLocations ?? []) {
     if (location.map === mapId) for (const position of location.positions) add(position);
   }
@@ -310,9 +350,25 @@ export function buildMapData(raw: RawBundle): MapData {
 
   const buildObjective = (o: RawObjective, task: RawTask, questName: string): Objective => {
     const description = tTask(o.description);
-    const candidates = candidatePositions(o, map.id).map((c) =>
-      addPoi('objective', c.position, `${questName} · ${description}`),
-    );
+    const label = `${questName} · ${description}`;
+    const candidates = candidatePositions(o, map.id).map((c) => addPoi('objective', c.position, label));
+    // 영역 미션: 경계 진입점을 후보로 넣는다. 진입점은 실외이므로 높이와 상관없이 지상이다. 지도 밖 점은 뺀다.
+    const areas = areaZones(o, map.id);
+    if (areas.length > 1) throw new Error(`목표 ${o.id}에 영역 zone이 ${areas.length}개: 영역 미션은 zone 하나만 처리합니다`);
+    let area: Objective['area'];
+    if (areas.length === 1) {
+      const zone = areas[0];
+      const toSvg = (p: { x: number; z: number }) => {
+        const { sx, sy } = gameToSvg(SHORELINE, p.x, p.z);
+        return { sx: round2(sx), sy: round2(sy) };
+      };
+      area = { outline: zone.outline!.map(toSvg) };
+      for (const p of areaEntryPoints(zone.outline!)) {
+        const { sx, sy } = toSvg(p);
+        if (sx < 0 || sy < 0 || sx > SHORELINE.viewBox.width || sy > SHORELINE.viewBox.height) continue;
+        candidates.push(addPoi('objective', { x: p.x, y: zone.position.y, z: p.z }, label, { floor: '지상' }));
+      }
+    }
     const kind = candidates.length > 0 ? 'route' : ON_THE_WAY_TYPES.has(o.type) ? 'onTheWay' : 'offRaid';
     const count = o.count ?? 1;
     const objective: Objective = {
@@ -325,6 +381,7 @@ export function buildMapData(raw: RawBundle): MapData {
       candidates,
       keys: (o.requiredKeys ?? []).map((group) => group.map(itemName)),
     };
+    if (area) objective.area = area;
     if (o.type === 'mark' && o.markerItem) objective.markerItem = itemRef(o.markerItem, count);
     if (o.type === 'plantItem' && o.items) objective.plantItems = o.items.map((id) => itemRef(id, count));
     if ((o.type === 'giveItem' || o.type === 'findItem') && o.items) {

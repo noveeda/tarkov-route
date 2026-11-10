@@ -3,6 +3,7 @@ import type { Compare, MapData, Objective, Poi, Quest } from '../../src/data/typ
 import type { QuestRoute } from '../../src/engine/questRoute';
 import { reducer, type AppState } from '../../src/app/state';
 import {
+  areasToShow,
   buildIndex,
   candidateObjectives,
   currentLegIndex,
@@ -24,6 +25,7 @@ import {
   questMetaText,
   stopMarkers,
   stopNumber,
+  stopPlaceText,
   transitLabel,
   transitTipLines,
 } from '../../src/app/view';
@@ -478,5 +480,26 @@ describe('buildIndex', () => {
     expect(idx.quests.get('t1')?.name).toBe('A');
     expect(idx.objectives.get('a')?.taskId).toBe('t1');
     expect(idx.pois.get(4)?.label).toBe('X');
+  });
+});
+
+describe('영역 미션', () => {
+  const outline = [{ sx: 0, sy: 0 }, { sx: 50, sy: 0 }, { sx: 50, sy: 10 }];
+  const area = obj('ar', 't1', 'route', { candidates: [5, 6], area: { outline } });
+  const point = obj('pt', 't1', 'route', { candidates: [7] });
+  const other = obj('oa', 't2', 'route', { candidates: [8], area: { outline: [{ sx: 1, sy: 1 }, { sx: 60, sy: 1 }, { sx: 60, sy: 9 }] } });
+  const data = { quests: [quest('t1', 'A', [area, point]), quest('t2', 'B', [other])], pois: [] } as unknown as MapData;
+  const p = { floor: '지상', approx: false } as const;
+
+  it('영역 미션 정류장은 "영역 진입", 아니면 층 표시', () => {
+    expect(stopPlaceText(area, { floor: '지상' }, true)).toBe('영역 진입');
+    expect(stopPlaceText(point, { floor: '2층' }, p.approx)).toBe('2층');
+    expect(stopPlaceText(undefined, { floor: '2층' }, true)).toBe('2층 · 근사 위치');
+  });
+  it('루트 전에는 선택한 퀘스트의 남은 영역, 루트 뒤에는 루트에 든 영역', () => {
+    expect(areasToShow(data, null, ['t1'], []).map((a) => a.objectiveId)).toEqual(['ar']);
+    expect(areasToShow(data, null, ['t1', 't2'], ['ar']).map((a) => a.objectiveId)).toEqual(['oa']);
+    const r = route({ stops: [{ objectiveId: 'oa', taskId: 't2', poiId: 8, approx: false }, { objectiveId: 'pt', taskId: 't1', poiId: 7, approx: false }] });
+    expect(areasToShow(data, r, ['t1', 't2'], [])).toEqual([{ objectiveId: 'oa', outline: other.area!.outline }]);
   });
 });

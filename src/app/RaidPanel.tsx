@@ -1,6 +1,6 @@
 import type { Kit } from '../engine/questRoute.ts';
 import type { AppState } from './state.ts';
-import { floorText, kitSections, nextLegMeters, questCompletion, stopNumber, type DataIndex } from './view.ts';
+import { kitSections, nextLegMeters, questCompletion, stopNumber, stopPlaceText, type DataIndex } from './view.ts';
 
 type Props = {
   index: DataIndex;
@@ -83,7 +83,7 @@ export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
         {o?.optional && <span className="tag"> 선택</span>}
       </div>
       <div className="next-sub">
-        {index.quests.get(stop.taskId)?.name} · {poi && floorText(poi.floor, stop.approx)}
+        {index.quests.get(stop.taskId)?.name} · {poi && stopPlaceText(o, poi, stop.approx)}
       </div>
       {distance && <div className="next-dist">{distance}</div>}
       <button type="button" className="done-btn" onClick={() => onToggleDone(stop.objectiveId)}>

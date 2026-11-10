@@ -402,3 +402,20 @@ describe('층 격자 묶음', () => {
     expect(r.totalMeters).toBeCloseTo(10, 6);
   });
 });
+
+test('영역 미션은 루트 쪽 가장자리 진입점을 고른다', () => {
+  // 스폰은 서쪽, 탈출구는 남서쪽. 영역(8~12, 2~8)의 진입점 네 개 중 서쪽 가장자리가 가장 싸다.
+  const apois: Poi[] = [
+    poi(0, 'spawn', 0, 5),
+    poi(1, 'objective', 12, 5), // 동쪽
+    poi(2, 'objective', 10, 2), // 북쪽
+    poi(3, 'objective', 8, 5), // 서쪽
+    poi(4, 'objective', 10, 8), // 남쪽
+    poi(5, 'exit', 0, 10, { exitKey: 'SW' }),
+  ];
+  const outline = [{ sx: 8.5, sy: 2.5 }, { sx: 12.5, sy: 2.5 }, { sx: 12.5, sy: 8.5 }, { sx: 8.5, sy: 8.5 }];
+  const adata: MapData = { ...data, pois: apois, quests: [quest('qa', [obj('oa', 'qa', 'route', { candidates: [1, 2, 3, 4], area: { outline } })])] };
+  const m = buildDistanceMatrix(grid, apois, '');
+  const r = planQuestRoute(adata, m.meta, m.dist, grid, 0, ['qa'], []);
+  expect(r.stops.map((s) => s.poiId)).toEqual([3]);
+});

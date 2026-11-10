@@ -44,6 +44,25 @@ export function floorText(floor: string, approx: boolean): string {
   return approx ? `${floor} · 근사 위치` : floor;
 }
 
+// 정류장 행·다음 미션 띠의 위치 글자. 영역 미션은 경계 진입점이므로 층 대신 "영역 진입".
+export function stopPlaceText(o: Pick<Objective, 'area'> | undefined, poi: Pick<Poi, 'floor'>, approx: boolean): string {
+  return o?.area ? '영역 진입' : floorText(poi.floor, approx);
+}
+
+// 지도에 그릴 영역 미션 경계. 루트 전에는 선택한 퀘스트의 아직 안 한 영역 미션, 루트 뒤에는 루트 정류장에 든 영역 미션.
+export function areasToShow(
+  data: Pick<MapData, 'quests'>,
+  route: QuestRoute | null,
+  selectedTaskIds: string[],
+  doneObjectiveIds: string[],
+): Array<{ objectiveId: string; outline: Array<{ sx: number; sy: number }> }> {
+  const all = data.quests.flatMap((q) => q.objectives);
+  const pick = route
+    ? route.stops.flatMap((s) => all.filter((o) => o.id === s.objectiveId))
+    : all.filter((o) => selectedTaskIds.includes(o.taskId) && o.kind === 'route' && !doneObjectiveIds.includes(o.id));
+  return pick.flatMap((o) => (o.area ? [{ objectiveId: o.id, outline: o.area.outline }] : []));
+}
+
 // 복원 직후처럼 스폰은 있는데 루트도 대기 요청도 없으면 스폰 때 기준으로 다시 계산해야 한다(Review Focus 4).
 export function needsReplan(s: AppState): boolean {
   return (

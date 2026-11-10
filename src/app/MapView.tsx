@@ -9,6 +9,7 @@ import { GuideCard } from './GuideCard.tsx';
 import { cardContent, cardPlacement } from './guideCard.ts';
 import { doneInRaid, type AppState } from './state.ts';
 import {
+  areasToShow,
   candidateObjectives,
   exitMarkerStyle,
   exitPoisToShow,
@@ -46,6 +47,9 @@ const CLOSE_DELAY_MS = 300; // 마커에서 마우스를 떼고 카드가 닫히
 
 // SVG (sx, sy) ↔ Leaflet [lat, lng] = [viewBox.height − sy, sx]
 const latLng = (p: { sx: number; sy: number }): L.LatLngTuple => [H - p.sy, p.sx];
+
+// 영역 미션 경계: 앰버 1px 점선 테두리, 채움 투명도 0.08.
+const AREA_STYLE: L.PolylineOptions = { color: '#e0a526', weight: 1, dashArray: '4 4', fillColor: '#e0a526', fillOpacity: 0.08, interactive: false };
 
 const LEG_STYLE: Record<LegState, L.PolylineOptions> = {
   passed: { color: '#4d4838', weight: 3 },
@@ -225,6 +229,11 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
         .on('click', () => a.pin(objectiveId, p.id))
         .addTo(layer);
     };
+
+    // 영역 미션 경계. 루트 전에는 선택한 퀘스트의 영역, 루트 뒤에는 루트에 든 영역.
+    for (const a of areasToShow(data, route, selectedTaskIds, doneObjectiveIds)) {
+      L.polygon(a.outline.map(latLng), AREA_STYLE).addTo(layer);
+    }
 
     // 맵 이동은 루트와 상관없이 늘 보인다. 루트 후보가 아니다.
     for (const t of data.transits) {

@@ -1,5 +1,5 @@
 // tests/scripts/build-quest-data.test.ts
-import { buildMapData, clusterPoints, curatedTableMismatches, readBundle } from '../../scripts/build-quest-data';
+import { areaEntryPoints, buildMapData, clusterPoints, curatedTableMismatches, isAreaOutline, readBundle } from '../../scripts/build-quest-data';
 import type { Objective, Poi } from '../../src/data/types';
 
 const loadFixtureBundle = () => readBundle('tests/fixtures/tarkovdev');
@@ -276,4 +276,53 @@ test('목표 지점 이름은 "퀘스트 이름 · 목표 설명"', () => {
 test('출처와 맵 id', () => {
   expect(data.mapId).toBe('shoreline');
   expect(data.source).toBe('json.tarkov.dev/regular');
+});
+
+describe('영역 미션', () => {
+  const rect = (w: number, h: number, x0 = 0, z0 = 0) => [
+    { x: x0, y: 3, z: z0 },
+    { x: x0 + w, y: 3, z: z0 },
+    { x: x0 + w, y: 3, z: z0 + h },
+    { x: x0, y: 3, z: z0 + h },
+  ];
+  // 픽스처의 oA1(zone zA)에 경계를 붙인 번들.
+  const withOutline = (outline: Array<{ x: number; y: number; z: number }>) => {
+    const raw = loadFixtureBundle();
+    const tasks = raw.tasks.data.tasks as unknown as Record<string, { objectives: Array<{ id: string; zones?: Array<Record<string, unknown>> }> }>;
+    for (const o of tasks.A.objectives) if (o.id === 'oA1') for (const z of o.zones ?? []) z.outline = outline;
+    return buildMapData(raw);
+  };
+
+  test('경계 폭이 40m 이상이면 영역 미션, 아니면 지금처럼 중심 후보', () => {
+    expect(isAreaOutline(rect(40, 5))).toBe(true);
+    expect(isAreaOutline(rect(5, 40))).toBe(true);
+    expect(isAreaOutline(rect(39.9, 39.9))).toBe(false);
+    const small = withOutline(rect(30, 30));
+    const o = small.quests.flatMap((q) => q.objectives).find((x) => x.id === 'oA1')!;
+    expect(o.area).toBeUndefined();
+    expect(o.candidates).toHaveLength(1);
+  });
+
+  test('진입점은 둘레 ÷ 16 간격(최소 20m), 최대 16개', () => {
+    expect(areaEntryPoints(rect(209, 22))).toHaveLength(16); // 둘레 462 → 간격 28.9
+    expect(areaEntryPoints(rect(40, 40))).toHaveLength(8); // 둘레 160 → 최소 간격 20
+    expect(areaEntryPoints(rect(1510, 441))).toHaveLength(16);
+    const pts = areaEntryPoints(rect(40, 40));
+    expect(pts[0]).toEqual({ x: 0, z: 0 });
+    expect(pts[1]).toEqual({ x: 20, z: 0 });
+    expect(pts[2]).toEqual({ x: 40, z: 0 });
+    expect(pts[3]).toEqual({ x: 40, z: 20 });
+  });
+
+  test('영역 미션은 중심 후보 대신 경계 진입점을 후보로 갖고, 경계 다각형(SVG)을 담는다', () => {
+    const big = withOutline(rect(60, 20, -30, -10));
+    const o = big.quests.flatMap((q) => q.objectives).find((x) => x.id === 'oA1')!;
+    expect(o.kind).toBe('route');
+    expect(o.candidates).toHaveLength(8); // 둘레 160 → 20m 간격
+    expect(o.area!.outline).toHaveLength(4);
+    const centre = big.pois[o.candidates[0]];
+    expect(centre.floor).toBe('지상'); // 높이와 상관없이 영역 진입점은 지상
+    // 경계 위의 점이다: 진입점 하나는 경계 첫 꼭짓점
+    expect({ sx: centre.sx, sy: centre.sy }).toEqual(o.area!.outline[0]);
+  });
 });
