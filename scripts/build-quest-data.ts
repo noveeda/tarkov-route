@@ -207,6 +207,28 @@ function exitConditionReasons(e: RawExtract, itemName: (id: string) => string): 
   return reasons;
 }
 
+// 퀘스트를 주는 트레이더의 LL(이상)과 평판 조건. 다른 트레이더 조건은 뺀다.
+// 지금 원본에 없는 모양(모르는 종류나 비교, "이상"이 아닌 LL, 같은 종류 둘)이면 화면에 틀리게 나오므로 빌드를 멈춘다.
+const COMPARES: readonly string[] = ['>=', '>', '<=', '<'] satisfies Compare[];
+const isCompare = (s: string): s is Compare => COMPARES.includes(s);
+
+function ownTraderRequirements(t: RawTask): { level?: number; rep?: { compare: Compare; value: number } } {
+  const own = t.traderRequirements.filter((r) => r.trader === t.trader);
+  const out: { level?: number; rep?: { compare: Compare; value: number } } = {};
+  for (const type of new Set(own.map((r) => r.requirementType))) {
+    if (type !== 'level' && type !== 'reputation') throw new Error(`${t.id}: 모르는 트레이더 조건 ${type}`);
+    const same = own.filter((r) => r.requirementType === type);
+    if (same.length > 1) throw new Error(`${t.id}: 트레이더 조건 ${type}이 ${same.length}개`);
+    const { compareMethod: compare, value } = same[0];
+    if (!isCompare(compare) || (type === 'level' && compare !== '>=')) {
+      throw new Error(`${t.id}: 트레이더 조건 ${type}의 비교 ${compare} (값 ${value})`);
+    }
+    if (type === 'level') out.level = value;
+    else out.rep = { compare, value };
+  }
+  return out;
+}
+
 function findMap(raw: RawBundle): RawMap {
   const map = Object.values(raw.maps.data.maps).find((m) => m.normalizedName === MAP_NAME);
   if (!map) throw new Error(`maps.json에 ${MAP_NAME} 맵이 없음`);
@@ -323,9 +345,7 @@ export function buildMapData(raw: RawBundle): MapData {
       const trader = raw.traders.data[t.trader];
       // maps가 없거나 비었으면 어느 맵에서나 하는 목표로 보고 남긴다.
       const kept = t.objectives.filter((o) => !o.maps?.length || o.maps.includes(map.id));
-      const own = t.traderRequirements.filter((r) => r.trader === t.trader);
-      const level = own.find((r) => r.requirementType === 'level');
-      const rep = own.find((r) => r.requirementType === 'reputation');
+      const { level, rep } = ownTraderRequirements(t);
       return {
         id: t.id,
         name,
@@ -335,8 +355,8 @@ export function buildMapData(raw: RawBundle): MapData {
         wikiLink: t.wikiLink,
         objectives: kept.map((o) => buildObjective(o, t, name)),
         otherMapObjectives: t.objectives.length - kept.length,
-        ...(level && { loyaltyLevel: level.value }),
-        ...(rep && { reputation: { compare: rep.compareMethod as Compare, value: rep.value } }),
+        ...(level !== undefined && { loyaltyLevel: level }),
+        ...(rep && { reputation: { compare: rep.compare, value: rep.value } }),
       };
     });
 

@@ -1,5 +1,5 @@
 // tests/app/view.test.ts
-import type { MapData, Objective, Poi, Quest } from '../../src/data/types';
+import type { Compare, MapData, Objective, Poi, Quest } from '../../src/data/types';
 import type { QuestRoute } from '../../src/engine/questRoute';
 import { reducer, type AppState } from '../../src/app/state';
 import {
@@ -104,10 +104,11 @@ describe('questMetaText', () => {
   });
 
   it('appends the reputation requirement with its comparison', () => {
-    const q = (compare: '>=' | '>' | '<=' | '<', value: number) => ({ ...quest('1', 'A', objs), reputation: { compare, value } });
+    const q = (compare: Compare, value: number) => ({ ...quest('1', 'A', objs), reputation: { compare, value } });
     expect(questMetaText({ ...q('>=', 0.2), loyaltyLevel: 3 })).toBe('Prapor LL3 · Lv1 · 미션 3개 · 평판 ≥ 0.2');
     expect(questMetaText(q('<=', -1))).toBe('Prapor · Lv1 · 미션 3개 · 평판 ≤ -1');
     expect(questMetaText(q('<', -1))).toBe('Prapor · Lv1 · 미션 3개 · 평판 < -1');
+    expect(questMetaText(q('>', 0))).toBe('Prapor · Lv1 · 미션 3개 · 평판 > 0');
   });
 });
 

@@ -168,6 +168,33 @@ test('퀘스트를 주는 트레이더의 우호도 레벨과 평판 조건만 �
   expect(quest('A')).not.toHaveProperty('reputation');
 });
 
+describe('트레이더 조건이 원본에서 바뀌면 빌드를 멈춘다', () => {
+  type Req = { id: string; requirementType: string; compareMethod: string; value: number; trader: string };
+  const buildWith = (reqs: Req[]) => {
+    const raw = loadFixtureBundle();
+    raw.tasks.data.tasks.B.traderRequirements = reqs;
+    return () => buildMapData(raw);
+  };
+  const req = (requirementType: string, compareMethod: string, value = 1): Req =>
+    ({ id: 'r', requirementType, compareMethod, value, trader: 'T1' });
+
+  test('모르는 비교', () => {
+    expect(buildWith([req('reputation', '=')])).toThrow(/B: 트레이더 조건 reputation의 비교 = /);
+  });
+  test('"이상"이 아닌 LL 조건', () => {
+    expect(buildWith([req('level', '<')])).toThrow(/B: 트레이더 조건 level의 비교 < /);
+  });
+  test('모르는 조건 종류', () => {
+    expect(buildWith([req('standing', '>=')])).toThrow(/B: 모르는 트레이더 조건 standing/);
+  });
+  test('같은 종류 조건이 둘', () => {
+    expect(buildWith([req('reputation', '>=', 0.2), req('reputation', '<=', 1)])).toThrow(/B: 트레이더 조건 reputation이 2개/);
+  });
+  test('다른 트레이더 조건은 따지지 않는다', () => {
+    expect(buildWith([{ ...req('standing', '='), trader: 'T2' }])).not.toThrow();
+  });
+});
+
 test('좌표는 gameToSvg 값을 그대로 저장한다', () => {
   // SHORELINE bounds[0] = [504, -415] → sx = 504 - x, sy = z + 415
   expect(poi(0)).toMatchObject({ kind: 'spawn', sx: 304, sy: 215 }); // s2 (200, -200)
