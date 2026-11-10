@@ -3,12 +3,14 @@ import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { gameToSvg, planeSize, tileTransformation } from '../engine/coords.ts';
 import { isOnBaseLevel, type MapEntry } from '../maps/registry.ts';
+import { PORTRAIT_QUERY, useMediaQuery } from './layout.ts';
 import './maps.css';
 
 type Props = { map: MapEntry; mapSelect: ReactNode };
 
 const BASE_PANE = 'mapBase';
 const LABEL_PANE = 'mapLabels';
+const FIT_MIN_ZOOM = -10; // getBoundsZoom이 0이나 이전 최소 단계에서 잘리지 않게 맞추기 전에 잠시 둔다.
 const LABEL_PX = 13; // 라벨 size 100%의 글자 크기
 const SVG_ATTRIBUTION =
   '지도·데이터: <a href="https://tarkov.dev" target="_blank" rel="noreferrer">tarkov.dev</a> (CC BY-NC-SA 4.0)' +
@@ -22,6 +24,8 @@ const EMPTY = '이 맵의 퀘스트는 준비 중입니다';
 // 퀘스트가 아직 없는 맵: 지도 그림과 지명만 보여 준다.
 export function MapPreview({ map, mapSelect }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
+  // 세로 모니터에서는 쇼어라인 화면처럼 지도를 위에, 안내 패널을 아래에 쌓는다.
+  const portrait = useMediaQuery(PORTRAIT_QUERY);
 
   useEffect(() => {
     const plane = planeSize(map);
@@ -34,7 +38,7 @@ export function MapPreview({ map, mapSelect }: Props) {
     const maxZoom = Math.max(7, map.maxZoom);
     const lmap = L.map(hostRef.current!, {
       crs,
-      minZoom: -10, // 아래 getBoundsZoom이 0에서 잘리지 않게 한다. 맞춘 뒤 다시 정한다.
+      minZoom: FIT_MIN_ZOOM, // 아래 fit()에서 다시 정한다.
       maxZoom,
       zoomSnap: 0.25,
       doubleClickZoom: false,
@@ -69,38 +73,63 @@ export function MapPreview({ map, mapSelect }: Props) {
       .attribution({ prefix: false, position: 'bottomright' })
       .addAttribution(map.svgUrl ? SVG_ATTRIBUTION : TILE_ATTRIBUTION)
       .addTo(lmap);
-    // 처음에는 지도 전체가 보이게 한다. tarkov-dev의 최소 단계가 그보다 크면 한 단계 더 물러설 수 있게 한다.
-    lmap.setMinZoom(Math.min(map.minZoom, lmap.getBoundsZoom(bounds) - 0.5));
-    lmap.fitBounds(bounds);
+    // 지도 전체가 보이게 맞춘다. tarkov-dev의 최소 단계가 그보다 크면 한 단계 더 물러설 수 있게 한다.
+    // 최소 단계를 먼저 낮춰야 칸이 줄었을 때 getBoundsZoom이 이전 최소 단계에서 잘리지 않는다.
+    // 맞춘 뒤에 다시 올리므로 지금 단계가 새 최소보다 작아져 다시 확대되는 일은 없다.
+    const fit = () => {
+      lmap.setMinZoom(FIT_MIN_ZOOM);
+      const zoom = lmap.getBoundsZoom(bounds);
+      lmap.fitBounds(bounds, { animate: false });
+      lmap.setMinZoom(Math.min(map.minZoom, zoom - 0.5));
+    };
+    fit();
+    // 지도 칸 크기가 바뀌면(세로 ↔ 가로 배치 전환 포함) 다시 맞춘다. invalidateSize는 크기가 실제로 바뀌었을 때만 resize를 낸다.
+    lmap.on('resize', fit);
+    const ro = new ResizeObserver(() => lmap.invalidateSize());
+    ro.observe(hostRef.current!);
     return () => {
+      ro.disconnect();
       lmap.remove();
     };
   }, [map]);
 
+  // 배치가 바뀌어도 지도 칸(map-col)의 자리는 그대로 두어 Leaflet을 다시 만들지 않는다.
+  // 가로: 맵 선택·안내 | 지도 | 안내. 세로: 위 띠(맵 선택 · 지도 보기)와 지도, 아래 안내 패널.
   return (
-    <div className="app">
+    <div className={portrait ? 'app is-portrait is-preview' : 'app'}>
       <aside className="panel panel-left">
-        <div className="panel-top">
-          <div className="panel-head">
-            <span className="panel-head-map">
-              {mapSelect}
-              <span>· PMC</span>
-            </span>
+        {!portrait && (
+          <div className="panel-top">
+            <div className="panel-head">
+              <span className="panel-head-map">
+                {mapSelect}
+                <span>· PMC</span>
+              </span>
+            </div>
           </div>
-        </div>
+        )}
         <p className="map-empty">{EMPTY}</p>
       </aside>
       <section className="map-col">
         <div className="map-bar">
-          <span className="map-bar-msg">{map.label} · 지도 보기</span>
+          {portrait ? (
+            <span className="map-bar-msg panel-head-map">
+              {mapSelect}
+              <span>· 지도 보기</span>
+            </span>
+          ) : (
+            <span className="map-bar-msg">{map.label} · 지도 보기</span>
+          )}
         </div>
         <div className="map-stage">
           <div ref={hostRef} className="map-host" />
         </div>
       </section>
-      <aside className="panel panel-right">
-        <p className="map-empty">{EMPTY}</p>
-      </aside>
+      {!portrait && (
+        <aside className="panel panel-right">
+          <p className="map-empty">{EMPTY}</p>
+        </aside>
+      )}
     </div>
   );
 }

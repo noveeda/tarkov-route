@@ -31,3 +31,14 @@
   margin: 16px 0 0;
   color: var(--muted);
 }
+
+/* 세로 배치의 지도 보기 화면(MapPreview): 지도가 남는 높이를 다 쓰고 안내 패널은 글자 높이만큼 아래에 둔다.
+   지도 칸과 패널의 grid 영역은 app.css의 .is-portrait 규칙을 그대로 쓴다. */
+.app.is-portrait.is-preview {
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: 'map' 'panel';
+}
+
+.is-preview .map-empty {
+  margin-bottom: 16px;
+}
