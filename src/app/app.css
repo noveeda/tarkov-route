@@ -239,6 +239,41 @@ h4.warn {
   color: var(--muted);
 }
 
+.quest-objs-progress {
+  font-size: 11px;
+  color: var(--amber);
+}
+
+/* 레이드 안 목표: 완료 표시를 켜고 끄는 행 */
+.quest-objs li.quest-obj-toggle::before {
+  content: none;
+}
+
+.quest-obj-toggle button {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.quest-obj-box {
+  flex: none;
+  color: var(--amber);
+}
+
+.quest-obj-toggle.is-done,
+.quest-obj-toggle.is-done .quest-obj-box {
+  color: var(--dim);
+}
+
+.quest-obj-toggle.is-done .quest-obj-text {
+  text-decoration: line-through;
+}
+
 /* ---- 루트 목록 ---- */
 .stop button,
 .stop-static {

@@ -155,6 +155,13 @@ export function objectiveGroups(quest: Quest): Array<{ kind: ObjectiveKind; titl
   );
 }
 
+// 레이드 안에서 할 목표(루트·가는 길에) 중 완료한 수. 퀘스트 화면의 "완료 N/M".
+export function objectiveProgress(quest: Quest, doneObjectiveIds: string[]): { done: number; total: number } {
+  const done = new Set(doneObjectiveIds);
+  const inRaid = quest.objectives.filter((o) => o.kind !== 'offRaid');
+  return { done: inRaid.filter((o) => done.has(o.id)).length, total: inRaid.length };
+}
+
 // 지도에 그릴 탈출구. 루트가 있으면 고른 탈출구 하나만, "모든 탈출구"를 켜면 전부(설계 7).
 export function exitPoisToShow(pois: Poi[], route: QuestRoute | null, showAll: boolean): Poi[] {
   const exits = pois.filter((p) => p.kind === 'exit');

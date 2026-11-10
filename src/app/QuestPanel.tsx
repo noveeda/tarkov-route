@@ -1,7 +1,7 @@
-import type { MapData } from '../data/types.ts';
+import type { MapData, Quest } from '../data/types.ts';
 import { RouteList } from './RouteList.tsx';
 import type { AppState } from './state.ts';
-import { objectiveGroups, questList, type DataIndex } from './view.ts';
+import { objectiveGroups, objectiveProgress, questList, type DataIndex } from './view.ts';
 
 export type Tab = 'quests' | 'route';
 
@@ -37,7 +37,7 @@ export function QuestPanel({ data, index, state, tab, nextIdx, error, onTab, onS
         </div>
       </div>
       {tab === 'quests' ? (
-        <QuestList data={data} state={state} onSearch={onSearch} onToggleTask={onToggleTask} />
+        <QuestList data={data} state={state} onSearch={onSearch} onToggleTask={onToggleTask} onToggleDone={onToggleDone} />
       ) : (
         <RouteList index={index} state={state} nextIdx={nextIdx} error={error} onToggleDone={onToggleDone} />
       )}
@@ -45,11 +45,12 @@ export function QuestPanel({ data, index, state, tab, nextIdx, error, onTab, onS
   );
 }
 
-type ListProps = Pick<Props, 'data' | 'state' | 'onSearch' | 'onToggleTask'>;
+type ListProps = Pick<Props, 'data' | 'state' | 'onSearch' | 'onToggleTask' | 'onToggleDone'>;
 
-function QuestList({ data, state, onSearch, onToggleTask }: ListProps) {
+function QuestList({ data, state, onSearch, onToggleTask, onToggleDone }: ListProps) {
   const selected = new Set(state.selectedTaskIds);
   const completed = new Set(state.completedTaskIds);
+  const done = new Set(state.doneObjectiveIds);
   const quests = questList(data.quests, state.search, state.completedTaskIds);
   return (
     <>
@@ -75,18 +76,32 @@ function QuestList({ data, state, onSearch, onToggleTask }: ListProps) {
               </span>
             </label>
             {/* 고른 퀘스트는 무엇을 해야 하는지 스폰 전에 펼쳐 보인다. */}
+            {/* 지난 레이드에서 이미 한 목표는 여기서 완료로 표시해 두면 다음 루트에서 빠진다. */}
             {selected.has(q.id) && (
               <div className="quest-objs">
+                <QuestProgress quest={q} doneObjectiveIds={state.doneObjectiveIds} />
                 {objectiveGroups(q).map((g) => (
                   <div key={g.kind}>
                     <div className="quest-objs-title">{g.title}</div>
                     <ul>
-                      {g.objectives.map((o) => (
-                        <li key={o.id}>
-                          {o.description}
-                          {o.optional && <span className="tag"> 선택</span>}
-                        </li>
-                      ))}
+                      {g.objectives.map((o) =>
+                        g.kind === 'offRaid' ? (
+                          <li key={o.id}>
+                            {o.description}
+                            {o.optional && <span className="tag"> 선택</span>}
+                          </li>
+                        ) : (
+                          <li key={o.id} className={done.has(o.id) ? 'quest-obj-toggle is-done' : 'quest-obj-toggle'}>
+                            <button type="button" aria-pressed={done.has(o.id)} onClick={() => onToggleDone(o.id)}>
+                              <span className="quest-obj-box">{done.has(o.id) ? '[x]' : '[ ]'}</span>
+                              <span className="quest-obj-text">
+                                {o.description}
+                                {o.optional && <span className="tag"> 선택</span>}
+                              </span>
+                            </button>
+                          </li>
+                        ),
+                      )}
                     </ul>
                   </div>
                 ))}
@@ -97,5 +112,15 @@ function QuestList({ data, state, onSearch, onToggleTask }: ListProps) {
         {quests.length === 0 && <li className="list-empty">일치하는 퀘스트 없음</li>}
       </ul>
     </>
+  );
+}
+
+function QuestProgress({ quest, doneObjectiveIds }: { quest: Quest; doneObjectiveIds: string[] }) {
+  const { done, total } = objectiveProgress(quest, doneObjectiveIds);
+  if (total === 0) return null;
+  return (
+    <div className="quest-objs-progress">
+      완료 {done}/{total}
+    </div>
   );
 }

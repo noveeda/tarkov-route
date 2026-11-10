@@ -13,6 +13,7 @@ import {
   needsReplan,
   nextLegMeters,
   objectiveGroups,
+  objectiveProgress,
   otherCandidates,
   planRequest,
   polylineMeters,
@@ -264,6 +265,21 @@ describe('objectiveGroups', () => {
     ]);
     expect(objectiveGroups(quest('t2', 'B', [obj('w', 't2', 'onTheWay')])).map((g) => g.title)).toEqual(['가는 길에']);
     expect(objectiveGroups(quest('t3', 'C'))).toEqual([]);
+  });
+});
+
+describe('objectiveProgress', () => {
+  it('counts done objectives among the route and on-the-way ones', () => {
+    const q = quest('t1', 'A', [
+      obj('r1', 't1', 'route'),
+      obj('r2', 't1', 'route', { optional: true }),
+      obj('w', 't1', 'onTheWay'),
+      obj('g', 't1', 'offRaid'),
+    ]);
+    expect(objectiveProgress(q, [])).toEqual({ done: 0, total: 3 });
+    expect(objectiveProgress(q, ['r2', 'g', 'other'])).toEqual({ done: 1, total: 3 });
+    expect(objectiveProgress(q, ['r1', 'r2', 'w'])).toEqual({ done: 3, total: 3 });
+    expect(objectiveProgress(quest('t2', 'B', [obj('g', 't2', 'offRaid')]), [])).toEqual({ done: 0, total: 0 });
   });
 });
 
