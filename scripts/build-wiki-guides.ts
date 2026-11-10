@@ -192,10 +192,12 @@ function captionNumber(caption: string): number | null {
 
 // 미션별 위키 사진 순번. 규칙을 순서대로 적용해 처음 맞는 것을 쓴다:
 // 1) 수동 표, 2) 지도 사진을 뺀 사진 수 = route 미션 수면 순서대로, 3) 서수·번호 일치, 4) 대체(전체 사진, 지도 먼저).
+// 수동 표는 파일 이름으로 적는다. 갤러리가 바뀌어 이름이 하나라도 없으면 경고하고 자동 규칙을 쓴다(엉뚱한 사진을 exact로 보이지 않게).
 export function matchObjectiveImages(
   routeObjectives: Array<{ id: string; descriptionEn: string }>,
   images: GuideImage[],
-  overrides: Record<string, number[]> = SHORELINE_GUIDE_OVERRIDES,
+  overrides: Record<string, string[]> = SHORELINE_GUIDE_OVERRIDES,
+  warn: (msg: string) => void = () => {},
 ): ObjectiveImages {
   const photos = [...images.keys()].filter((i) => !images[i].isOverview);
   const overviews = [...images.keys()].filter((i) => images[i].isOverview);
@@ -203,10 +205,15 @@ export function matchObjectiveImages(
   const sameCount = photos.length === routeObjectives.length;
   const out: ObjectiveImages = {};
   routeObjectives.forEach((o, k) => {
-    const manual = overrides[o.id]?.filter((i) => i >= 0 && i < images.length);
-    if (manual && manual.length > 0) {
-      out[o.id] = { images: manual, exact: true };
-      return;
+    const names = overrides[o.id];
+    if (names && names.length > 0) {
+      const manual = names.map((n) => images.findIndex((img) => img.file === n));
+      const missing = names.filter((_, j) => manual[j] < 0);
+      if (missing.length === 0) {
+        out[o.id] = { images: manual, exact: true };
+        return;
+      }
+      warn(`수동 표의 사진이 위키 갤러리에 없음, 자동 규칙 사용: ${o.id}: ${missing.join(', ')}`);
     }
     if (sameCount) {
       out[o.id] = { images: [photos[k]], exact: true };
@@ -277,13 +284,19 @@ export async function buildGuideData({ quests, en, api, localDir, warn }: BuildI
     // 위키 사진 뒤에 직접 찍은 사진을 붙인다(위키 순번이 수동 표와 맞도록 위키 사진이 앞).
     const images = page ? [...page.images] : [];
     const wiki = page
-      ? matchObjectiveImages(routeObjectives.map((o) => ({ id: o.id, descriptionEn: en.get(o.id) ?? '' })), page.images)
+      ? matchObjectiveImages(
+          routeObjectives.map((o) => ({ id: o.id, descriptionEn: en.get(o.id) ?? '' })),
+          page.images,
+          SHORELINE_GUIDE_OVERRIDES,
+          warn,
+        )
       : {};
     for (const o of routeObjectives) {
       const local = localImagesFor(localFiles, o.id);
       const localIdx = local.map((img) => images.push(img) - 1);
       const w = wiki[o.id];
-      if (localIdx.length > 0) objectiveImages[o.id] = { images: [...localIdx, ...(w?.images ?? [])], exact: true };
+      // 직접 찍은 사진 뒤에는 정확히 짝지은 위키 사진만 붙인다. 대체(퀘스트 전체 사진)를 붙이면 남의 미션 사진이 exact로 보인다.
+      if (localIdx.length > 0) objectiveImages[o.id] = { images: [...localIdx, ...(w?.exact ? w.images : [])], exact: true };
       else if (w) objectiveImages[o.id] = w;
     }
     if (!page && images.length === 0) continue;
@@ -307,6 +320,12 @@ const LOCAL_DIR = 'public/guides/shoreline';
 const OUT_PATH = 'public/data/shoreline/guides.json';
 const MIN_INTERVAL_MS = 1100; // 초당 1회 이하
 
+// 캐시해도 되는 응답: 정상 응답과 없는 페이지(missingtitle). ratelimited·maxlag 같은 일시적 오류는 다음 빌드에 다시 받는다.
+export function isCacheable(json: unknown): boolean {
+  const error = (json as { error?: { code?: string } }).error;
+  return !error || error.code === 'missingtitle';
+}
+
 // 캐시를 먼저 보고, 없으면(또는 --refresh) 초당 1회 이하로 받는다.
 function cachedApi(refresh: boolean): WikiApi {
   let last = 0;
@@ -322,8 +341,10 @@ function cachedApi(refresh: boolean): WikiApi {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.text();
     const json = JSON.parse(body);
-    mkdirSync(RAW_DIR, { recursive: true });
-    writeFileSync(path, body);
+    if (isCacheable(json)) {
+      mkdirSync(RAW_DIR, { recursive: true });
+      writeFileSync(path, body);
+    }
     return json;
   };
 }

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   buildGuideData,
+  isCacheable,
   isOverviewCaption,
   matchObjectiveImages,
   parseGuideSection,
@@ -252,25 +253,35 @@ describe('matchObjectiveImages', () => {
     ]);
   });
 
-  test('수동 표가 있으면 다른 규칙보다 먼저 쓴다', () => {
+  test('수동 표(파일 이름)가 있으면 다른 규칙보다 먼저 쓴다', () => {
     const images = ['Map', 'A', 'B'].map(img);
     const objs = [obj('o1', 'x'), obj('o2', 'y')];
-    expect(matchObjectiveImages(objs, images, { o1: [2] })).toEqual({
+    expect(matchObjectiveImages(objs, images, { o1: ['B.png'] })).toEqual({
       o1: { images: [2], exact: true },
       o2: { images: [2], exact: true }, // 개수 규칙(사진 2장 = 미션 2개)은 그대로
     });
+  });
+
+  test('수동 표의 파일이 갤러리에 없으면(위키가 바뀜) 경고하고 자동 규칙으로 넘어간다', () => {
+    const images = ['Map', 'A', 'B'].map(img);
+    const warnings: string[] = [];
+    const r = matchObjectiveImages([obj('o1', 'x'), obj('o2', 'y')], images, { o1: ['B.png', 'Gone.png'] }, (m) => warnings.push(m));
+    expect(r.o1).toEqual({ images: [1], exact: true }); // 개수 규칙
+    expect(warnings).toEqual([expect.stringContaining('Gone.png')]);
   });
 });
 
 describe('직접 찍은 사진', () => {
   test('public/guides/shoreline/<미션 id>-<n>.webp|png|jpg를 번호순으로 맨 앞에 두고 exact: true', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'guides-'));
-    for (const f of ['a2-2.png', 'a2-1.webp', 'a2-10.jpg', 'a2-x.png', 'g1-1.png', 'notes.txt']) writeFileSync(join(dir, f), '');
+    for (const f of ['a2-2.png', 'a2-1.webp', 'a2-10.jpg', 'a2-x.png', 'a3-1.png', 'g1-1.png', 'notes.txt']) writeFileSync(join(dir, f), '');
     const quests = [
       quest('hcp1', 'https://escapefromtarkov.fandom.com/wiki/Health_Care_Privacy_-_Part_1', ['a1', 'a2', 'a3']),
       quest('gone', 'https://escapefromtarkov.fandom.com/wiki/No_Such_Quest', ['g1']),
     ];
-    const data = await buildGuideData({ quests, en: new Map(), api: fakeApi(), localDir: dir, warn: () => {} });
+    // a2는 서수로 위키 사진과 정확히 짝지어지고, a3는 짝을 못 찾아 대체가 된다.
+    const en = new Map([['a2', 'Locate and mark the second ambulance']]);
+    const data = await buildGuideData({ quests, en, api: fakeApi(), localDir: dir, warn: () => {} });
     const g = data.quests.hcp1;
     const pick = (id: string) => data.objectiveImages[id].images.map((i) => g.images[i]);
     const a2 = pick('a2');
@@ -279,8 +290,11 @@ describe('직접 찍은 사진', () => {
       ['local', '/guides/shoreline/a2-2.png', ''],
       ['local', '/guides/shoreline/a2-10.jpg', ''],
     ]);
-    expect(a2.slice(3).every((i) => i.source === 'wiki')).toBe(true);
+    expect(a2.slice(3).map((i) => [i.source, i.caption])).toEqual([['wiki', 'Ambulance 2 at the "Tunnel" extraction']]);
     expect(data.objectiveImages.a2.exact).toBe(true);
+    // 위키 쪽이 대체(퀘스트 전체 사진)면 직접 찍은 사진만 쓴다. 남의 미션 사진을 exact로 보여 주지 않는다.
+    expect(pick('a3').map((i) => i.source)).toEqual(['local']);
+    expect(data.objectiveImages.a3.exact).toBe(true);
     // 다른 미션의 대체 사진에는 직접 찍은 사진을 섞지 않는다.
     expect(pick('a1').every((i) => i.source === 'wiki')).toBe(true);
     // 위키 페이지가 없어도 직접 찍은 사진은 보여 준다.
@@ -288,5 +302,14 @@ describe('직접 찍은 사진', () => {
     expect(gone.pageUrl).toBe('');
     expect(data.objectiveImages.g1).toEqual({ images: [0], exact: true });
     expect(gone.images[0].thumb).toBe('/guides/shoreline/g1-1.png');
+  });
+});
+
+describe('isCacheable', () => {
+  test('정상 응답과 없는 페이지(missingtitle)는 캐시하고, 일시적인 API 오류는 캐시하지 않는다', () => {
+    expect(isCacheable({ parse: { title: 'x', wikitext: '' } })).toBe(true);
+    expect(isCacheable({ error: { code: 'missingtitle' } })).toBe(true);
+    expect(isCacheable({ error: { code: 'ratelimited' } })).toBe(false);
+    expect(isCacheable({ error: { code: 'maxlag' } })).toBe(false);
   });
 });

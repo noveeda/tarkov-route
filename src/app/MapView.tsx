@@ -293,6 +293,14 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
       cardPlacement({ x: pt.x, y: pt.y }, { w: stage.clientWidth, h: stage.clientHeight }, { w: el.offsetWidth, h: el.offsetHeight }),
     );
   }, [card, content, index, viewTick]);
+  // 사진을 바꾸거나 "더 보기"를 누르거나 사진이 늦게 뜨면 카드 크기가 바뀐다. 그때도 지도 칸 안으로 다시 맞춘다.
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || !card) return;
+    const ro = new ResizeObserver(() => setViewTick((t) => t + 1));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [card]);
 
   return (
     <section className="map-col">
