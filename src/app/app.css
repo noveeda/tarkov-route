@@ -508,8 +508,8 @@ h4.warn {
   border-top-color: var(--amber);
 }
 
-/* 마커: 모양으로 구분한다. 스폰 원, 임무 후보 마름모, 정류장 사각형, 탈출구 삼각형.
-   Leaflet이 마커 요소에 transform과 position: absolute를 쓰므로, 회전·삼각형은 안쪽 요소(::before, svg)로 그리고
+/* 마커: 모양으로 구분한다. 스폰 원, 임무 후보 점 박힌 사각형, 정류장 번호 사각형, 탈출구 비상구 표지.
+   Leaflet이 마커 요소에 transform과 position: absolute를 쓰므로, 안쪽 모양은 안쪽 요소(::before, ::after, svg)로 그리고
    .pin에는 position을 주지 않는다(주면 Leaflet의 absolute를 덮어써 마커가 문서 흐름대로 밀린다). */
 .pin {
   display: flex;
@@ -540,14 +540,24 @@ h4.warn {
   font-weight: 700;
 }
 
-/* 임무 후보: 속이 빈 앰버 마름모 */
+/* 임무 후보: 가운데 점이 박힌 앰버 사각형(번호가 없어 정류장 사각형과 구분된다) */
 .pin-candidate::before {
   content: '';
   position: absolute;
-  inset: 2px;
+  inset: 1px;
   border: 2px solid var(--amber);
   background: var(--bg);
-  transform: rotate(45deg);
+}
+
+.pin-candidate::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  background: var(--amber);
 }
 
 /* 루트가 고르지 않은 후보: 번호 없이 작고 흐리게 */
@@ -556,8 +566,13 @@ h4.warn {
 }
 
 .pin-candidate.is-other::before {
-  inset: 1.5px;
   border-width: 1.5px;
+}
+
+.pin-candidate.is-other::after {
+  width: 2px;
+  height: 2px;
+  margin: -1px 0 0 -1px;
 }
 
 .pin-stop {
@@ -578,13 +593,22 @@ h4.warn {
   color: var(--passed);
 }
 
-/* 탈출구: 초록 삼각형과 옆의 "EX" 꼬리표. 조건부는 회색, 고른 탈출구는 채운 삼각형 */
+/* 탈출구: 비상구 표지(사각 표지판 + 달리는 사람 + 문). 조건부는 회색,
+   고른 탈출구는 표지판을 초록으로 채우고 그림을 바탕색으로 뒤집는다 */
 .pin-exit {
   --exit-color: var(--exit);
+  --exit-ink: var(--exit);
+  --exit-fill: var(--bg);
 }
 
 .pin-exit.is-conditional {
   --exit-color: var(--muted);
+  --exit-ink: var(--muted);
+}
+
+.pin-exit.is-chosen {
+  --exit-fill: var(--exit-color);
+  --exit-ink: var(--bg);
 }
 
 .pin-exit svg {
@@ -595,33 +619,23 @@ h4.warn {
   overflow: visible;
 }
 
-.pin-exit polygon {
-  fill: var(--bg);
+.pin-exit .sign {
+  fill: var(--exit-fill);
   stroke: var(--exit-color);
-  stroke-width: 2;
+  stroke-width: 1.5;
+}
+
+.pin-exit .fig rect,
+.pin-exit .fig path {
+  fill: none;
+  stroke: var(--exit-ink);
+  stroke-width: 1.6;
+  stroke-linecap: square;
   stroke-linejoin: miter;
 }
 
-.pin-exit.is-chosen polygon {
-  fill: var(--exit-color);
-}
-
-.pin-tag {
-  position: absolute;
-  left: calc(100% + 3px);
-  top: 50%;
-  margin-top: -8px;
-  padding: 0 3px;
-  border: 1px solid var(--exit-color);
-  background: var(--bg);
-  color: var(--exit-color);
-  font-size: 10px;
-  line-height: 14px;
-}
-
-.pin-exit.is-chosen .pin-tag {
-  background: var(--exit-color);
-  color: var(--bg);
+.pin-exit .fig circle {
+  fill: var(--exit-ink);
 }
 
 /* ---- 오른쪽 패널 ---- */

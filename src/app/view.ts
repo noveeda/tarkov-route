@@ -168,7 +168,7 @@ export function exitPoisToShow(pois: Poi[], route: QuestRoute | null, showAll: b
   return route && !showAll ? exits.filter((p) => p.id === route.exitPoiId) : exits;
 }
 
-// 탈출구 마커(삼각형)의 모양. 고른 탈출구는 조건부여도 채워서 크게, 위에 그린다. 조건부는 회색, 나머지는 초록 테두리.
+// 탈출구 마커(비상구 표지)의 모양. 고른 탈출구는 조건부여도 채워서 크게, 위에 그린다. 조건부는 회색, 나머지는 초록 테두리.
 export type MarkerStyle = { cls: string; size: number; z: number };
 
 export function exitMarkerStyle(p: Pick<Poi, 'id' | 'conditional'>, chosenExitId: number | null): MarkerStyle {

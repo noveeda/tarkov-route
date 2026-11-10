@@ -41,14 +41,20 @@ const LEG_STYLE: Record<LegState, L.PolylineOptions> = {
   remaining: { color: '#e0a526', weight: 2, dashArray: '8 6', opacity: 0.7 },
 };
 
-// 마커는 모양으로 종류를 구분한다: 스폰 원, 임무 후보 마름모, 정류장 사각형, 탈출구 삼각형.
+// 마커는 모양으로 종류를 구분한다: 스폰 원, 임무 후보 점 박힌 사각형, 정류장 번호 사각형, 탈출구 비상구 표지.
 // html에는 고정 문자열만 넣는다(데이터 문자열은 툴팁의 textContent로만).
 function pin(cls: string, size: number, label = ''): L.DivIcon {
   return L.divIcon({ className: `pin ${cls}`, html: label, iconSize: [size, size] });
 }
 
-const TRIANGLE = '10,1.5 19,18.5 1,18.5';
-const EXIT_HTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><polygon points="${TRIANGLE}"/></svg><span class="pin-tag">EX</span>`;
+// 비상구 표지: 사각 표지판 안에 달리는 사람과 문. 범례(JSX)와 같은 모양이다.
+const EXIT_DOOR = { x: 12.5, y: 3.5, width: 5, height: 13 };
+const EXIT_HEAD = { cx: 7, cy: 4.2, r: 1.7 };
+const EXIT_BODY = 'M7.5 6.5 L6 11 M3.8 8.2 L6.6 7 L9.6 8.6 M6 11 L3.4 15.6 M6 11 L8.8 12.8 L8.8 16.6';
+const EXIT_HTML =
+  `<svg viewBox="0 0 20 20" aria-hidden="true"><rect class="sign" x="0.75" y="0.75" width="18.5" height="18.5"/>` +
+  `<g class="fig"><rect x="${EXIT_DOOR.x}" y="${EXIT_DOOR.y}" width="${EXIT_DOOR.width}" height="${EXIT_DOOR.height}"/>` +
+  `<circle cx="${EXIT_HEAD.cx}" cy="${EXIT_HEAD.cy}" r="${EXIT_HEAD.r}"/><path d="${EXIT_BODY}"/></g></svg>`;
 
 const LEGEND: Array<{ cls: string; label: string; text?: string }> = [
   { cls: 'pin-spawn', label: '스폰' },
@@ -204,7 +210,12 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
               <span className={`pin ${l.cls}`}>
                 {l.cls === 'pin-exit' ? (
                   <svg viewBox="0 0 20 20" aria-hidden="true">
-                    <polygon points={TRIANGLE} />
+                    <rect className="sign" x="0.75" y="0.75" width="18.5" height="18.5" />
+                    <g className="fig">
+                      <rect {...EXIT_DOOR} />
+                      <circle {...EXIT_HEAD} />
+                      <path d={EXIT_BODY} />
+                    </g>
                   </svg>
                 ) : (
                   l.text
