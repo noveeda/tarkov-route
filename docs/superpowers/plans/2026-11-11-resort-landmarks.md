@@ -76,14 +76,14 @@
 **Produces:**
 ```ts
 export type FloorKey = 'U' | '1' | '2' | '3';
-export type LayeredGrid = { layers: Array<{ key: FloorKey; grid: CostGrid; originCol: number; originRow: number }>; links: Array<{ a: { layer: number; col: number; row: number }; b: { layer: number; col: number; row: number }; cost: number; stair: 'W' | 'E' | 'A' }> };
+export type LayeredGrid = { layers: Array<{ key: FloorKey; grid: CostGrid; originCol: number; originRow: number }>; links: Array<{ a: { layer: number; col: number; row: number }; b: { layer: number; col: number; row: number }; cost: number; stair: string /* 계단 id, 예: 'W-outer' */ }> };
 ```
 
 - **층 0**: 기존 지상 격자다(층 키 `'1'`, origin 0,0).
 - **층 1~3**: 지하·2층·3층이다. 리조트 범위(층 레이어 경계 + 여유 10m) 안에서 만든다.
   - `Floors-N` 칸 = 10, `Floors-Locked-N` = 0, `Stairs-N-*` = 10, 나머지 = 0
   - SVG `<use>`와 transform을 반영한다(기존 빌드의 transform 처리를 확장).
-- **계단 링크**: 계단(W/E/A)마다 층별 다각형 중심 칸을 구하고, 위아래로 인접한 층끼리 cost 2로 잇는다.
+- **계단 링크(계단 칸마다 따로)**: 서관·동관은 계단이 두 개씩이다(사용자, 2026-11-11). SVG 확인: 서관 외측 x 640~643, 서관 내측 x 697~706(도형 3개), 동관 내측 x 791~799, 동관 외측 x 854~856, 본관은 서쪽·동쪽·가운데 도형. 서로 8m 이내 도형은 한 계단으로 묶어 계단 id를 붙인다(W-outer, W-inner, E-inner, E-outer, A-west, A-east …). 계단마다 층별 중심 칸을 구하고, 위아래로 인접한 층끼리 cost 2로 잇는다. 1↔2↔3은 서관·동관 네 계단 모두. 지하 연결(서관 외측/내측 중 어느 쪽, 본관 어느 쪽)은 SVG가 서관 계단 모양을 지하에도 복사해 쓰므로 사용자 확인으로 정한다 — 확인 전 기본값은 SVG 그대로(서관 두 계단, 본관 Stairs-U-A의 계단들) 잇되 표(`RESORT_BASEMENT_STAIRS`)로 바꿀 수 있게 한다.
   - 서관: U↔1↔2↔3
   - 동관: 1↔2↔3
   - 본관: U↔1↔2
@@ -92,7 +92,7 @@ export type LayeredGrid = { layers: Array<{ key: FloorKey; grid: CostGrid; origi
 - [ ] **Step 1:** 테스트를 쓴다.
   - 작은 SVG 조각: `<use>` + transform으로 다시 쓴 계단의 중심이 원본과 맞는지
   - 같은 계단의 층별 중심점 차이 ≤ 3m(실데이터)
-  - 링크 개수: W 3개, E 2개, A 2개
+  - 계단 묶음 결과: 서관 2개, 동관 2개, 본관 계단 개수가 SVG 도형 위치와 맞음; 1↔2, 2↔3 링크는 서관·동관 계단마다 하나씩
 - [ ] **Step 2~4:** 실패 확인 → 구현 → 통과 확인
 - [ ] **Step 5:** 디버그 화면을 만든다. 개발용 쿼리 `?debug=floors`를 주면 리조트 도면 창 자리에 층별 비용 격자와 계단 링크를 겹쳐 보여 준다. Orca 브라우저 캡처를 남긴다.
 - [ ] **Step 6 — 중간 확인(멈춤):** 워크트리 코멘트를 `"사용자 확인 필요: 리조트 층 격자·계단 (dev: <URL>?debug=floors)" --unread`로 바꾸고 기다린다. 메인 탭이 사용자 확인 결과를 새 지시로 보낸다.
