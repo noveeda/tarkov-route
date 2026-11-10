@@ -147,8 +147,9 @@ function shootText(shoot: NonNullable<Objective['shoot']>): string {
   return parts.join(' · ');
 }
 
-// 선택한 퀘스트 전체(완료 여부와 무관)의 준비물.
-export function buildKit(data: MapData, taskIds: string[]): Kit {
+// 선택한 퀘스트에서 아직 안 한 목표의 준비물. doneObjectiveIds는 루트를 계산한 기준과 같은 완료 목표다.
+export function buildKit(data: MapData, taskIds: string[], doneObjectiveIds: string[]): Kit {
+  const done = new Set(doneObjectiveIds);
   const keys = new Map<string, string[]>(); // 내용(정렬) → 처음 나온 묶음
   const markers = new Map<string, ItemRef>();
   const plants = new Map<string, KitGroup>(); // 묶음 키 → 묶음
@@ -158,7 +159,14 @@ export function buildKit(data: MapData, taskIds: string[]): Kit {
   for (const q of selectedQuests(data, taskIds)) {
     // 한 퀘스트의 "찾기"와 "건네기"는 같은 아이템 묶음을 가리키므로, 퀘스트 안에서는 묶음별 가장 큰 수만 센다.
     const questFir = new Map<string, KitGroup>();
+    // 찾기를 끝낸 묶음은 이미 얻었으므로 같은 퀘스트의 건네기(레이드 밖)로도 다시 세지 않는다.
+    const foundFir = new Set<string>();
     for (const o of q.objectives) {
+      if (done.has(o.id)) {
+        const fir = (o.findItems ?? []).filter((item) => item.fir);
+        if (fir.length > 0) foundFir.add(groupKey(fir));
+        continue;
+      }
       for (const group of o.keys) {
         const key = JSON.stringify([...group].sort());
         if (!keys.has(key)) keys.set(key, group);
@@ -173,7 +181,7 @@ export function buildKit(data: MapData, taskIds: string[]): Kit {
       }
       if (o.shoot) shootRules.push({ taskId: q.id, text: shootText(o.shoot) });
     }
-    for (const [key, group] of questFir) addGroup(firItems, key, group);
+    for (const [key, group] of questFir) if (!foundFir.has(key)) addGroup(firItems, key, group);
   }
 
   return {

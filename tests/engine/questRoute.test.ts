@@ -252,7 +252,7 @@ describe('buildKit', () => {
   };
 
   test('열쇠 중복 제거, 아이템 합산, 사격 조건 문장', () => {
-    const kit = buildKit(kitData, ['k1', 'k2']);
+    const kit = buildKit(kitData, ['k1', 'k2'], []);
     expect(kit.keys).toEqual([['키1', '키2'], ['키3'], ['키4']]);
     expect(kit.markers).toEqual([{ id: 'm', name: '마커', count: 2 }]);
     expect(kit.plants).toEqual([{ items: [{ id: 'p', name: '설치' }], count: 3 }]);
@@ -294,7 +294,7 @@ describe('buildKit', () => {
         ]),
       ],
     };
-    const kit = buildKit(altData, ['a1', 'a2']);
+    const kit = buildKit(altData, ['a1', 'a2'], []);
     const d = (id: string) => ({ id, name: `군번줄 ${id}` });
     expect(kit.firItems).toEqual([
       { items: [d('d1'), d('d2'), d('d3')], count: 25 },
@@ -306,7 +306,18 @@ describe('buildKit', () => {
   });
 
   test('고르지 않은 퀘스트는 넣지 않는다', () => {
-    expect(buildKit(kitData, []).keys).toEqual([]);
-    expect(buildKit(kitData, ['k3']).keys).toEqual([['안 고른 키']]);
+    expect(buildKit(kitData, [], []).keys).toEqual([]);
+    expect(buildKit(kitData, ['k3'], []).keys).toEqual([['안 고른 키']]);
+  });
+
+  test('이미 완료한 목표의 준비물은 넣지 않는다', () => {
+    // a(열쇠1·2, 3 + 마커), c(설치), s1(사격) 완료. b의 열쇠·마커는 남는다.
+    // d(찾기) 완료면 같은 묶음의 건네기(e)도 이미 얻은 것이므로 k1의 FIR은 빠지고 k2의 1개만 남는다.
+    const kit = buildKit(kitData, ['k1', 'k2'], ['a', 'c', 'd', 's1']);
+    expect(kit.keys).toEqual([['키2', '키1'], ['키4']]);
+    expect(kit.markers).toEqual([{ id: 'm', name: '마커', count: 1 }]);
+    expect(kit.plants).toEqual([{ items: [{ id: 'p', name: '설치' }], count: 2 }]);
+    expect(kit.firItems).toEqual([{ items: [{ id: 'f', name: 'FIR' }], count: 1 }]);
+    expect(kit.shootRules).toEqual([{ taskId: 'k2', text: '스캐브 5명 · 착용: UNTAR + MF-UN 또는 6B43' }]);
   });
 });

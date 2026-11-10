@@ -219,8 +219,20 @@ describe('candidatePoiIds', () => {
       ],
       pois: [],
     } as unknown as MapData;
-    expect(candidatePoiIds(data, ['t1', 't2'])).toEqual([5, 6, 7]);
-    expect(candidatePoiIds(data, [])).toEqual([]);
+    expect(candidatePoiIds(data, ['t1', 't2'], [])).toEqual([5, 6, 7]);
+    expect(candidatePoiIds(data, [], [])).toEqual([]);
+  });
+
+  it('skips objectives already done, keeping spots another open objective still needs', () => {
+    const data = {
+      quests: [
+        quest('t1', 'A', [obj('a', 't1', 'route', { candidates: [5, 6] })]),
+        quest('t2', 'B', [obj('c', 't2', 'route', { candidates: [6, 7] })]),
+      ],
+      pois: [],
+    } as unknown as MapData;
+    expect(candidatePoiIds(data, ['t1', 't2'], ['a'])).toEqual([6, 7]);
+    expect(candidatePoiIds(data, ['t1', 't2'], ['a', 'c'])).toEqual([]);
   });
 });
 

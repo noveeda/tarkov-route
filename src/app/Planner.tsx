@@ -82,7 +82,12 @@ export function Planner({ data, worker }: Props) {
     saveState(storage, state);
   }, [storage, state]);
 
-  const kit = useMemo(() => buildKit(data, state.selectedTaskIds), [data, state.selectedTaskIds]);
+  // 레이드 중에는 루트를 계산한 기준의 완료 목표로 세어, 정류장을 체크해도 준비물이 바뀌지 않게 한다.
+  const kitDoneIds = state.spawnPoiId !== null && state.plannedDoneIds ? state.plannedDoneIds : state.doneObjectiveIds;
+  const kit = useMemo(
+    () => buildKit(data, state.selectedTaskIds, kitDoneIds),
+    [data, state.selectedTaskIds, kitDoneIds],
+  );
   const nextIdx = nextStopIndex(state);
   // 지금 기다리는 요청이 실패했으면 그 메시지를 보여 준다. 이전 요청의 오류는 이미 의미가 없다.
   const currentError =

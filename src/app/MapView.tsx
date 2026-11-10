@@ -162,7 +162,7 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
     }
 
     if (!route) {
-      for (const id of candidatePoiIds(data, selectedTaskIds)) {
+      for (const id of candidatePoiIds(data, selectedTaskIds, doneObjectiveIds)) {
         const p = index.pois.get(id);
         if (p) add(p, pin('pin-candidate', 16), [p.label]);
       }
@@ -189,7 +189,7 @@ export function MapView({ data, index, state, nextIdx, error, onPickSpawn, onRes
       const icon = L.divIcon({ className: `pin pin-stop is-${m.state}`, html: m.label, iconSize: [width, size] });
       add(p, icon, lines, m.state === 'next' ? 1000 : m.state === 'done' ? -100 : 0);
     }
-  }, [data, index, route, spawnPoiId, selectedTaskIds, doneIds, nextIdx, showAllExits]);
+  }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, doneIds, nextIdx, showAllExits]);
 
   return (
     <section className="map-col">
