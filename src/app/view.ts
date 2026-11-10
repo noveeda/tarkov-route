@@ -212,7 +212,7 @@ export function exitPoisToShow(pois: Poi[], route: QuestRoute | null, showAll: b
 export type MarkerStyle = { cls: string; size: number; z: number };
 
 export function exitMarkerStyle(p: Pick<Poi, 'id' | 'conditional'>, chosenExitId: number | null): MarkerStyle {
-  if (p.id === chosenExitId) return { cls: 'pin-exit is-chosen', size: 24, z: 500 };
+  if (p.id === chosenExitId) return { cls: 'pin-exit is-chosen', size: 24, z: markerZ('chosenExit', true) };
   return { cls: p.conditional ? 'pin-exit is-conditional' : 'pin-exit', size: 20, z: 0 };
 }
 
@@ -298,4 +298,86 @@ export function kitSections(kit: Kit, questName: (taskId: string) => string): Ki
     },
   ];
   return sections.filter((s) => s.rows.length > 0);
+}
+
+// 랜드마크 합치기: 줌이 MERGE_BELOW_ZOOM 미만이면 랜드마크 반경 안의 미션 마커가 MERGE_MIN곳 이상일 때 마커 하나로 합친다.
+// stopIndices: 그 지점의 정류장 번호(0부터). 합친 마커 글자는 루트 전 "리조트 ×33", 루트 뒤 "리조트 4–9"(정류장 번호 범위).
+export const MERGE_MIN = 3;
+export const MERGE_BELOW_ZOOM = 0;
+export type MissionMark = { poiId: number; objectiveId: string; sx: number; sy: number; stopIndices?: number[] };
+export type LandmarkCircle = { name: string; sx: number; sy: number; radius: number };
+export type MergedMark = LandmarkCircle & { label: string; marks: MissionMark[] };
+
+export function mergeLandmarks(
+  marks: MissionMark[],
+  landmarks: LandmarkCircle[],
+  zoom: number,
+): { merged: MergedMark[]; singles: MissionMark[] } {
+  if (zoom >= MERGE_BELOW_ZOOM) return { merged: [], singles: marks };
+  const inside = landmarks.map(() => [] as MissionMark[]);
+  const rest: MissionMark[] = [];
+  for (const m of marks) {
+    const k = landmarks.findIndex((l) => Math.hypot(m.sx - l.sx, m.sy - l.sy) <= l.radius);
+    if (k === -1) rest.push(m);
+    else inside[k].push(m);
+  }
+  const merged: MergedMark[] = [];
+  const singles = [...rest];
+  landmarks.forEach((l, k) => {
+    const ms = inside[k];
+    if (ms.length < MERGE_MIN) {
+      singles.push(...ms);
+      return;
+    }
+    const stops = ms.flatMap((m) => m.stopIndices ?? []).map((i) => i + 1);
+    const lo = Math.min(...stops);
+    const hi = Math.max(...stops);
+    const label = stops.length === 0 ? `${l.name} ×${ms.length}` : lo === hi ? `${l.name} ${lo}` : `${l.name} ${lo}–${hi}`;
+    merged.push({ ...l, label, marks: ms });
+  });
+  singles.sort((a, b) => marks.indexOf(a) - marks.indexOf(b));
+  return { merged, singles };
+}
+
+// 상황별 마커 순서(zIndexOffset). Leaflet은 픽셀 y에 이 값을 더하므로 단계마다 10000씩 띄운다.
+// 루트 전: 스폰 > 미션 > 랜드마크 합친 마커 > 탈출구·맵 이동. 루트 후: 다음 정류장 > 고른 탈출구 > 나머지 정류장 > 다른 후보 > 기타.
+export type MarkerKind =
+  | 'spawn'
+  | 'mission'
+  | 'landmark'
+  | 'exit'
+  | 'transit'
+  | 'nextStop'
+  | 'chosenExit'
+  | 'stop'
+  | 'otherCandidate';
+
+const Z_BEFORE: Partial<Record<MarkerKind, number>> = { spawn: 40000, mission: 30000, landmark: 20000 };
+const Z_AFTER: Partial<Record<MarkerKind, number>> = { nextStop: 50000, chosenExit: 40000, stop: 30000, landmark: 30000, otherCandidate: 20000 };
+
+export function markerZ(kind: MarkerKind, hasRoute: boolean): number {
+  return (hasRoute ? Z_AFTER : Z_BEFORE)[kind] ?? 0;
+}
+
+// 지도(합친 마커 포함)에 그려지는 미션. 루트 전에는 선택한 퀘스트의 아직 안 한 루트 미션, 루트 뒤에는 정류장 미션.
+export function visibleMissionIds(
+  data: Pick<MapData, 'quests'>,
+  route: QuestRoute | null,
+  selectedTaskIds: string[],
+  doneObjectiveIds: string[],
+): Set<string> {
+  if (route) return new Set(route.stops.map((s) => s.objectiveId));
+  const done = new Set(doneObjectiveIds);
+  return new Set(
+    data.quests
+      .filter((q) => selectedTaskIds.includes(q.id))
+      .flatMap((q) => q.objectives)
+      .filter((o) => o.kind === 'route' && !done.has(o.id) && o.candidates.length > 0)
+      .map((o) => o.id),
+  );
+}
+
+// 미션 카드는 그 미션이 지도에서 완전히 빠졌을 때만 닫는다. 마커 모양이 바뀌는 것(후보 → 정류장)으로는 닫지 않는다.
+export function keepCard(card: { objectiveId: string }, visible: Set<string>): boolean {
+  return visible.has(card.objectiveId);
 }

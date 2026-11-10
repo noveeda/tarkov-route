@@ -761,6 +761,21 @@ h4.warn {
   cursor: pointer;
 }
 
+/* 합친 랜드마크 마커("리조트 ×33", "리조트 4–9"). 누르면 그 랜드마크로 확대한다. */
+.pin-landmark {
+  border: 2px solid var(--amber);
+  background: var(--bg);
+  color: var(--amber);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pin-landmark:hover {
+  background: var(--amber);
+  color: var(--bg);
+}
+
 /* 층 버튼: 지도 오른쪽 아래(출처 표기 위). 지금 층과 자동 켬은 앰버로 채운다. */
 .floor-switch {
   position: absolute;

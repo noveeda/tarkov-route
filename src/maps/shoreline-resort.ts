@@ -32,6 +32,19 @@ export const RESORT_LAYERS: Array<{ key: FloorKey; rules: LayerRule[] | null }> 
   },
 ];
 
+// 미션이 몰린 랜드마크. 줌 0 미만에서 반경 안의 미션 마커가 3곳 이상이면 마커 하나로 합친다.
+// 중심은 게임 좌표(x, z), 반경은 m. 중심은 지명 표(SHORELINE_LABELS) 위치, 리조트는 층 격자 범위의 중심이다.
+export type Landmark = { name: string; x: number; z: number; radius: number };
+export const SHORELINE_LANDMARKS: Landmark[] = [
+  { name: '리조트', x: -252.5, z: -117.5, radius: 130 }, // 층 격자 범위가 가로 243 m라 양 끝 건물까지 들도록 130
+  { name: '선착장', x: -338.6, z: 525, radius: 70 },
+  { name: '코티지', x: 128, z: 93, radius: 60 },
+  { name: '기상관측소', x: -496, z: 257, radius: 60 },
+  { name: '주유소', x: -189.3, z: 420, radius: 50 },
+  { name: '늪지대', x: 326, z: -118.5, radius: 60 },
+];
+export const RESORT_LANDMARK = '리조트';
+
 // 지도 그림(Shoreline.svg)의 맨 위 그룹. 지상 그림은 GROUND만, 층 그림은 그 층 그룹만 남긴다(build:floors).
 export const GROUND_SVG_GROUP = 'Ground_Level';
 export const FLOOR_SVG_GROUPS: Record<FloorKey, string> = { U: 'Underground_Level', 1: 'First_Floor', 2: 'Second_Floor', 3: 'Third_Floor' };

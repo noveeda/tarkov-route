@@ -4,11 +4,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GuideData, MapData, Poi } from '../data/types.ts';
 import { gameToSvg } from '../engine/coords.ts';
 import type { FloorKey } from '../engine/layered.ts';
-import { floorSvgUrl, GROUND_SVG_URL } from '../maps/shoreline-resort.ts';
+import { floorSvgUrl, GROUND_SVG_URL, RESORT_LANDMARK, SHORELINE_LANDMARKS } from '../maps/shoreline-resort.ts';
 import { SHORELINE, SHORELINE_LABELS, SHORELINE_TRANSIT_LABEL_LEFT } from '../maps/shoreline.ts';
 import { FloorDebug } from './FloorDebug.tsx';
 import { FloorSwitch } from './FloorSwitch.tsx';
 import {
+  autoFloor,
   chooseFloor,
   FLOOR_AUTO_KEY,
   legSegments,
@@ -30,13 +31,19 @@ import {
   candidateObjectives,
   exitMarkerStyle,
   exitPoisToShow,
+  keepCard,
   legStates,
+  markerZ,
+  MERGE_BELOW_ZOOM,
+  mergeLandmarks,
   otherCandidates,
   stopMarkers,
   transitLabel,
   transitTipLines,
+  visibleMissionIds,
   type DataIndex,
   type LegState,
+  type MissionMark,
 } from './view.ts';
 
 type Props = {
@@ -64,6 +71,8 @@ const CLOSE_DELAY_MS = 300; // 마커에서 마우스를 떼고 카드가 닫히
 
 // SVG (sx, sy) ↔ Leaflet [lat, lng] = [viewBox.height − sy, sx]
 const latLng = (p: { sx: number; sy: number }): L.LatLngTuple => [H - p.sy, p.sx];
+
+const LANDMARKS = SHORELINE_LANDMARKS.map((l) => ({ name: l.name, radius: l.radius, ...gameToSvg(SHORELINE, l.x, l.z) }));
 
 // 영역 미션 경계: 앰버 1px 점선 테두리, 채움 투명도 0.08.
 const AREA_STYLE: L.PolylineOptions = { color: '#e0a526', weight: 1, dashArray: '4 4', fillColor: '#e0a526', fillOpacity: 0.08, interactive: false };
@@ -134,11 +143,14 @@ function exitTip(p: Poi): HTMLElement {
 }
 
 // 지명 글자. 데이터 문자열(탈출구 이름)도 들어오므로 textContent로만 넣는다. 클릭은 지도로 통과한다.
-function nameLabel(text: string, cls: string, at: L.LatLngTuple): L.Marker {
+// tipEl을 주면(탈출구·맵 이동 이름) 마커가 가려져도 이름에서 같은 툴팁을 볼 수 있다.
+function nameLabel(text: string, cls: string, at: L.LatLngTuple, tipEl?: HTMLElement): L.Marker {
   const el = document.createElement('span');
   el.textContent = text;
   const icon = L.divIcon({ className: `map-label ${cls}`, html: el, iconSize: [0, 0] });
-  return L.marker(at, { icon, interactive: false, keyboard: false, pane: LABEL_PANE });
+  const m = L.marker(at, { icon, interactive: tipEl !== undefined, keyboard: false, pane: LABEL_PANE });
+  if (tipEl) m.bindTooltip(tipEl, { direction: 'top', className: 'tip' });
+  return m;
 }
 
 // 미션 카드: 마커에 올리면 열리고(떼면 0.3초 뒤 닫힘), 클릭하면 고정된다.
@@ -164,6 +176,8 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
     }
   });
   const [floorChoice, setFloorChoice] = useState<FloorChoice>({ manual: null, key: null });
+  // 줌 0 미만이면 랜드마크 마커를 합친다.
+  const [merging, setMerging] = useState(false);
   const [showAllExits, setShowAllExits] = useState(false);
   const [card, setCard] = useState<CardTarget | null>(null);
   const [cardPos, setCardPos] = useState<{ left: number; top: number } | null>(null);
@@ -236,6 +250,9 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
     // 지도 빈 곳 클릭은 고정을 푼다(마커 클릭은 지도로 올라오지 않는다).
     map.on('click', () => cardActions.current.close());
     map.on('move zoom resize', () => setViewTick((t) => t + 1));
+    const onZoom = () => setMerging(map.getZoom() < MERGE_BELOW_ZOOM);
+    map.on('zoomend', onZoom);
+    onZoom();
     layerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
     // 세로 ↔ 가로 배치가 바뀌거나 지도 칸 크기가 바뀌면 Leaflet에 알린다(창 크기 변화만으로는 다 잡히지 않는다).
@@ -256,9 +273,28 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
   const floor: FloorKey = hasFloors ? shownFloor(floorAuto, floorChoice, route, nextIdx) : '1';
   const pickFloor = (key: FloorKey) => setFloorChoice(chooseFloor(key, route, nextIdx));
   const pickFloorRef = useRef(pickFloor);
+  // 합친 랜드마크 마커를 누르면 그 랜드마크로 확대한다. 리조트는 루트가 있으면 다음 정류장 층으로 맞춘다.
+  const zoomToLandmark = (l: { name: string; sx: number; sy: number; radius: number }) => {
+    mapRef.current?.flyToBounds([
+      latLng({ sx: l.sx - l.radius, sy: l.sy + l.radius }),
+      latLng({ sx: l.sx + l.radius, sy: l.sy - l.radius }),
+    ]);
+    if (l.name === RESORT_LANDMARK && route && hasFloors) setFloorChoice(chooseFloor(autoFloor(route, nextIdx), route, nextIdx));
+  };
+  const landmarkRef = useRef(zoomToLandmark);
   useEffect(() => {
     pickFloorRef.current = pickFloor;
+    landmarkRef.current = zoomToLandmark;
   });
+  // 고정 카드는 그 미션이 지도(합친 마커 포함)에서 완전히 빠졌을 때만 닫는다.
+  const visibleMissions = useMemo(
+    () => visibleMissionIds(data, route, selectedTaskIds, doneObjectiveIds),
+    [data, route, selectedTaskIds, doneObjectiveIds],
+  );
+  useEffect(() => {
+    const c = cardStateRef.current;
+    if (c && !keepCard(c, visibleMissions)) cardActions.current.close();
+  }, [visibleMissions]);
   const toggleFloorAuto = () => {
     const next = !floorAuto;
     // 자동을 끄면 지금 보이는 층에 머문다.
@@ -294,6 +330,25 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
     const layer = layerRef.current;
     if (!layer) return;
     layer.clearLayers();
+    const hasRoute = route !== null;
+    // 미션 마커(후보·정류장). 줌 0 미만이면 랜드마크 반경 안에 3곳 이상 몰린 마커를 하나로 합친다.
+    const missionMarks: MissionMark[] = [];
+    const drawMission = new Map<MissionMark, () => void>();
+    const queueMission = (mark: MissionMark, draw: () => void) => {
+      missionMarks.push(mark);
+      drawMission.set(mark, draw);
+    };
+    const flushMissions = () => {
+      const { merged, singles } = mergeLandmarks(missionMarks, LANDMARKS, merging ? MERGE_BELOW_ZOOM - 1 : MERGE_BELOW_ZOOM);
+      for (const m of singles) drawMission.get(m)!();
+      for (const g of merged) {
+        const icon = L.divIcon({ className: 'pin pin-landmark', html: g.label, iconSize: [g.label.length * 9 + 14, 22] });
+        // 합친 마커에는 여러 층의 미션이 들어 있으므로 흐리게 하지 않는다.
+        L.marker(latLng(g), { icon, zIndexOffset: markerZ('landmark', hasRoute), keyboard: false })
+          .on('click', () => landmarkRef.current(g))
+          .addTo(layer);
+      }
+    };
     // 층이 있으면 지금 층이 아닌 마커는 흐리게 둔다(지상 소속 = '1').
     const dim = (f: FloorKey) => (hasFloors ? markerOpacity(f, floor) : 1);
     const add = (p: { sx: number; sy: number }, icon: L.DivIcon, lines: string[] | HTMLElement, z = 0, f: FloorKey = '1') => {
@@ -317,7 +372,8 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
       L.polygon(a.outline.map(latLng), { ...AREA_STYLE, opacity: o, fillOpacity: (AREA_STYLE.fillOpacity ?? 0) * o }).addTo(layer);
     }
 
-    if (hasFloors) {
+    // 랜드마크를 합치는 줌에서는 리조트가 작아 계단·잠긴 문·계단 표시가 합친 마커를 가리므로 그리지 않는다.
+    if (hasFloors && !merging) {
       // 지금 층의 계단(툴팁: 이어진 다른 층)과 잠긴 문(툴팁: 열쇠).
       for (const s of index.stairs) {
         const c = s.centers[floor];
@@ -328,40 +384,45 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
 
     // 맵 이동은 루트와 상관없이 늘 보인다. 루트 후보가 아니다.
     for (const t of data.transits) {
-      add(t, pin('pin-transit', 20, TRANSIT_HTML), transitTipLines(t));
+      add(t, pin('pin-transit', 20, TRANSIT_HTML), transitTipLines(t), markerZ('transit', hasRoute));
       const cls = SHORELINE_TRANSIT_LABEL_LEFT.has(t.id) ? 'is-transit is-left' : 'is-transit';
-      nameLabel(transitLabel(t), cls, latLng(t)).setOpacity(dim('1')).addTo(layer);
+      nameLabel(transitLabel(t), cls, latLng(t), tip(transitTipLines(t))).setOpacity(dim('1')).addTo(layer);
     }
 
     // 루트가 있으면 고른 탈출구만 보인다. "모든 탈출구"를 켜면 나머지도 작게 보인다.
     for (const p of exitPoisToShow(data.pois, route, showAllExits)) {
       const s = exitMarkerStyle(p, route?.exitPoiId ?? null);
       add(p, pin(s.cls, s.size, EXIT_HTML), exitTip(p), s.z);
-      nameLabel(p.label, p.conditional ? 'is-exit is-conditional' : 'is-exit', latLng(p)).setOpacity(dim('1')).addTo(layer);
+      nameLabel(p.label, p.conditional ? 'is-exit is-conditional' : 'is-exit', latLng(p), exitTip(p)).setOpacity(dim('1')).addTo(layer);
     }
 
     if (spawnPoiId === null) {
       for (const p of data.pois) {
         if (p.kind !== 'spawn') continue;
-        add(p, pin('pin-spawn', 16), [p.label]).on('click', () => pickRef.current(p.id));
+        add(p, pin('pin-spawn', 16), [p.label], markerZ('spawn', false)).on('click', () => pickRef.current(p.id));
       }
     } else {
       const spawn = index.pois.get(spawnPoiId);
-      if (spawn) add(spawn, pin('pin-start', 22, 'S'), [`스폰 · ${spawn.label}`], 400);
+      if (spawn) add(spawn, pin('pin-start', 22, 'S'), [`스폰 · ${spawn.label}`], markerZ('spawn', hasRoute));
     }
 
     if (!route) {
       for (const [id, objectiveId] of candidateObjectives(data, selectedTaskIds, doneObjectiveIds)) {
         const p = index.pois.get(id);
-        if (p) addMission(p, pin('pin-candidate', 16), objectiveId);
+        if (p) queueMission({ poiId: p.id, objectiveId, sx: p.sx, sy: p.sy }, () => addMission(p, pin('pin-candidate', 16), objectiveId, markerZ('mission', false)));
       }
+      flushMissions();
       return;
     }
 
     // 루트가 고르지 않은 후보 지점은 번호 없이 흐리게 둔다(설계 6.3).
     for (const c of otherCandidates(route, index.objectives)) {
       const p = index.pois.get(c.poiId);
-      if (p) addMission(p, pin('pin-candidate is-other', 10), c.objectiveId, -200);
+      if (p) {
+        queueMission({ poiId: p.id, objectiveId: c.objectiveId, sx: p.sx, sy: p.sy }, () =>
+          addMission(p, pin('pin-candidate is-other', 10), c.objectiveId, markerZ('otherCandidate', true)),
+        );
+      }
     }
 
     const states = legStates(route, nextIdx);
@@ -371,13 +432,13 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
         const style = !hasFloors || seg.floor === floor ? LEG_STYLE[states[k]] : { ...LEG_STYLE[states[k]], ...OTHER_FLOOR_LEG };
         L.polyline(seg.points.map(latLng), { ...style, interactive: false }).addTo(layer);
       }
-      if (!hasFloors || states[k] === 'passed') return;
+      if (!hasFloors || merging || states[k] === 'passed') return;
       // 이 층에서 계단으로 층을 바꾸는 곳: "↑ 3층". 누르면 그 층으로 바꾼다.
       for (const step of stairSteps(leg, index.stairs)) {
         if (step.from !== floor) continue;
         const text = stairBadge(step);
         const icon = L.divIcon({ className: 'pin pin-stairstep', html: text, iconSize: [text.length * 9 + 10, 20] });
-        L.marker(latLng(step.at), { icon, zIndexOffset: 900, keyboard: false })
+        L.marker(latLng(step.at), { icon, zIndexOffset: markerZ('stop', true), keyboard: false })
           .on('click', () => pickFloorRef.current(step.to))
           .addTo(layer);
       }
@@ -393,9 +454,13 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
       const i = m.indices.find((k) => k === nextIdx) ?? m.indices[0];
       // 정류장의 층은 루트가 실제로 둔 층(그 정류장으로 가는 구간의 끝점)이다.
       const f = route.legs[i]?.at(-1)?.floor ?? poiFloor(p);
-      addMission(p, icon, route.stops[i].objectiveId, m.state === 'next' ? 1000 : m.state === 'done' ? -100 : 0, f);
+      const z = markerZ(m.state === 'next' ? 'nextStop' : 'stop', true) - (m.state === 'done' ? 1000 : 0);
+      queueMission({ poiId: p.id, objectiveId: route.stops[i].objectiveId, sx: p.sx, sy: p.sy, stopIndices: m.indices }, () =>
+        addMission(p, icon, route.stops[i].objectiveId, z, f),
+      );
     }
-  }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, doneIds, nextIdx, showAllExits, floor, hasFloors]);
+    flushMissions();
+  }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, doneIds, nextIdx, showAllExits, floor, hasFloors, merging]);
 
   const content = useMemo(
     () => (card ? cardContent(card.objectiveId, guides, index, route, card.poiId) : null),
