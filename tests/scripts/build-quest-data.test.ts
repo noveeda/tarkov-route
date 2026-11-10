@@ -1,0 +1,272 @@
+// tests/scripts/build-quest-data.test.ts
+import { buildMapData, clusterPoints, curatedTableMismatches, readBundle } from '../../scripts/build-quest-data';
+import type { Objective, Poi } from '../../src/data/types';
+
+const loadFixtureBundle = () => readBundle('tests/fixtures/tarkovdev');
+const data = buildMapData(loadFixtureBundle());
+
+function objective(id: string): Objective {
+  const found = data.quests.flatMap((q) => q.objectives).find((o) => o.id === id);
+  if (!found) throw new Error(`목표 없음: ${id}`);
+  return found;
+}
+
+function poi(id: number): Poi {
+  return data.pois[id];
+}
+
+test('쇼어라인 관련 퀘스트만', () => {
+  expect(data.quests.map(q => q.id).sort()).toEqual(['A', 'B', 'C', 'E']);
+});
+
+const exits = () => data.pois.filter(p => p.kind === 'exit');
+const exit = (key: string) => {
+  const found = exits().find((p) => p.exitKey === key);
+  if (!found) throw new Error(`탈출구 없음: ${key}`);
+  return found;
+};
+
+test('PMC 플레이어 스폰 3개를 20m 안끼리 묶어 스폰 지점 2개, PMC/shared 탈출구 9개', () => {
+  expect(data.pois.filter(p => p.kind === 'spawn')).toHaveLength(2);
+  expect(exits().map(p => p.conditional)).toEqual([true, true, true, true, true, true, false, true, true]);
+});
+
+test('지금 게임에 없는 탈출구(Alpinist, Rock Passage, CCP Temporary)는 지점으로 만들지 않는다', () => {
+  const keys = exits().map((p) => p.exitKey);
+  for (const key of ['Alpinist', 'Rock Passage', 'CCP Temporary']) expect(keys).not.toContain(key);
+});
+
+test('조건부 탈출구의 이유', () => {
+  expect(exits().map(p => [p.exitKey, p.conditionReason])).toEqual([
+    ['Shared Gate', '스위치 필요'],
+    ['Smugglers_Trail_coop', '협동 탈출 (스캐브 + PMC)'], // 조건 표가 자동 문구("협동 탈출(스캐브 필요)")를 대신한다
+    ['RedRebel_alp', 'Red Rebel 아이스 픽 + 파라코드 · 방탄조끼 미장착'], // Climber's Trail
+    ['Paid Gate', '스위치 필요 · 통행료: 20,000 루블'], // 화폐는 금액과 화폐 이름
+    ['Bunker', '통행료: 가스 분석기 ×1'], // 그 밖의 아이템은 이름과 개수
+    ['Pier Boat', '확률 개방 (초록 신호탄 = 열림)'],
+    ['Tunnel', undefined], // 조건 없음
+    // 원본에 통행료(20,000 루블)가 있어도 조건 표의 문구만 쓴다
+    ['Shorl_V-Ex', '1인당 5,000루블 (최대 5명, 스캐브 카르마에 따라 변동) · 1회용'],
+    ['shoreline_secret_heartbeat', 'Heartbeat 암호 쪽지 필요'], // Mountain Bunker. 원본 통행료(가스 분석기) 대신
+  ]);
+  expect(exit('Tunnel')).not.toHaveProperty('conditionReason');
+});
+
+describe('맵 이동', () => {
+  test('트랜짓은 지점이 아니라 따로 둔다: 이동할 맵의 한국어 이름, 좌표, 층', () => {
+    expect(data.transits).toEqual([
+      {
+        id: '24', sx: 87.22, sy: 200.85, floor: '지상', target: '등대',
+        condition: '레이드 시작 1분 후 · 등대로 가는 길 탈출구 앞',
+      },
+      // 조건 표에 없는 맵이면 condition이 없다. y -9.83이고 서관 지하 범위 안 → 지하
+      { id: '43', sx: 699.13, sy: 332.07, floor: '지하', target: '세관' },
+    ]);
+  });
+
+  test('이동할 맵이 maps.json에 없으면 빌드를 멈춘다', () => {
+    const raw = loadFixtureBundle();
+    raw.maps.data.maps['5704e554d2720bac5b8b456e'].transits![0].map = 'missing';
+    expect(() => buildMapData(raw)).toThrow(/트랜짓 24.*missing/);
+  });
+});
+
+describe('조건 표와 원본 맞춰 보기', () => {
+  test('표에만 있는 키, 표에 없는 PMC 탈출구, 조건 표에 없는 맵 이동을 모두 알린다', () => {
+    // 픽스처는 일부러 어긋난다: 가짜 탈출구(Shared Gate 등)와 세관 트랜짓이 표에 없고, 실제 탈출구 3개가 원본에 없다.
+    expect(curatedTableMismatches(loadFixtureBundle())).toEqual([
+      '표에 있는 탈출구가 원본에 없음: Lighthouse_pass',
+      '표에 있는 탈출구가 원본에 없음: Road to Customs',
+      '표에 있는 탈출구가 원본에 없음: Road_at_railbridge',
+      '표에 없는 탈출구: Shared Gate',
+      '표에 없는 탈출구: Paid Gate',
+      '표에 없는 탈출구: Bunker',
+      '조건 표에 없는 맵 이동: 43 → customs',
+    ]);
+  });
+
+  test('조건 없는 탈출구에 원본 조건이 생기면 알린다', () => {
+    const raw = loadFixtureBundle();
+    const tunnel = raw.maps.data.maps['5704e554d2720bac5b8b456e'].extracts.find((e) => e.name === 'Tunnel')!;
+    tunnel.switches = [{ id: 'sw' }];
+    expect(curatedTableMismatches(raw)).toContain('조건 없는 탈출구에 원본 조건(스위치·통행료)이 생김: Tunnel');
+  });
+});
+
+test('지점 번호는 스폰 → 목표 후보 → 탈출구 순서로 0부터', () => {
+  expect(data.pois.map(p => p.id)).toEqual(data.pois.map((_, i) => i));
+  const kinds = data.pois.map(p => p.kind);
+  expect(kinds.indexOf('objective')).toBeGreaterThan(kinds.lastIndexOf('spawn'));
+  expect(kinds.indexOf('exit')).toBeGreaterThan(kinds.lastIndexOf('objective'));
+});
+
+test('중복 zone은 후보 1개로 합친다', () => {
+  expect(objective('oA1').candidates).toHaveLength(1);
+});
+
+test('possibleLocations는 후보 2개, 열쇠는 한국어 이름의 OR 묶음', () => {
+  const o = objective('oB1');
+  expect(o.candidates).toHaveLength(2);
+  expect(o.keys).toEqual([['열쇠1', '열쇠2']]);
+});
+
+test('목표 분류', () => {
+  expect(objective('oA1').kind).toBe('route');
+  expect(objective('oB2').kind).toBe('offRaid');
+  const extract = objective('oE1');
+  expect(extract.kind).toBe('onTheWay');
+  expect(extract.exitKey).toBe('Alpinist');
+  const give = objective('oE2');
+  expect(give.kind).toBe('offRaid');
+  expect(give.findItems?.[0].fir).toBe(true);
+  expect(give.findItems).toEqual([{ id: 'i1', name: '가스 분석기', count: 2, fir: true }]);
+});
+
+test('한국어 번역과 영어 대체', () => {
+  const quest = (id: string) => data.quests.find((q) => q.id === id);
+  expect(quest('A')?.name).toBe('퀘스트 A');
+  expect(quest('C')?.name).toBe('Quest C');
+  expect(quest('A')?.trader).toBe('프라퍼');
+  expect(objective('oA1').description).toBe('A 지점 방문');
+  expect(exits().map(p => p.label)).toEqual([
+    'Shared Gate (EN)', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate', 'Bunker', 'Pier Boat', '터널', 'Shorl_V-Ex',
+    'shoreline_secret_heartbeat',
+  ]);
+});
+
+test('층 표시', () => {
+  const floorOf = (o: Objective) => o.candidates.map((id) => poi(id).floor);
+  expect(floorOf(objective('oA1'))).toEqual(['3층']); // y = 3
+  // y = 0 → 2층, y = -10이고 서관 지하 범위(x -237~-137, z -104~-68) 안 → 지하
+  expect(floorOf(objective('oB1'))).toEqual(['2층', '지하']);
+  expect(floorOf(objective('oC1'))).toEqual(['지상']); // y = -48, 지하 범위 밖
+  expect(poi(1).floor).toBe('지상'); // 스폰 y = -55, 지하 범위 밖
+  expect(exit('RedRebel_alp').floor).toBe('지상'); // y = -3, 지하 범위 밖
+});
+
+test('다른 맵 전용 목표는 빼고 개수만 센다', () => {
+  const c = data.quests.find((q) => q.id === 'C');
+  expect(c?.objectives.map((o) => o.id)).toEqual(['oC1']);
+  expect(c?.otherMapObjectives).toBe(1);
+  // maps가 비었거나 없는 목표는 남긴다
+  expect(objective('oB2').type).toBe('giveQuestItem');
+  expect(objective('oE2').type).toBe('giveItem');
+  expect(data.quests.find((q) => q.id === 'E')?.otherMapObjectives).toBe(0);
+});
+
+test('퀘스트를 주는 트레이더의 우호도 레벨과 평판 조건만 담는다', () => {
+  const quest = (id: string) => data.quests.find((q) => q.id === id)!;
+  expect(quest('A').loyaltyLevel).toBe(2);
+  // 다른 트레이더(T2 LL4) 조건은 뺀다
+  expect(quest('B').loyaltyLevel).toBe(3);
+  expect(quest('B').reputation).toEqual({ compare: '>=', value: 0.2 });
+  // 펜스의 음수 평판 퀘스트처럼 비교가 "이하"인 조건도 그대로 둔다
+  expect(quest('E')).not.toHaveProperty('loyaltyLevel');
+  expect(quest('E').reputation).toEqual({ compare: '<=', value: -1 });
+  expect(quest('C')).not.toHaveProperty('loyaltyLevel');
+  expect(quest('C')).not.toHaveProperty('reputation');
+  expect(quest('A')).not.toHaveProperty('reputation');
+});
+
+describe('트레이더 조건이 원본에서 바뀌면 빌드를 멈춘다', () => {
+  type Req = { id: string; requirementType: string; compareMethod: string; value: number; trader: string };
+  const buildWith = (reqs: Req[]) => {
+    const raw = loadFixtureBundle();
+    raw.tasks.data.tasks.B.traderRequirements = reqs;
+    return () => buildMapData(raw);
+  };
+  const req = (requirementType: string, compareMethod: string, value = 1): Req =>
+    ({ id: 'r', requirementType, compareMethod, value, trader: 'T1' });
+
+  test('모르는 비교', () => {
+    expect(buildWith([req('reputation', '=')])).toThrow(/B: 트레이더 조건 reputation의 비교 = /);
+  });
+  test('"이상"이 아닌 LL 조건', () => {
+    expect(buildWith([req('level', '<')])).toThrow(/B: 트레이더 조건 level의 비교 < /);
+  });
+  test('모르는 조건 종류', () => {
+    expect(buildWith([req('standing', '>=')])).toThrow(/B: 모르는 트레이더 조건 standing/);
+  });
+  test('같은 종류 조건이 둘', () => {
+    expect(buildWith([req('reputation', '>=', 0.2), req('reputation', '<=', 1)])).toThrow(/B: 트레이더 조건 reputation이 2개/);
+  });
+  test('다른 트레이더 조건은 따지지 않는다', () => {
+    expect(buildWith([{ ...req('standing', '='), trader: 'T2' }])).not.toThrow();
+  });
+});
+
+test('좌표는 gameToSvg 값을 그대로 저장한다', () => {
+  // SHORELINE bounds[0] = [504, -415] → sx = 504 - x, sy = z + 415
+  expect(poi(0)).toMatchObject({ kind: 'spawn', sx: 304, sy: 215 }); // s2 (200, -200)
+  expect(poi(objective('oA1').candidates[0])).toMatchObject({ kind: 'objective', sx: 504, sy: 415 });
+});
+
+describe('스폰 묶기', () => {
+  const spawns = () => data.pois.filter((p) => p.kind === 'spawn');
+
+  test('20m 안의 스폰은 무리의 중심 한 지점으로, 멤버 수와 멤버 위치를 함께 둔다', () => {
+    // s1 (-100, 100)과 s5 (-110, 100)은 10m 떨어져 한 무리, s2 (200, -200)는 혼자다.
+    expect(spawns().map((p) => p.members)).toEqual([1, 2]);
+    expect(spawns()[1]).toMatchObject({ sx: 609, sy: 515, floor: '지상' }); // 중심 (-105, 100)
+    expect(spawns()[1].memberPoints).toEqual([{ sx: 604, sy: 515 }, { sx: 614, sy: 515 }]);
+    expect(spawns()[0].memberPoints).toEqual([{ sx: 304, sy: 215 }]);
+  });
+
+  test('번호는 중심의 sy, 다음 sx 순서', () => {
+    expect(spawns().map((p) => p.label)).toEqual(['스폰 1', '스폰 2']);
+  });
+
+  test('단일 연결: 이웃끼리만 20m 안이어도 한 무리', () => {
+    const at = (x: number, z: number) => ({ x, y: 0, z });
+    // 0-1, 1-2는 15m, 0-2는 30m. 3은 2에서 21m.
+    expect(clusterPoints([at(0, 0), at(15, 0), at(30, 0), at(51, 0)], 20)).toEqual([[0, 1, 2], [3]]);
+    // 경계 20m는 묶는다. 무리 안 순서는 원래 순서.
+    expect(clusterPoints([at(20, 0), at(100, 0), at(0, 0)], 20)).toEqual([[0, 2], [1]]);
+  });
+});
+
+test('탈출구는 원본 이름 키를 exitKey로 갖는다', () => {
+  expect(exits().map(p => p.exitKey)).toEqual([
+    'Shared Gate', 'Smugglers_Trail_coop', 'RedRebel_alp', 'Paid Gate', 'Bunker', 'Pier Boat', 'Tunnel', 'Shorl_V-Ex',
+    'shoreline_secret_heartbeat',
+  ]);
+});
+
+test('마커 아이템과 사격 조건', () => {
+  expect(objective('oC1').markerItem).toEqual({ id: 'm1', name: '표식기', count: 1 });
+  expect(objective('oC1').optional).toBe(true);
+  expect(objective('oE3').kind).toBe('onTheWay');
+  expect(objective('oE3').shoot).toEqual({
+    // 사격 대상 표가 한국어 사전보다 먼저다(Marksman: 사전 "저격수" → 표 "저격 스캐브").
+    targets: ['스캐브', '저격 스캐브', 'Boss Y', 'bossX'],
+    count: 10,
+    weapons: ['AKM'],
+    wearing: [['UNTAR']],
+    zoneNames: [],
+  });
+});
+
+test('사격 대상 이름은 대상 표 → 한국어 사전 → 영어 → 키 순서', () => {
+  expect(objective('oE4').shoot?.targets).toEqual([
+    '아무 적', // 사전은 "아무 지역"
+    'PMC', // 사전은 "아무 PMC 대원"
+    'USEC',
+    'BEAR', // 사전은 "BEAR 대원"
+    '레이더', // 사전은 "스캐브"
+    '스톰트루퍼', // 사전은 키 그대로
+    '나이트', // 사전은 영어 "Knight"
+    '르샬라 경호원', // 사전에 없음
+    'The Wedge', // 한국어 이름이 없어 게임 영어 이름 그대로
+  ]);
+});
+
+test('목표 지점 이름은 "퀘스트 이름 · 목표 설명"', () => {
+  const labels = (id: string) => objective(id).candidates.map((c) => poi(c).label);
+  expect(labels('oA1')).toEqual(['퀘스트 A · A 지점 방문']);
+  expect(labels('oB1')).toEqual(['퀘스트 B · 의료 기록 찾기', '퀘스트 B · 의료 기록 찾기']);
+});
+
+test('출처와 맵 id', () => {
+  expect(data.mapId).toBe('shoreline');
+  expect(data.source).toBe('json.tarkov.dev/regular');
+});

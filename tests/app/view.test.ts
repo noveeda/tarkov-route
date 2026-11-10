@@ -1,0 +1,481 @@
+// tests/app/view.test.ts
+import type { Compare, MapData, Objective, Poi, Quest } from '../../src/data/types';
+import type { QuestRoute } from '../../src/engine/questRoute';
+import { reducer, type AppState } from '../../src/app/state';
+import {
+  buildIndex,
+  candidatePoiIds,
+  currentLegIndex,
+  exitMarkerStyle,
+  exitPoisToShow,
+  floorText,
+  kitQuestLine,
+  kitSections,
+  legStates,
+  needsReplan,
+  nextLegMeters,
+  objectiveGroups,
+  objectiveProgress,
+  otherCandidates,
+  planRequest,
+  polylineMeters,
+  questCompletion,
+  questList,
+  questMetaText,
+  stopMarkers,
+  stopNumber,
+  transitLabel,
+  transitTipLines,
+} from '../../src/app/view';
+
+function obj(id: string, taskId: string, kind: Objective['kind'], over: Partial<Objective> = {}): Objective {
+  return { id, taskId, type: 'visit', kind, description: id, optional: false, candidates: [], keys: [], ...over };
+}
+
+function quest(id: string, name: string, objectives: Objective[] = [], otherMapObjectives = 0): Quest {
+  return { id, name, trader: 'Prapor', minPlayerLevel: 1, kappa: false, wikiLink: '', objectives, otherMapObjectives };
+}
+
+// 구간 길이: 스폰→1 = 3, 1→2 = 4, 2→탈출 = 5.
+function route(over: Partial<QuestRoute> = {}): QuestRoute {
+  return {
+    spawnPoiId: 0,
+    stops: [
+      { objectiveId: 'a', taskId: 't1', poiId: 10, approx: false },
+      { objectiveId: 'b', taskId: 't1', poiId: 11, approx: true },
+    ],
+    exitPoiId: 99,
+    exitRestricted: false,
+    exitRestrictionMissing: false,
+    legs: [
+      [{ sx: 0, sy: 0 }, { sx: 3, sy: 0 }],
+      [{ sx: 3, sy: 0 }, { sx: 3, sy: 4 }],
+      [{ sx: 3, sy: 4 }, { sx: 6, sy: 8 }],
+    ],
+    totalMeters: 12,
+    onTheWay: [],
+    offRaid: [],
+    unreachable: [],
+    ...over,
+  };
+}
+
+function state(over: Partial<AppState> = {}): AppState {
+  return {
+    selectedTaskIds: [],
+    spawnPoiId: null,
+    doneObjectiveIds: [],
+    completedTaskIds: [],
+    route: null,
+    pendingRequestId: null,
+    search: '',
+    plannedTaskIds: null,
+    plannedDoneIds: null,
+    ...over,
+  };
+}
+
+describe('questList', () => {
+  const qs = [quest('1', 'Spa Tour'), quest('2', '구급차 확인'), quest('3', 'Spa Tour 2'), quest('4', 'Bad Rep')];
+
+  it('keeps data order when nothing is searched or completed', () => {
+    expect(questList(qs, '', []).map((q) => q.id)).toEqual(['1', '2', '3', '4']);
+  });
+
+  it('matches part of the name, ignoring case and surrounding spaces', () => {
+    expect(questList(qs, '  spa ', []).map((q) => q.id)).toEqual(['1', '3']);
+    expect(questList(qs, '구급', []).map((q) => q.id)).toEqual(['2']);
+  });
+
+  it('moves completed quests to the bottom', () => {
+    expect(questList(qs, '', ['1', '3']).map((q) => q.id)).toEqual(['2', '4', '1', '3']);
+  });
+});
+
+describe('questMetaText', () => {
+  const objs = [obj('o1', '1', 'route'), obj('o2', '1', 'offRaid'), obj('o3', '1', 'onTheWay')];
+
+  it('shows trader, loyalty level, player level and mission count', () => {
+    const q = { ...quest('1', 'A', objs), minPlayerLevel: 5, loyaltyLevel: 2 };
+    expect(questMetaText(q)).toBe('Prapor LL2 · Lv5 · 미션 3개');
+  });
+
+  it('omits LL when the quest has no loyalty requirement', () => {
+    expect(questMetaText(quest('1', 'A', objs))).toBe('Prapor · Lv1 · 미션 3개');
+  });
+
+  it('appends the reputation requirement with its comparison', () => {
+    const q = (compare: Compare, value: number) => ({ ...quest('1', 'A', objs), reputation: { compare, value } });
+    expect(questMetaText({ ...q('>=', 0.2), loyaltyLevel: 3 })).toBe('Prapor LL3 · Lv1 · 미션 3개 · 평판 ≥ 0.2');
+    expect(questMetaText(q('<=', -1))).toBe('Prapor · Lv1 · 미션 3개 · 평판 ≤ -1');
+    expect(questMetaText(q('<', -1))).toBe('Prapor · Lv1 · 미션 3개 · 평판 < -1');
+    expect(questMetaText(q('>', 0))).toBe('Prapor · Lv1 · 미션 3개 · 평판 > 0');
+  });
+});
+
+describe('labels', () => {
+  it('pads stop numbers and marks approximate locations', () => {
+    expect(stopNumber(0)).toBe('01');
+    expect(stopNumber(11)).toBe('12');
+    expect(floorText('3층', false)).toBe('3층');
+    expect(floorText('지상', true)).toBe('지상 · 근사 위치');
+  });
+});
+
+describe('replanning after restore', () => {
+  const planned = { spawnPoiId: 3, plannedTaskIds: ['t1'], plannedDoneIds: ['a'] };
+
+  it('needs a new request only when a planned spawn has neither a route nor a pending request', () => {
+    expect(needsReplan(state(planned))).toBe(true);
+    expect(needsReplan(state({ ...planned, pendingRequestId: 1 }))).toBe(false);
+    expect(needsReplan(state({ ...planned, route: route() }))).toBe(false);
+    expect(needsReplan(state())).toBe(false);
+  });
+
+  it('cannot re-plan a spawn without the snapshot it was planned from', () => {
+    expect(needsReplan(state({ spawnPoiId: 3 }))).toBe(false);
+    expect(needsReplan(state({ spawnPoiId: 3, plannedTaskIds: ['t1'] }))).toBe(false);
+  });
+
+  it('does not re-plan after recording a selected quest complete mid-raid', () => {
+    const inRaid = state({ ...planned, selectedTaskIds: ['t1', 't2'], route: route() });
+    const s = reducer(inRaid, { type: 'markTaskCompleted', taskId: 't1', objectiveIds: ['a', 'b'] });
+    expect(needsReplan(s)).toBe(false);
+    const last = reducer(s, { type: 'markTaskCompleted', taskId: 't2', objectiveIds: [] });
+    expect(needsReplan(last)).toBe(false);
+    expect(last.route).toBe(inRaid.route);
+  });
+
+  it('does not re-plan when objectives are marked done mid-raid', () => {
+    const inRaid = state({ ...planned, selectedTaskIds: ['t1'], route: route() });
+    const s = reducer(inRaid, { type: 'toggleObjectiveDone', objectiveId: 'b' });
+    expect(needsReplan(s)).toBe(false);
+    expect(s.route).toBe(inRaid.route);
+  });
+
+  it('plans from the snapshot taken at spawn, so the same route comes back after a reload', () => {
+    expect(planRequest(7, 3, ['t1', 't2'], ['a'])).toEqual({
+      type: 'plan',
+      requestId: 7,
+      spawnPoiId: 3,
+      taskIds: ['t1', 't2'],
+      doneObjectiveIds: ['a'],
+    });
+    // 레이드 중에 더 완료해도 복원 뒤 요청은 스폰 때 기준을 그대로 쓴다.
+    const s = reducer(state({ ...planned, selectedTaskIds: ['t1'] }), { type: 'toggleObjectiveDone', objectiveId: 'b' });
+    expect(planRequest(8, s.spawnPoiId!, s.plannedTaskIds!, s.plannedDoneIds!).doneObjectiveIds).toEqual(['a']);
+  });
+});
+
+describe('legs', () => {
+  it('marks legs before the next stop passed, the leg into it current, the rest remaining', () => {
+    expect(legStates(route(), 0)).toEqual(['current', 'remaining', 'remaining']);
+    expect(legStates(route(), 1)).toEqual(['passed', 'current', 'remaining']);
+  });
+
+  it('makes the exit leg current once every stop is done', () => {
+    expect(currentLegIndex(route(), null)).toBe(2);
+    expect(legStates(route(), null)).toEqual(['passed', 'passed', 'current']);
+  });
+
+  it('has no current leg when there is no exit leg', () => {
+    const r = route({ exitPoiId: null, legs: route().legs.slice(0, 2) });
+    expect(currentLegIndex(r, null)).toBeNull();
+    expect(legStates(r, null)).toEqual(['passed', 'passed']);
+    expect(nextLegMeters(r, null)).toBeNull();
+  });
+
+  it('measures the leg into the next stop', () => {
+    expect(polylineMeters([{ sx: 0, sy: 0 }, { sx: 3, sy: 4 }, { sx: 3, sy: 6 }])).toBe(7);
+    expect(nextLegMeters(route(), 0)).toBe(3);
+    expect(nextLegMeters(route(), 1)).toBe(4);
+    expect(nextLegMeters(route(), null)).toBe(5);
+  });
+
+  it('handles a route without legs (spawn could not be placed)', () => {
+    const r = route({ stops: [], legs: [], exitPoiId: null });
+    expect(legStates(r, null)).toEqual([]);
+    expect(nextLegMeters(r, null)).toBeNull();
+  });
+});
+
+describe('stopMarkers', () => {
+  const stops = [
+    { objectiveId: 'a', taskId: 't1', poiId: 10, approx: false },
+    { objectiveId: 'b', taskId: 't1', poiId: 11, approx: false },
+    { objectiveId: 'c', taskId: 't2', poiId: 10, approx: false },
+    { objectiveId: 'd', taskId: 't2', poiId: 12, approx: false },
+  ];
+  const pois = new Map([
+    [10, { sx: 5, sy: 5 }],
+    [11, { sx: 20, sy: 5 }],
+    [12, { sx: 40, sy: 5 }],
+  ]);
+
+  it('numbers stops from 1 and merges stops at the same point', () => {
+    expect(stopMarkers(stops, 0, [], pois)).toEqual([
+      { poiId: 10, indices: [0, 2], label: '1·3', state: 'next' },
+      { poiId: 11, indices: [1], label: '2', state: 'todo' },
+      { poiId: 12, indices: [3], label: '4', state: 'todo' },
+    ]);
+  });
+
+  it('merges different points at the same position, and keeps unknown points apart', () => {
+    const same = new Map([...pois, [12, { sx: 20.3, sy: 4.8 }]]);
+    expect(stopMarkers(stops, 0, [], same).map((m) => m.label)).toEqual(['1·3', '2·4']);
+    expect(stopMarkers(stops, 0, [], new Map()).map((m) => m.label)).toEqual(['1·3', '2', '4']);
+  });
+
+  it('marks a point done only when all its stops are done', () => {
+    const m = stopMarkers(stops, 1, ['a'], pois);
+    expect(m.map((x) => x.state)).toEqual(['todo', 'next', 'todo']);
+    expect(stopMarkers(stops, 3, ['a', 'b', 'c'], pois).map((x) => x.state)).toEqual(['done', 'done', 'next']);
+    expect(stopMarkers(stops, null, ['a', 'b', 'c', 'd'], pois).map((x) => x.state)).toEqual(['done', 'done', 'done']);
+  });
+});
+
+describe('candidatePoiIds', () => {
+  it('lists route candidates of selected quests once', () => {
+    const data = {
+      quests: [
+        quest('t1', 'A', [obj('a', 't1', 'route', { candidates: [5, 6] }), obj('b', 't1', 'onTheWay')]),
+        quest('t2', 'B', [obj('c', 't2', 'route', { candidates: [6, 7] })]),
+        quest('t3', 'C', [obj('d', 't3', 'route', { candidates: [8] })]),
+      ],
+      pois: [],
+    } as unknown as MapData;
+    expect(candidatePoiIds(data, ['t1', 't2'], [])).toEqual([5, 6, 7]);
+    expect(candidatePoiIds(data, [], [])).toEqual([]);
+  });
+
+  it('skips objectives already done, keeping spots another open objective still needs', () => {
+    const data = {
+      quests: [
+        quest('t1', 'A', [obj('a', 't1', 'route', { candidates: [5, 6] })]),
+        quest('t2', 'B', [obj('c', 't2', 'route', { candidates: [6, 7] })]),
+      ],
+      pois: [],
+    } as unknown as MapData;
+    expect(candidatePoiIds(data, ['t1', 't2'], ['a'])).toEqual([6, 7]);
+    expect(candidatePoiIds(data, ['t1', 't2'], ['a', 'c'])).toEqual([]);
+  });
+});
+
+describe('otherCandidates', () => {
+  it('lists the candidates each stop did not choose, once, skipping spots another stop chose', () => {
+    const objectives = new Map([
+      ['a', obj('a', 't1', 'route', { candidates: [10, 20, 21] })],
+      ['b', obj('b', 't1', 'route', { candidates: [11] })],
+      ['c', obj('c', 't2', 'route', { candidates: [30, 10, 31] })],
+    ]);
+    const r = route({
+      stops: [
+        { objectiveId: 'a', taskId: 't1', poiId: 10, approx: false },
+        { objectiveId: 'b', taskId: 't1', poiId: 11, approx: false },
+        { objectiveId: 'c', taskId: 't2', poiId: 31, approx: false },
+      ],
+    });
+    expect(otherCandidates(r, objectives)).toEqual([
+      { poiId: 20, objectiveId: 'a' },
+      { poiId: 21, objectiveId: 'a' },
+      { poiId: 30, objectiveId: 'c' },
+    ]);
+  });
+
+  it('is empty when every stop had a single candidate or the objective is unknown', () => {
+    const objectives = new Map([['a', obj('a', 't1', 'route', { candidates: [10] })]]);
+    expect(otherCandidates(route(), objectives)).toEqual([]);
+  });
+});
+
+describe('objectiveGroups', () => {
+  it('groups objectives as route / on the way / off raid, dropping empty groups', () => {
+    const q = quest('t1', 'A', [
+      obj('w', 't1', 'onTheWay'),
+      obj('r1', 't1', 'route'),
+      obj('g', 't1', 'offRaid', { optional: true }),
+      obj('r2', 't1', 'route'),
+    ]);
+    expect(objectiveGroups(q).map((g) => [g.title, g.objectives.map((o) => o.id)])).toEqual([
+      ['루트', ['r1', 'r2']],
+      ['가는 길에', ['w']],
+      ['레이드 밖', ['g']],
+    ]);
+    expect(objectiveGroups(quest('t2', 'B', [obj('w', 't2', 'onTheWay')])).map((g) => g.title)).toEqual(['가는 길에']);
+    expect(objectiveGroups(quest('t3', 'C'))).toEqual([]);
+  });
+});
+
+describe('objectiveProgress', () => {
+  it('counts done objectives among the route and on-the-way ones', () => {
+    const q = quest('t1', 'A', [
+      obj('r1', 't1', 'route'),
+      obj('r2', 't1', 'route', { optional: true }),
+      obj('w', 't1', 'onTheWay'),
+      obj('g', 't1', 'offRaid'),
+    ]);
+    expect(objectiveProgress(q, [])).toEqual({ done: 0, total: 3 });
+    expect(objectiveProgress(q, ['r2', 'g', 'other'])).toEqual({ done: 1, total: 3 });
+    expect(objectiveProgress(q, ['r1', 'r2', 'w'])).toEqual({ done: 3, total: 3 });
+    expect(objectiveProgress(quest('t2', 'B', [obj('g', 't2', 'offRaid')]), [])).toEqual({ done: 0, total: 0 });
+  });
+});
+
+describe('exitPoisToShow', () => {
+  const p = (id: number, kind: Poi['kind']) => ({ id, kind, sx: 0, sy: 0, floor: '지상', label: `p${id}` }) as Poi;
+  const pois = [p(0, 'spawn'), p(97, 'exit'), p(98, 'exit'), p(99, 'exit')];
+
+  it('shows every exit before a route exists', () => {
+    expect(exitPoisToShow(pois, null, false).map((x) => x.id)).toEqual([97, 98, 99]);
+  });
+
+  it('shows only the chosen exit once a route exists, unless all exits are asked for', () => {
+    expect(exitPoisToShow(pois, route(), false).map((x) => x.id)).toEqual([99]);
+    expect(exitPoisToShow(pois, route(), true).map((x) => x.id)).toEqual([97, 98, 99]);
+    expect(exitPoisToShow(pois, route({ exitPoiId: null }), false)).toEqual([]);
+  });
+});
+
+describe('exitMarkerStyle', () => {
+  it('fills and enlarges the chosen exit above the others, even when it is conditional', () => {
+    expect(exitMarkerStyle({ id: 5, conditional: false }, 5)).toEqual({ cls: 'pin-exit is-chosen', size: 24, z: 500 });
+    expect(exitMarkerStyle({ id: 5, conditional: true }, 5)).toEqual({ cls: 'pin-exit is-chosen', size: 24, z: 500 });
+  });
+
+  it('greys conditional exits and leaves plain exits outlined', () => {
+    expect(exitMarkerStyle({ id: 5, conditional: true }, null)).toEqual({ cls: 'pin-exit is-conditional', size: 20, z: 0 });
+    expect(exitMarkerStyle({ id: 5, conditional: false }, 6)).toEqual({ cls: 'pin-exit', size: 20, z: 0 });
+    expect(exitMarkerStyle({ id: 5 }, null)).toEqual({ cls: 'pin-exit', size: 20, z: 0 });
+  });
+});
+
+describe('transit text', () => {
+  it('picks 로 after no final consonant or ㄹ, 으로 after any other final consonant', () => {
+    expect(transitTipLines({ target: '등대' })).toEqual(['등대로 이동']);
+    expect(transitTipLines({ target: '터미널' })).toEqual(['터미널로 이동']);
+    expect(transitTipLines({ target: '미궁', condition: '조건' })).toEqual(['미궁으로 이동', '조건']);
+    expect(transitTipLines({ target: '쇄빙선' })).toEqual(['쇄빙선으로 이동']);
+    expect(transitTipLines({ target: 'Labs' })).toEqual(['Labs로 이동']); // 한글이 아니면 "로"
+  });
+
+  it('labels the marker with the target map and a chevron', () => {
+    expect(transitLabel({ target: '등대' })).toBe('등대 »');
+  });
+});
+
+describe('questCompletion', () => {
+  const q = quest('t1', 'A', [
+    obj('r', 't1', 'route'),
+    obj('w', 't1', 'onTheWay'),
+    obj('g', 't1', 'offRaid'),
+    obj('opt', 't1', 'route', { optional: true }),
+  ]);
+
+  it('waits until every required in-raid objective is done', () => {
+    expect(questCompletion(q, [])).toEqual({ kind: 'pending' });
+    expect(questCompletion(q, ['r'])).toEqual({ kind: 'pending' });
+  });
+
+  it('ignores off-raid and optional objectives', () => {
+    expect(questCompletion(q, ['r', 'w'])).toEqual({ kind: 'ready' });
+  });
+
+  it('reports other-map objectives instead of allowing completion', () => {
+    const other = { ...q, otherMapObjectives: 2 };
+    expect(questCompletion(other, ['r'])).toEqual({ kind: 'pending' });
+    expect(questCompletion(other, ['r', 'w'])).toEqual({ kind: 'otherMap', remaining: 2 });
+  });
+});
+
+describe('kitQuestLine', () => {
+  it('joins up to three quest names', () => {
+    expect(kitQuestLine(['사냥꾼'])).toEqual({ text: '사냥꾼' });
+    expect(kitQuestLine(['A', 'B', 'C'])).toEqual({ text: 'A · B · C' });
+  });
+
+  it('shortens more than three to the first three and a count, with the full list for the tooltip', () => {
+    expect(kitQuestLine(['A', 'B', 'C', 'D', 'E'])).toEqual({
+      text: 'A · B · C 외 2개',
+      full: '퀘스트 5개\nA\nB\nC\nD\nE',
+    });
+  });
+});
+
+describe('kitSections', () => {
+  const names: Record<string, string> = { t1: '사냥꾼', t2: '등대지기', t3: '셋', t4: '넷', t5: '다섯' };
+
+  it('turns the kit into checklist rows with their quests and drops empty sections', () => {
+    const sections = kitSections(
+      {
+        keys: [
+          { names: ['Key A', 'Key B'], taskIds: ['t1', 't2'] },
+          { names: ['Key C'], taskIds: ['t2'] },
+        ],
+        markers: [{ id: 'm', name: 'MS2000', count: 2, taskIds: ['t1', 't2', 't3', 't4'] }],
+        plants: [{ items: [{ id: 'p', name: 'Plant' }], count: 3, taskIds: ['t1'] }],
+        firItems: [
+          { items: [{ id: 'f', name: 'Salewa' }], count: 1, taskIds: ['t1'] },
+          {
+            items: [{ id: 'd1', name: 'BEAR 군번줄 1' }, { id: 'd2', name: 'BEAR 군번줄 2' }, { id: 'd3', name: 'BEAR 군번줄 3' }],
+            count: 20,
+            taskIds: ['t1', 't2', 't3', 't4', 't5'],
+          },
+          { items: [{ id: 'g1', name: 'Gas' }, { id: 'g2', name: 'Gas 2' }], count: 1, taskIds: ['t1'] },
+        ],
+        shootRules: [{ taskId: 't1', text: '스캐브 5명' }],
+      },
+      (id) => names[id] ?? id,
+    );
+    expect(sections).toEqual([
+      {
+        title: '열쇠',
+        rows: [
+          { id: 'key:Key A|Key B', text: 'Key A 또는 Key B', quests: '사냥꾼 · 등대지기' },
+          { id: 'key:Key C', text: 'Key C', quests: '등대지기' },
+        ],
+      },
+      {
+        title: '마커',
+        // 퀘스트가 넷 이상이면 셋만 적고, 전체 목록은 마우스를 올리면 보이는 설명으로 넘긴다.
+        rows: [
+          {
+            id: 'marker:m',
+            text: 'MS2000 ×2',
+            quests: '사냥꾼 · 등대지기 · 셋 외 1개',
+            detail: '퀘스트 4개\n사냥꾼\n등대지기\n셋\n넷',
+          },
+        ],
+      },
+      { title: '설치 아이템', rows: [{ id: 'plant:p', text: 'Plant ×3', quests: '사냥꾼' }] },
+      {
+        title: 'FIR 획득',
+        rows: [
+          { id: 'fir:f', text: 'Salewa', quests: '사냥꾼' },
+          // 대안 전체도 설명으로 넘긴다. 퀘스트 전체 목록이 함께 있으면 빈 줄로 나눈다.
+          {
+            id: 'fir:d1|d2|d3',
+            text: 'BEAR 군번줄 1 외 2종 중 하나 ×20',
+            quests: '사냥꾼 · 등대지기 · 셋 외 2개',
+            detail: 'BEAR 군번줄 1\nBEAR 군번줄 2\nBEAR 군번줄 3\n\n퀘스트 5개\n사냥꾼\n등대지기\n셋\n넷\n다섯',
+          },
+          { id: 'fir:g1|g2', text: 'Gas 외 1종 중 하나', quests: '사냥꾼', detail: 'Gas\nGas 2' },
+        ],
+      },
+      // 사격 조건도 퀘스트 이름을 문장 앞이 아니라 아래 줄에 적는다.
+      { title: '사격 조건', rows: [{ id: 'shoot:t1:0', text: '스캐브 5명', quests: '사냥꾼' }] },
+    ]);
+  });
+});
+
+describe('buildIndex', () => {
+  it('looks up quests, objectives and points by id', () => {
+    const data = {
+      quests: [quest('t1', 'A', [obj('a', 't1', 'route')])],
+      pois: [{ id: 4, kind: 'exit', sx: 0, sy: 0, floor: '지상', label: 'X' }],
+    } as unknown as MapData;
+    const idx = buildIndex(data);
+    expect(idx.quests.get('t1')?.name).toBe('A');
+    expect(idx.objectives.get('a')?.taskId).toBe('t1');
+    expect(idx.pois.get(4)?.label).toBe('X');
+  });
+});

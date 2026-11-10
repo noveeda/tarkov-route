@@ -18,6 +18,45 @@ export const SHORELINE: MapConfig = {
   viewBox: { width: 1559.5717, height: 1032.4935 },
 };
 
+// 탈출구·맵 이동 조건 표. 출처: EFT Library(eftlibrary.com/map-of-tarkov/shoreline), 2026-11-10 확인.
+// 어떤 탈출구가 있고 조건이 무엇인지는 이 표를 따른다. 위치는 tarkov.dev 원본 그대로다.
+// 원본의 PMC 탈출구·트랜짓은 모두 아래 표 중 하나에 있어야 한다. 어긋나면 build:quests가 멈춘다
+// (원본을 다시 받았을 때 이름이 바뀌거나 새 탈출구가 생긴 경우). EFT Library를 다시 확인하고 표를 고친다.
+
+// 조건 없는 탈출구.
+export const SHORELINE_EXIT_UNCONDITIONAL: ReadonlySet<string> = new Set([
+  'Tunnel',
+  'Lighthouse_pass',
+  'Road to Customs',
+  'Road_at_railbridge',
+]);
+
+// 지금 게임에 없거나 PMC가 쓸 수 없는 탈출구. 지점으로 만들지 않는다. 키는 탈출구 원본 name.
+// Alpinist = Cliff Descent.
+export const SHORELINE_EXIT_EXCLUDED: ReadonlySet<string> = new Set(['Alpinist', 'Rock Passage', 'CCP Temporary']);
+
+// 조건부 탈출구의 조건. 여기 있는 탈출구는 원본(switches, transferItem)에서 만든 이유 대신 이 문구만 쓴다.
+// RedRebel_alp = Climber's Trail, Shorl_V-Ex = Road to North V-Ex, shoreline_secret_heartbeat = Mountain Bunker.
+export const SHORELINE_EXIT_REQUIREMENTS: Record<string, string> = {
+  RedRebel_alp: 'Red Rebel 아이스 픽 + 파라코드 · 방탄조끼 미장착',
+  Smugglers_Trail_coop: '협동 탈출 (스캐브 + PMC)',
+  'Pier Boat': '확률 개방 (초록 신호탄 = 열림)',
+  'Shorl_V-Ex': '1인당 5,000루블 (최대 5명, 스캐브 카르마에 따라 변동) · 1회용',
+  shoreline_secret_heartbeat: 'Heartbeat 암호 쪽지 필요',
+};
+
+// 맵 이동(트랜짓) 조건. 키는 이동할 맵의 tarkov.dev normalizedName.
+export const SHORELINE_TRANSIT_CONDITIONS: Record<string, string> = {
+  lighthouse: '레이드 시작 1분 후 · 등대로 가는 길 탈출구 앞',
+  icebreaker: '레이드 시작 1분 후 · 1인당 Sudak-Tudak 선박 수리 키트 (최대 3명) · 스토리 Boreas 진행으로 해금',
+  'the-labyrinth': '레이드 시작 1분 후 · 1인당 출입 아이템 · 서관 지하, Knossos LLC 시설 키 필요',
+  terminal: '레이드 시작 1분 후, 21:00~06:00 · 항구 인터폰에 출입 아이템 제시 필요',
+};
+
+// 맵 이동 이름을 겹화살표 왼쪽에 둘 트랜짓 id. 나머지는 아래에 둔다.
+// 쇄빙선(51)은 아래에 두면 Pier Boat 표지에 깔린다. 줌 −1, −0.5, 0에서 겹친 넓이로 비교했다(2026-11-10).
+export const SHORELINE_TRANSIT_LABEL_LEFT: ReadonlySet<string> = new Set(['51']);
+
 // 뒤에 오는 규칙이 앞의 규칙을 덮어쓴다. 어떤 규칙에도 칠해지지 않은 칸은 0(통과 불가).
 export const SHORELINE_PAINT_ORDER: LayerRule[] = [
   { ids: ['Base_Terrain'], cost: 10 },
@@ -41,4 +80,31 @@ export const SHORELINE_PAINT_ORDER: LayerRule[] = [
   { ids: ['Small_Buildings', 'Medium_Buildings', 'Large_Buildings', 'Terminal'], cost: 20 },
   { ids: ['Floors-Locked-1', 'Powerline_Towers', 'Mines'], cost: 0 },
   { ids: ['Fences', 'Limit'], cost: 0, strokeWidth: 1.5 },
+];
+
+// 지도 지명 라벨. 위치(게임 x, z)는 tarkov-dev maps.json(MIT)의 Shoreline labels, 한국어 이름은 커뮤니티 통칭.
+// kind: major = 큰 지역, area = 일반 지역, sub = 리조트 안 건물.
+export type MapLabel = { x: number; z: number; text: string; kind: 'major' | 'area' | 'sub' };
+
+export const SHORELINE_LABELS: MapLabel[] = [
+  { x: -258.2, z: -71.2, text: '리조트', kind: 'major' },
+  { x: -215.8, z: 178.4, text: '변전소', kind: 'area' },
+  { x: -189.3, z: 420, text: '주유소', kind: 'area' },
+  { x: -496, z: 257, text: '기상관측소', kind: 'area' },
+  { x: -708.9, z: 93.91, text: '라디오 타워', kind: 'area' },
+  { x: 326, z: -118.5, text: '늪지대', kind: 'area' },
+  { x: 418.4, z: 118, text: '빌리지', kind: 'area' },
+  { x: 288, z: 144, text: '오두막', kind: 'area' },
+  { x: 128, z: 93, text: '코티지', kind: 'area' },
+  { x: -355, z: 188, text: '탱크 다리', kind: 'area' },
+  { x: -338.6, z: 525, text: '선착장', kind: 'area' },
+  { x: 216, z: 424, text: '스캐브 섬', kind: 'area' },
+  { x: -96, z: -6, text: '버스 정류장', kind: 'area' },
+  { x: 52, z: 134, text: '공사장', kind: 'area' },
+  { x: -153, z: -290, text: '벙커', kind: 'area' },
+  { x: -625, z: 484, text: '크레인', kind: 'area' },
+  { x: -622, z: -202, text: '스캐브 농장', kind: 'area' },
+  { x: -171, z: -83, text: '서관', kind: 'sub' },
+  { x: -329, z: -83, text: '동관', kind: 'sub' },
+  { x: -252, z: -146, text: '본관', kind: 'sub' },
 ];

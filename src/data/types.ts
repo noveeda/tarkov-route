@@ -1,0 +1,48 @@
+// quests.json(MapData)의 형식. 빌드 스크립트와 앱이 함께 쓴다.
+
+export type Floor = '지상' | '2층' | '3층' | '지하';
+export type PoiKind = 'spawn' | 'objective' | 'exit';
+export type Poi = {
+  id: number; kind: PoiKind; sx: number; sy: number; floor: Floor; label: string; conditional?: boolean; exitKey?: string;
+  conditionReason?: string;      // 조건부 탈출구의 이유(여러 개면 " · "로 이음). 조건 없는 탈출구에는 없음
+  // 스폰만: 20m 안끼리 묶은 게임 스폰 무리. sx/sy는 멤버의 중심이고, memberPoints는 멤버 각각의 SVG 위치다.
+  members?: number; memberPoints?: Array<{ sx: number; sy: number }>;
+};
+export type ObjectiveKind = 'route' | 'onTheWay' | 'offRaid';
+export type ItemRef = { id: string; name: string; count: number };
+export type FindItemRef = ItemRef & { fir: boolean };
+export type Objective = {
+  id: string; taskId: string; type: string; kind: ObjectiveKind; description: string; optional: boolean;
+  candidates: number[];          // Poi id 목록 (kind 'route'일 때만 비어 있지 않음)
+  keys: string[][];              // 바깥 AND, 안쪽 OR. 아이템 한국어 이름
+  // plantItems/findItems는 대안 목록이다: 그중 아무 아이템 하나를 각자의 count만큼.
+  markerItem?: ItemRef; plantItems?: ItemRef[]; findItems?: FindItemRef[];
+  shoot?: { targets: string[]; count: number; weapons: string[]; wearing: string[][]; zoneNames: string[] };
+  exitKey?: string;              // extract 목표의 exitName (번역 전 키)
+};
+export type Compare = '>=' | '>' | '<=' | '<';
+export type Quest = {
+  id: string; name: string; trader: string; minPlayerLevel: number; kappa: boolean; wikiLink: string; objectives: Objective[];
+  otherMapObjectives: number;    // maps에 쇼어라인이 없어서 뺀 목표 수
+  // 퀘스트를 주는 트레이더의 조건만 담는다(다른 트레이더 조건은 뺀다). 조건이 없으면 없음.
+  loyaltyLevel?: number;         // 우호도 레벨(LL) 이상
+  reputation?: { compare: Compare; value: number }; // 평판. 펜스 퀘스트는 "이하"도 있다
+};
+// 맵 이동(트랜짓). 지점(Poi)이 아니므로 거리 행렬과 지점 번호에 들어가지 않고, 루트 후보도 아니다.
+// target: 이동할 맵의 한국어 이름. condition: 조건 표에 없는 트랜짓이면 없음.
+export type Transit = { id: string; sx: number; sy: number; floor: Floor; target: string; condition?: string };
+export type MapData = {
+  mapId: 'shoreline'; builtAt: string; source: string; quests: Quest[]; pois: Poi[]; transits: Transit[];
+};
+
+// distance-matrix.json(거리 행렬 메타). 행렬 인덱스 = Poi id.
+// snapped[i]: 지점 i를 옮긴 칸. 옮길 수 없으면 null.
+// snapMeters[i]: 지점 i의 원래 SVG 위치에서 옮긴 칸 중심까지의 직선 거리(m). 옮길 수 없으면 null.
+// questsBuiltAt: 행렬을 만들 때 읽은 quests.json의 builtAt. 앱은 두 파일이 같은 빌드인지 이것으로 확인한다.
+export type MatrixMeta = {
+  n: number;
+  builtAt: string;
+  questsBuiltAt: string;
+  snapped: Array<{ col: number; row: number } | null>;
+  snapMeters: Array<number | null>;
+};

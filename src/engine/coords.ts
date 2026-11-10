@@ -1,4 +1,4 @@
-import type { MapConfig } from '../maps/shoreline';
+import type { MapConfig } from '../maps/shoreline.ts';
 
 // rotation 180 기준. SVG 1단위 = 1m.
 function assertRotation(map: MapConfig): void {

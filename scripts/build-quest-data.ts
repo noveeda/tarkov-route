@@ -1,0 +1,446 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { Compare, Floor, MapData, Objective, Poi, PoiKind, Quest, Transit } from '../src/data/types.ts';
+import { gameToSvg } from '../src/engine/coords.ts';
+import {
+  SHORELINE,
+  SHORELINE_EXIT_EXCLUDED,
+  SHORELINE_EXIT_REQUIREMENTS,
+  SHORELINE_EXIT_UNCONDITIONAL,
+  SHORELINE_TRANSIT_CONDITIONS,
+} from '../src/maps/shoreline.ts';
+
+// json.tarkov.dev/regular 원본 중 이 스크립트가 읽는 필드만 적는다. 문자열 이름·설명은 번역 키다.
+type Vec3 = { x: number; y: number; z: number };
+type RawZone = { id: string; map: string; position: Vec3; name?: string };
+type RawObjective = {
+  id: string;
+  type: string;
+  description: string;
+  optional: boolean;
+  maps?: string[]; // giveItem, traderLevel, traderStanding에는 없을 수 있다
+  count?: number;
+  zones?: RawZone[];
+  possibleLocations?: { map: string; positions: Vec3[] }[];
+  requiredKeys?: string[][] | null;
+  markerItem?: string;
+  items?: string[];
+  foundInRaid?: boolean;
+  targetNames?: string[];
+  usingWeapon?: string[];
+  wearing?: { id: string }[][];
+  exitName?: string | null;
+};
+type RawTask = {
+  id: string;
+  name: string;
+  trader: string;
+  map: string | null;
+  minPlayerLevel: number;
+  kappaRequired: boolean;
+  wikiLink: string;
+  traderRequirements: RawTraderRequirement[];
+  objectives: RawObjective[];
+};
+type RawTraderRequirement = { requirementType: string; compareMethod: string; value: number; trader: string };
+type RawSpawn = { position: Vec3; sides: string[]; categories: string[] };
+type RawExtract = {
+  name: string; faction: string; switches: unknown[]; transferItem?: { item: string; count: number } | null; position: Vec3;
+};
+type RawTransit = { id: string; map: string; position: Vec3 };
+type RawMap = {
+  id: string; name: string; normalizedName: string; spawns: RawSpawn[]; extracts: RawExtract[]; transits?: RawTransit[];
+};
+type Dict = { data: Record<string, string> };
+
+export type RawBundle = {
+  tasks: { data: { tasks: Record<string, RawTask> } };
+  tasks_ko: Dict;
+  tasks_en: Dict;
+  maps: { data: { maps: Record<string, RawMap> } };
+  maps_ko: Dict;
+  maps_en: Dict;
+  items: { data: { items: Record<string, { name: string; shortName: string }> } };
+  items_ko: Dict;
+  items_en: Dict;
+  traders: { data: Record<string, { name: string }> };
+  traders_ko: Dict;
+  traders_en: Dict;
+};
+
+const RAW_NAMES:(keyof RawBundle)[] = [
+  'tasks', 'tasks_ko', 'tasks_en',
+  'maps', 'maps_ko', 'maps_en',
+  'items', 'items_ko', 'items_en',
+  'traders', 'traders_ko', 'traders_en',
+];
+
+const SOURCE = 'json.tarkov.dev/regular';
+const MAP_NAME = 'shoreline';
+const DUPLICATE_METERS = 1;
+// 쇼어라인의 PMC 스폰은 한 장소에 5개씩 몰려 있다(무리 지름 최대 19m). 20m 안끼리 이어 한 지점으로 합친다.
+const SPAWN_CLUSTER_METERS = 20;
+const ON_THE_WAY_TYPES = new Set(['shoot', 'extract', 'findItem', 'useItem']);
+// 사격 대상 이름. 한국어 사전보다 먼저 본다: 사전 값이 틀렸거나("Any" → "아무 지역"),
+// 길거나("아무 PMC 대원"), 영어 그대로인 키가 있어서다. 한국어 이름이 없는 대상은 게임의 영어 이름을 쓴다.
+const TARGET_NAMES: Record<string, string> = {
+  Any: '아무 적',
+  Savage: '스캐브',
+  AnyPmc: 'PMC',
+  Usec: 'USEC',
+  Bear: 'BEAR',
+  Marksman: '저격 스캐브',
+  assaultGroup: '레이더',
+  bossStormtrooper: '스톰트루퍼',
+  bossKnight: '나이트',
+  followerBigPipe: '빅 파이프',
+  followerBirdEye: '버드아이',
+  bossBoar: '카반',
+  followerBoar: '카반 경호원',
+  bossBoarSniper: '카반 경호원 (Sniper)',
+  bossKolontay: '콜론타이',
+  followerKolontayAssault: '콜론타이 경호원 (Assault)',
+  followerKolontaySecurity: '콜론타이 경호원 (Security)',
+  followerBully: '르샬라 경호원',
+  followerKojaniy: '슈트르만 경호원',
+  followerSanitar: '세니타 경호원',
+  followerGluharAssault: '글루하 경호원 (Assault)',
+  followerGluharScout: '글루하 경호원 (Scout)',
+  followerGluharSecurity: '글루하 경호원 (Security)',
+  followerWedgeLab: 'The Wedge (Labs) 경호원',
+};
+
+// 한국어 → 영어 → 키 문자열 순서로 찾는다.
+function translator(ko: Dict, en: Dict) {
+  return (key: string): string => ko.data[key] ?? en.data[key] ?? key;
+}
+
+// 통행료로 내는 화폐. 금액으로 적는다("20,000 루블").
+const CURRENCY_IDS = new Set(['5449016a4bdc2d6f028b456f', '5696686a4bdc2da3298b456a', '569668774bdc2da2298b4568']);
+
+// tarkov-dev src/data/maps.json의 쇼어라인 Underground 레이어 bounds. 두 모서리 [x, z]로 정한 축 정렬 사각형이다.
+const UNDERGROUND_BOUNDS: [[number, number], [number, number]][] = [
+  [[-137, -68], [-237, -104]], // 리조트 서관
+  [[-234, -134], [-268, -163]], // 관리동
+];
+
+function inUnderground(x: number, z: number): boolean {
+  return UNDERGROUND_BOUNDS.some(([[x1, z1], [x2, z2]]) =>
+    x >= Math.min(x1, x2) && x <= Math.max(x1, x2) && z >= Math.min(z1, z2) && z <= Math.max(z1, z2));
+}
+
+// tarkov-dev maps.json의 쇼어라인 층 레이어 높이값과 범위.
+function floorOf({ x, y, z }: Vec3): Floor {
+  if (y >= 2) return '3층';
+  if (y >= -1) return '2층';
+  if (y <= -5 && inUnderground(x, z)) return '지하';
+  return '지상';
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+function distance(a: Vec3, b: Vec3): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
+// 단일 연결 묶기: 수평(x, z) 거리가 meters 이하인 점끼리 이어진 덩어리.
+// 무리는 첫 멤버의 순서대로, 무리 안의 멤버도 원래 순서대로 돌려준다.
+export function clusterPoints(points: Vec3[], meters: number): number[][] {
+  const root = points.map((_, i) => i);
+  const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      if (Math.hypot(points[i].x - points[j].x, points[i].z - points[j].z) <= meters) root[find(j)] = find(i);
+    }
+  }
+  const groups = new Map<number, number[]>();
+  points.forEach((_, i) => {
+    const r = find(i);
+    const list = groups.get(r);
+    if (list) list.push(i);
+    else groups.set(r, [i]);
+  });
+  return [...groups.values()];
+}
+
+// 가장 많은 층. 같으면 먼저 나온 멤버의 층.
+function majorityFloor(positions: Vec3[]): Floor {
+  const counts = new Map<Floor, number>();
+  for (const p of positions) counts.set(floorOf(p), (counts.get(floorOf(p)) ?? 0) + 1);
+  let best = floorOf(positions[0]);
+  for (const [floor, count] of counts) if (count > counts.get(best)!) best = floor;
+  return best;
+}
+
+// 쇼어라인 좌표만 모으고, 같은 zone id나 1m 안의 중복은 하나로 합친다.
+function candidatePositions(o: RawObjective, mapId: string): { zoneId?: string; position: Vec3 }[] {
+  const out: { zoneId?: string; position: Vec3 }[] = [];
+  const add = (position: Vec3, zoneId?: string) => {
+    const duplicate = out.some(
+      (c) => (zoneId !== undefined && c.zoneId === zoneId) || distance(c.position, position) <= DUPLICATE_METERS,
+    );
+    if (!duplicate) out.push({ zoneId, position });
+  };
+  for (const zone of o.zones ?? []) if (zone.map === mapId) add(zone.position, zone.id);
+  for (const location of o.possibleLocations ?? []) {
+    if (location.map === mapId) for (const position of location.positions) add(position);
+  }
+  return out;
+}
+
+// 기본 후보로 쓸 수 없는 탈출구의 이유들. 빈 배열이면 조건 없는 탈출구다.
+// 조건 표(SHORELINE_EXIT_REQUIREMENTS)에 있는 탈출구는 표의 문구만 쓴다.
+function exitConditionReasons(e: RawExtract, itemName: (id: string) => string): string[] {
+  const curated = SHORELINE_EXIT_REQUIREMENTS[e.name];
+  if (curated) return [curated];
+  const reasons: string[] = [];
+  if (e.switches.length > 0) reasons.push('스위치 필요');
+  if (e.transferItem) {
+    const { item, count } = e.transferItem;
+    const name = itemName(item);
+    reasons.push(CURRENCY_IDS.has(item) ? `통행료: ${count.toLocaleString('en-US')} ${name}` : `통행료: ${name} ×${count}`);
+  }
+  if (/coop/i.test(e.name)) reasons.push('협동 탈출 (스캐브 + PMC)');
+  return reasons;
+}
+
+// 퀘스트를 주는 트레이더의 LL(이상)과 평판 조건. 다른 트레이더 조건은 뺀다.
+// 지금 원본에 없는 모양(모르는 종류나 비교, "이상"이 아닌 LL, 같은 종류 둘)이면 화면에 틀리게 나오므로 빌드를 멈춘다.
+const COMPARES: readonly string[] = ['>=', '>', '<=', '<'] satisfies Compare[];
+const isCompare = (s: string): s is Compare => COMPARES.includes(s);
+
+function ownTraderRequirements(t: RawTask): { level?: number; rep?: { compare: Compare; value: number } } {
+  const own = t.traderRequirements.filter((r) => r.trader === t.trader);
+  const out: { level?: number; rep?: { compare: Compare; value: number } } = {};
+  for (const type of new Set(own.map((r) => r.requirementType))) {
+    if (type !== 'level' && type !== 'reputation') throw new Error(`${t.id}: 모르는 트레이더 조건 ${type}`);
+    const same = own.filter((r) => r.requirementType === type);
+    if (same.length > 1) throw new Error(`${t.id}: 트레이더 조건 ${type}이 ${same.length}개`);
+    const { compareMethod: compare, value } = same[0];
+    if (!isCompare(compare) || (type === 'level' && compare !== '>=')) {
+      throw new Error(`${t.id}: 트레이더 조건 ${type}의 비교 ${compare} (값 ${value})`);
+    }
+    if (type === 'level') out.level = value;
+    else out.rep = { compare, value };
+  }
+  return out;
+}
+
+function findMap(raw: RawBundle): RawMap {
+  const map = Object.values(raw.maps.data.maps).find((m) => m.normalizedName === MAP_NAME);
+  if (!map) throw new Error(`maps.json에 ${MAP_NAME} 맵이 없음`);
+  return map;
+}
+
+// 손으로 옮긴 조건 표(src/maps/shoreline.ts)와 원본이 어긋나는 곳. 빈 배열이면 맞다.
+export function curatedTableMismatches(raw: RawBundle): string[] {
+  const map = findMap(raw);
+  const problems: string[] = [];
+  const rawNames = new Set(map.extracts.map((e) => e.name));
+  const tables = [SHORELINE_EXIT_EXCLUDED, new Set(Object.keys(SHORELINE_EXIT_REQUIREMENTS)), SHORELINE_EXIT_UNCONDITIONAL];
+  for (const table of tables) {
+    for (const name of table) if (!rawNames.has(name)) problems.push(`표에 있는 탈출구가 원본에 없음: ${name}`);
+  }
+  for (const e of map.extracts) {
+    if (e.faction !== 'pmc' && e.faction !== 'shared') continue;
+    if (!tables.some((table) => table.has(e.name))) problems.push(`표에 없는 탈출구: ${e.name}`);
+    if (SHORELINE_EXIT_UNCONDITIONAL.has(e.name) && (e.switches.length > 0 || e.transferItem)) {
+      problems.push(`조건 없는 탈출구에 원본 조건(스위치·통행료)이 생김: ${e.name}`);
+    }
+  }
+  for (const t of map.transits ?? []) {
+    const target = raw.maps.data.maps[t.map]?.normalizedName ?? t.map;
+    if (!SHORELINE_TRANSIT_CONDITIONS[target]) problems.push(`조건 표에 없는 맵 이동: ${t.id} → ${target}`);
+  }
+  return problems;
+}
+
+export function buildMapData(raw: RawBundle): MapData {
+  const map = findMap(raw);
+
+  const tTask = translator(raw.tasks_ko, raw.tasks_en);
+  const tMap = translator(raw.maps_ko, raw.maps_en);
+  const tItem = translator(raw.items_ko, raw.items_en);
+  const tTrader = translator(raw.traders_ko, raw.traders_en);
+  const items = raw.items.data.items;
+  const itemName = (id: string) => (items[id] ? tItem(items[id].name) : id);
+  const itemShortName = (id: string) => (items[id] ? tItem(items[id].shortName) : id);
+  const itemRef = (id: string, count: number) => ({ id, name: itemName(id), count });
+
+  const pois: Poi[] = [];
+  const addPoi = (kind: PoiKind, position: Vec3, label: string, extra?: Partial<Poi>): number => {
+    const { sx, sy } = gameToSvg(SHORELINE, position.x, position.z);
+    const id = pois.length;
+    pois.push({ id, kind, sx: round2(sx), sy: round2(sy), floor: floorOf(position), label, ...extra });
+    return id;
+  };
+
+  // 스폰 무리 하나 = 지점 하나. 위치는 멤버의 중심, 번호는 중심의 sy → sx 순서.
+  // memberPoints는 중심을 걸을 수 있는 칸으로 옮기지 못할 때 거리 행렬 빌드가 대신 쓴다.
+  const spawnPositions = map.spawns
+    .filter((s) => (s.sides.includes('pmc') || s.sides.includes('all')) && s.categories.includes('player'))
+    .map((s) => s.position);
+  clusterPoints(spawnPositions, SPAWN_CLUSTER_METERS)
+    .map((members) => {
+      const positions = members.map((i) => spawnPositions[i]);
+      const mean = (f: (p: Vec3) => number) => positions.reduce((sum, p) => sum + f(p), 0) / positions.length;
+      const centroid = { x: mean((p) => p.x), y: mean((p) => p.y), z: mean((p) => p.z) };
+      return { positions, centroid, svg: gameToSvg(SHORELINE, centroid.x, centroid.z) };
+    })
+    .sort((a, b) => a.svg.sy - b.svg.sy || a.svg.sx - b.svg.sx)
+    .forEach(({ positions, centroid }, i) =>
+      addPoi('spawn', centroid, `스폰 ${i + 1}`, {
+        floor: majorityFloor(positions),
+        members: positions.length,
+        memberPoints: positions.map((p) => {
+          const { sx, sy } = gameToSvg(SHORELINE, p.x, p.z);
+          return { sx: round2(sx), sy: round2(sy) };
+        }),
+      }),
+    );
+
+  const buildObjective = (o: RawObjective, task: RawTask, questName: string): Objective => {
+    const description = tTask(o.description);
+    const candidates = candidatePositions(o, map.id).map((c) =>
+      addPoi('objective', c.position, `${questName} · ${description}`),
+    );
+    const kind = candidates.length > 0 ? 'route' : ON_THE_WAY_TYPES.has(o.type) ? 'onTheWay' : 'offRaid';
+    const count = o.count ?? 1;
+    const objective: Objective = {
+      id: o.id,
+      taskId: task.id,
+      type: o.type,
+      kind,
+      description,
+      optional: o.optional,
+      candidates,
+      keys: (o.requiredKeys ?? []).map((group) => group.map(itemName)),
+    };
+    if (o.type === 'mark' && o.markerItem) objective.markerItem = itemRef(o.markerItem, count);
+    if (o.type === 'plantItem' && o.items) objective.plantItems = o.items.map((id) => itemRef(id, count));
+    if ((o.type === 'giveItem' || o.type === 'findItem') && o.items) {
+      objective.findItems = o.items.map((id) => ({ ...itemRef(id, count), fir: o.foundInRaid ?? false }));
+    }
+    if (o.type === 'shoot') {
+      const zones = (o.zones ?? []).filter((z) => z.map === map.id);
+      objective.shoot = {
+        targets: (o.targetNames ?? []).map((name) => TARGET_NAMES[name] ?? tTask(name)),
+        count,
+        weapons: (o.usingWeapon ?? []).map(itemShortName),
+        wearing: (o.wearing ?? []).map((group) => group.map((item) => itemShortName(item.id))),
+        zoneNames: [...new Set(zones.map((z) => tTask(z.name ?? z.id)))],
+      };
+    }
+    if (o.type === 'extract' && o.exitName) objective.exitKey = o.exitName;
+    return objective;
+  };
+
+  const quests: Quest[] = Object.values(raw.tasks.data.tasks)
+    .filter((t) => t.map === map.id || t.objectives.some((o) => o.maps?.includes(map.id)))
+    .map((t) => {
+      const name = tTask(t.name);
+      const trader = raw.traders.data[t.trader];
+      // maps가 없거나 비었으면 어느 맵에서나 하는 목표로 보고 남긴다.
+      const kept = t.objectives.filter((o) => !o.maps?.length || o.maps.includes(map.id));
+      const { level, rep } = ownTraderRequirements(t);
+      return {
+        id: t.id,
+        name,
+        trader: trader ? tTrader(trader.name) : t.trader,
+        minPlayerLevel: t.minPlayerLevel,
+        kappa: t.kappaRequired,
+        wikiLink: t.wikiLink,
+        objectives: kept.map((o) => buildObjective(o, t, name)),
+        otherMapObjectives: t.objectives.length - kept.length,
+        ...(level !== undefined && { loyaltyLevel: level }),
+        ...(rep && { reputation: { compare: rep.compare, value: rep.value } }),
+      };
+    });
+
+  for (const e of map.extracts) {
+    if (e.faction !== 'pmc' && e.faction !== 'shared') continue;
+    if (SHORELINE_EXIT_EXCLUDED.has(e.name)) continue;
+    const reasons = exitConditionReasons(e, itemName);
+    addPoi('exit', e.position, tMap(e.name), {
+      conditional: reasons.length > 0,
+      exitKey: e.name,
+      ...(reasons.length > 0 && { conditionReason: reasons.join(' · ') }),
+    });
+  }
+
+  const transits: Transit[] = (map.transits ?? []).map((t) => {
+    const target = raw.maps.data.maps[t.map];
+    if (!target) throw new Error(`maps.json에 트랜짓 ${t.id}의 이동할 맵 ${t.map}이 없음`);
+    const { sx, sy } = gameToSvg(SHORELINE, t.position.x, t.position.z);
+    const condition = SHORELINE_TRANSIT_CONDITIONS[target.normalizedName];
+    return {
+      id: t.id,
+      sx: round2(sx),
+      sy: round2(sy),
+      floor: floorOf(t.position),
+      target: tMap(target.name),
+      ...(condition && { condition }),
+    };
+  });
+
+  return { mapId: 'shoreline', builtAt: new Date().toISOString(), source: SOURCE, quests, pois, transits };
+}
+
+export function readBundle(dir: string): RawBundle {
+  const bundle: Record<string, unknown> = {};
+  for (const name of RAW_NAMES) bundle[name] = JSON.parse(readFileSync(`${dir}/${name}.json`, 'utf8'));
+  return bundle as RawBundle;
+}
+
+const BASE_URL = `https://${SOURCE}`;
+const RAW_DIR = 'data/raw/json';
+const OUT_PATH = 'public/data/shoreline/quests.json';
+
+async function download(refresh: boolean): Promise<void> {
+  mkdirSync(RAW_DIR, { recursive: true });
+  for (const name of RAW_NAMES) {
+    const path = `${RAW_DIR}/${name}.json`;
+    if (!refresh && existsSync(path)) continue;
+    const url = `${BASE_URL}/${name}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`내려받기 실패: ${res.status} ${url}`);
+    writeFileSync(path, await res.text());
+  }
+}
+
+function countBy<T>(values: T[]): string {
+  const counts = new Map<T, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts].map(([value, count]) => `${value} ${count}`).join(', ');
+}
+
+async function main(): Promise<void> {
+  const start = performance.now();
+  await download(process.argv.includes('--refresh'));
+
+  const raw = readBundle(RAW_DIR);
+  const problems = curatedTableMismatches(raw);
+  if (problems.length > 0) {
+    throw new Error(
+      `탈출구·맵 이동 조건 표(src/maps/shoreline.ts)가 원본과 맞지 않음. EFT Library를 다시 확인하고 표를 고치세요.\n${problems.join('\n')}`,
+    );
+  }
+  const data = buildMapData(raw);
+  mkdirSync(dirname(OUT_PATH), { recursive: true });
+  writeFileSync(OUT_PATH, `${JSON.stringify(data)}\n`);
+
+  const objectives = data.quests.flatMap((q) => q.objectives);
+  console.log(`퀘스트 ${data.quests.length}개`);
+  console.log(`목표 ${objectives.length}개: ${countBy(objectives.map((o) => o.kind))}`);
+  console.log(`지점 ${data.pois.length}개: ${countBy(data.pois.map((p) => p.kind))}`);
+  console.log(`탈출구: ${data.pois.filter((p) => p.kind === 'exit').map((p) => p.exitKey).join(', ')}`);
+  console.log(`맵 이동 ${data.transits.length}개: ${data.transits.map((t) => t.target).join(', ')}`);
+  console.log(`소요 시간: ${Math.round(performance.now() - start)} ms`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
+}

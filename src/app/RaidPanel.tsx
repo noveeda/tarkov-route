@@ -1,0 +1,149 @@
+import { useState } from 'react';
+import type { Kit } from '../engine/questRoute.ts';
+import type { AppState } from './state.ts';
+import { floorText, kitSections, nextLegMeters, questCompletion, stopNumber, type DataIndex } from './view.ts';
+
+type Props = {
+  index: DataIndex;
+  state: AppState;
+  kit: Kit;
+  nextIdx: number | null;
+  ms: number | null;
+  error: string | null;
+  onToggleDone: (objectiveId: string) => void;
+  onMarkCompleted: (taskId: string) => void;
+};
+
+// 오른쪽 패널: 다음 목표와 [ 완료 ], 퀘스트 완료 기록, 준비물, 계산 정보.
+export function RaidPanel({ index, state, kit, nextIdx, ms, error, onToggleDone, onMarkCompleted }: Props) {
+  const route = state.route;
+  const questName = (taskId: string) => index.quests.get(taskId)?.name ?? taskId;
+
+  return (
+    <aside className="panel panel-right">
+      {error && <div className="error-box">계산 실패: {error}</div>}
+      {route && <NextBlock index={index} state={state} nextIdx={nextIdx} onToggleDone={onToggleDone} />}
+      <Completion index={index} state={state} onMarkCompleted={onMarkCompleted} />
+      <KitList kit={kit} questName={questName} />
+      {route && (
+        <div className="calc">
+          계산 {ms === null ? '-' : Math.round(ms)} ms · 총 {Math.round(route.totalMeters)} m
+        </div>
+      )}
+    </aside>
+  );
+}
+
+type NextProps = Pick<Props, 'index' | 'state' | 'nextIdx' | 'onToggleDone'>;
+
+function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
+  const route = state.route!;
+  const meters = nextLegMeters(route, nextIdx);
+  const distance = meters === null ? null : `다음 정류장까지 ${Math.round(meters)} m`;
+  const exit = route.exitPoiId !== null ? index.pois.get(route.exitPoiId) : undefined;
+  // 퀘스트가 지정해서 고른 조건부 탈출구라면 그 조건을 알려 준다.
+  const exitNote = exit?.conditional && exit.conditionReason ? `탈출 조건: ${exit.conditionReason}` : null;
+
+  if (nextIdx === null) {
+    return (
+      <section className="next">
+        <h4>다음</h4>
+        <div className="next-title">{exit ? `EX 탈출: ${exit.label}` : '탈출구 없음'}</div>
+        {exit && <div className="next-sub">{exit.floor}</div>}
+        {distance && <div className="next-dist">{distance}</div>}
+        {exitNote && <div className="next-sub exit-note">{exitNote}</div>}
+      </section>
+    );
+  }
+
+  const stop = route.stops[nextIdx];
+  const o = index.objectives.get(stop.objectiveId);
+  const poi = index.pois.get(stop.poiId);
+  return (
+    <section className="next">
+      <h4>다음 미션</h4>
+      <div className="next-title">
+        <span className="next-n">{stopNumber(nextIdx)}</span> {o?.description}
+        {o?.optional && <span className="tag"> 선택</span>}
+      </div>
+      <div className="next-sub">
+        {index.quests.get(stop.taskId)?.name} · {poi && floorText(poi.floor, stop.approx)}
+      </div>
+      {distance && <div className="next-dist">{distance}</div>}
+      <button type="button" className="done-btn" onClick={() => onToggleDone(stop.objectiveId)}>
+        [ 완료 ]
+      </button>
+      {exit && (
+        <div className="next-sub">
+          탈출: {exit.label}
+          {exitNote && <span className="exit-note"> · {exitNote}</span>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Completion({ index, state, onMarkCompleted }: Pick<Props, 'index' | 'state' | 'onMarkCompleted'>) {
+  const rows = state.selectedTaskIds.flatMap((taskId) => {
+    const q = index.quests.get(taskId);
+    if (!q) return [];
+    const c = questCompletion(q, state.doneObjectiveIds);
+    return c.kind === 'pending' ? [] : [{ q, c }];
+  });
+  if (rows.length === 0) return null;
+  return (
+    <section>
+      <h4>퀘스트 완료</h4>
+      <ul className="list">
+        {rows.map(({ q, c }) => (
+          <li key={q.id} className="complete-row">
+            <span>{q.name}</span>
+            {c.kind === 'ready' ? (
+              <button type="button" className="line-btn" onClick={() => onMarkCompleted(q.id)}>
+                퀘스트 완료로 기록
+              </button>
+            ) : (
+              c.kind === 'otherMap' && <span className="muted">다른 맵 미션 {c.remaining}개 남음</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// 체크 상태는 이 화면 안에서만 쓰고 저장하지 않는다.
+function KitList({ kit, questName }: { kit: Kit; questName: (taskId: string) => string }) {
+  const [checked, setChecked] = useState<Set<string>>(() => new Set());
+  const sections = kitSections(kit, questName);
+  const toggle = (id: string) =>
+    setChecked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  return (
+    <section>
+      <h4>준비물</h4>
+      {sections.length === 0 && <p className="note">필요한 준비물 없음</p>}
+      {sections.map((s) => (
+        <div key={s.title} className="kit-section">
+          <div className="kit-title">{s.title}</div>
+          <ul className="list">
+            {s.rows.map((r) => (
+              <li key={r.id} className={checked.has(r.id) ? 'kit-row is-checked' : 'kit-row'}>
+                <button type="button" aria-pressed={checked.has(r.id)} title={r.detail} onClick={() => toggle(r.id)}>
+                  <span className="kit-box">{checked.has(r.id) ? '[x]' : '[ ]'}</span>
+                  <span>
+                    {r.text}
+                    <span className="kit-quests">{r.quests}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}

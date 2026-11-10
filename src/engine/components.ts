@@ -1,4 +1,4 @@
-import type { CostGrid } from './grid';
+import type { CostGrid } from './grid.ts';
 
 // labels: 칸마다 덩어리 번호(막힌 칸은 -1). 번호는 행 우선으로 훑으며 처음 만난 순서다.
 // largest: 칸이 가장 많은 덩어리 번호(같으면 번호가 작은 쪽). 통과 가능한 칸이 없으면 -1.

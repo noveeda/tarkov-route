@@ -1,0 +1,71 @@
+{
+  "data": {
+    "maps": {
+      "5704e554d2720bac5b8b456e": {
+        "id": "5704e554d2720bac5b8b456e", "name": "5704e554d2720bac5b8b456e Name", "normalizedName": "shoreline",
+        "spawns": [
+          { "position": { "x": -100, "y": -55, "z": 100 }, "sides": ["pmc"], "categories": ["player"], "zoneName": "s1" },
+          { "position": { "x": 200, "y": -60, "z": -200 }, "sides": ["all"], "categories": ["player", "bot"], "zoneName": "s2" },
+          { "position": { "x": 0, "y": -55, "z": 0 }, "sides": ["scav"], "categories": ["player"], "zoneName": "s3" },
+          { "position": { "x": 10, "y": -55, "z": 10 }, "sides": ["pmc"], "categories": ["bot"], "zoneName": "s4" },
+          { "position": { "x": -110, "y": -55, "z": 100 }, "sides": ["pmc"], "categories": ["player"], "zoneName": "s5" }
+        ],
+        "extracts": [
+          { "id": "e1", "name": "Alpinist", "faction": "pmc", "switches": [], "position": { "x": -300, "y": -40, "z": 400 } },
+          { "id": "e2", "name": "Scav Exit", "faction": "scav", "switches": [], "position": { "x": 300, "y": -40, "z": 400 } },
+          { "id": "e3", "name": "Shared Gate", "faction": "shared", "switches": [{ "id": "sw1" }], "position": { "x": 100, "y": -60, "z": -300 } },
+          { "id": "e4", "name": "Smugglers_Trail_coop", "faction": "shared", "switches": [], "position": { "x": 400, "y": -55, "z": 100 } },
+          { "id": "e5", "name": "RedRebel_alp", "faction": "pmc", "switches": [], "position": { "x": -214.3, "y": -3, "z": -361.8 } },
+          {
+            "id": "e6", "name": "Paid Gate", "faction": "pmc", "switches": [{ "id": "sw2" }],
+            "transferItem": { "item": "5449016a4bdc2d6f028b456f", "count": 20000 },
+            "position": { "x": 50, "y": -50, "z": 300 }
+          },
+          {
+            "id": "e7", "name": "Bunker", "faction": "pmc", "switches": [],
+            "transferItem": { "item": "i1", "count": 1 },
+            "position": { "x": 60, "y": -50, "z": 300 }
+          },
+          { "id": "e8", "name": "Pier Boat", "faction": "pmc", "switches": [], "position": { "x": 70, "y": -50, "z": 300 } },
+          { "id": "e9", "name": "Tunnel", "faction": "pmc", "switches": [], "position": { "x": 80, "y": -50, "z": 300 } },
+          { "id": "e10", "name": "Rock Passage", "faction": "pmc", "switches": [], "position": { "x": 90, "y": -50, "z": 300 } },
+          { "id": "e11", "name": "CCP Temporary", "faction": "pmc", "switches": [], "position": { "x": 100, "y": -50, "z": 300 } },
+          {
+            "id": "e12", "name": "Shorl_V-Ex", "faction": "pmc", "switches": [],
+            "transferItem": { "item": "5449016a4bdc2d6f028b456f", "count": 20000 },
+            "position": { "x": 110, "y": -50, "z": 300 }
+          },
+          {
+            "id": "e13", "name": "shoreline_secret_heartbeat", "faction": "pmc", "switches": [],
+            "transferItem": { "item": "i1", "count": 1 },
+            "position": { "x": 120, "y": -50, "z": 300 }
+          }
+        ],
+        "transits": [
+          {
+            "id": "24", "description": "SHO_TRANSIT_24_DESC", "map": "5704e4dad2720bb55b8b4567",
+            "position": { "x": 416.78, "y": -56.06, "z": -214.15 }
+          },
+          {
+            "id": "43", "description": "SHO_TRANSIT_43_DESC", "map": "56f40101d2720b2a4d8b45d6", "conditions": "SHO_TRANSIT_43_COND",
+            "position": { "x": -195.13, "y": -9.83, "z": -82.93 }
+          }
+        ]
+      },
+      "5704e4dad2720bb55b8b4567": {
+        "id": "5704e4dad2720bb55b8b4567", "name": "5704e4dad2720bb55b8b4567 Name", "normalizedName": "lighthouse",
+        "spawns": [], "extracts": []
+      },
+      "56f40101d2720b2a4d8b45d6": {
+        "id": "56f40101d2720b2a4d8b45d6", "name": "56f40101d2720b2a4d8b45d6 Name", "normalizedName": "customs",
+        "spawns": [
+          { "position": { "x": 1, "y": 1, "z": 1 }, "sides": ["pmc"], "categories": ["player"], "zoneName": "c1" }
+        ],
+        "extracts": [
+          { "id": "c-e1", "name": "Crossroads", "faction": "pmc", "switches": [], "position": { "x": 1, "y": 1, "z": 1 } }
+        ]
+      }
+    }
+  },
+  "translations": ["$.data.maps.*.name", "$.data.maps.*.extracts[*].name"]
+}

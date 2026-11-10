@@ -1,5 +1,5 @@
-import type { CostGrid } from './grid';
-import { MinHeap } from './heap';
+import type { CostGrid } from './grid.ts';
+import { MinHeap } from './heap.ts';
 
 // dist: 시작 칸에서의 가중 거리(도달 불가는 Infinity). prev: 직전 칸 인덱스(시작 칸은 -1).
 export type DistanceField = { dist: Float32Array; prev: Int32Array };

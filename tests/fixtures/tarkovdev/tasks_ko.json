@@ -1,0 +1,23 @@
+{
+  "data": {
+    "A name": "퀘스트 A",
+    "B name": "퀘스트 B",
+    "E name": "퀘스트 E",
+    "oA1": "A 지점 방문",
+    "oB1": "의료 기록 찾기",
+    "oB2": "의료 기록 건네기",
+    "oC1": "C 지점 표시",
+    "oE1": "알피니스트로 탈출",
+    "oE2": "물건 2개 건네기",
+    "oE3": "적 10명 처치",
+    "qi1 Name": "의료 기록",
+    "Marksman": "저격수",
+    "Any": "아무 지역",
+    "AnyPmc": "아무 PMC 대원",
+    "Bear": "BEAR 대원",
+    "assaultGroup": "스캐브",
+    "bossStormtrooper": "bossStormtrooper",
+    "bossKnight": "Knight",
+    "bossWedge": "The Wedge"
+  }
+}
