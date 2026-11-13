@@ -27,6 +27,7 @@ import {
 } from './floorView.ts';
 import { GuideCard } from './GuideCard.tsx';
 import { cardContent, cardPlacement } from './guideCard.ts';
+import { keepFitted } from './mapFit.ts';
 import { doneInRaid, type AppState } from './state.ts';
 import {
   areasToShow,
@@ -262,7 +263,8 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
       nameLabel(l.text, `is-${l.kind}`, latLng(gameToSvg(routeMap.config, l.x, l.z))).addTo(map);
     }
     L.control.attribution({ prefix: false, position: 'bottomright' }).addAttribution(ATTRIBUTION).addTo(map);
-    map.fitBounds(BOUNDS);
+    // 지도 칸 크기가 바뀌면(창 크기, 세로 ↔ 가로, 경고 띠) 다시 맞춘다. 사용자가 직접 확대·이동한 뒤에는 그대로 둔다.
+    const stopFit = keepFitted(map, () => map.fitBounds(BOUNDS, { animate: false }));
     // 지도 빈 곳 클릭은 고정을 푼다(마커 클릭은 지도로 올라오지 않는다).
     map.on('click', () => cardActions.current.close());
     map.on('move zoom resize', () => setViewTick((t) => t + 1));
@@ -277,6 +279,7 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
     ro.observe(hostRef.current!);
     return () => {
       ro.disconnect();
+      stopFit();
       map.remove();
       layerRef.current = null;
       mapRef.current = null;

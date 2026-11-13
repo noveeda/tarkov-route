@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { findMap } from '../maps/registry.ts';
 import { ROUTE_MAPS } from '../maps/route-maps.ts';
 import { App } from './App.tsx';
-import { getMapStorage, loadMapId, saveMapId } from './mapChoice.ts';
+import { getMapStorage, loadMapId, pageTitle, saveMapId } from './mapChoice.ts';
 import { MapPreview } from './MapPreview.tsx';
 import { MapSelect } from './MapSelect.tsx';
 import { hasSavedRaid, migrateLegacyState } from './state.ts';
@@ -18,6 +18,9 @@ export function Root() {
     return s;
   }, []);
   const [mapId, setMapId] = useState(() => loadMapId(storage));
+  useEffect(() => {
+    document.title = pageTitle(mapId);
+  }, [mapId]);
   const map = findMap(mapId);
   const route = map ? ROUTE_MAPS[map.id] : ROUTE_MAPS.shoreline;
   // 상태는 맵별로 저장되므로 바꿔도 이 맵의 루트는 남는다. 그래도 레이드 중이면 실수로 바꾸지 않게 확인을 받는다.
