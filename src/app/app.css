@@ -858,7 +858,8 @@ h4.warn {
 }
 
 /* 소지품(등대 섬 DSP 송신기): 없으면 갈 수 없으므로 눈에 띄게 */
-.next-sub.next-carry {
+.next-sub.next-carry,
+.gc-carry {
   display: block;
   color: var(--amber);
 }

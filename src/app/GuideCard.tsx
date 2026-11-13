@@ -72,6 +72,7 @@ function CardBody({ c, pinned, onClose, onPin }: { c: CardContent; pinned: boole
           {c.floor}
         </div>
       )}
+      {c.carry && <div className="gc-carry">{c.carry}</div>}
 
       {img && (
         <figure className="gc-photo" key={`${sel}:${img.thumb}`}>
