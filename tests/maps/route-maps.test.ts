@@ -1,10 +1,6 @@
 import { mapFromArgs } from '../../scripts/map-arg.ts';
-import { dataDir, ROUTE_MAPS } from '../../src/maps/route-maps.ts';
-import { SHORELINE_PAINT_ORDER } from '../../src/maps/shoreline.ts';
-
-test('쇼어라인 칠하기 순서는 지금 표 그대로', () => {
-  expect(ROUTE_MAPS.shoreline.paintOrder).toEqual(SHORELINE_PAINT_ORDER);
-});
+import { dataDir } from '../../src/maps/route-maps.ts';
+// 쇼어라인 설정·생성물이 그대로인지는 shoreline-baseline.test.ts가 본다.
 
 test('데이터 폴더는 data/<id>/', () => {
   expect(dataDir('customs')).toBe('data/customs/');
