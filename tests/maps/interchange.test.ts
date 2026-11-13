@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { buildCostGrid } from '../../scripts/build-cost-grid';
-import { buildMapData, curatedTableMismatches, mergeAreaZones, readBundle } from '../../scripts/build-quest-data';
+import { buildMapData, curatedTableMismatches, entriesOnZones, mergeAreaZones, readBundle } from '../../scripts/build-quest-data';
 import { walkableComponents, type Components } from '../../src/engine/components';
 import { gameToSvg, planeSize } from '../../src/engine/coords';
 import { costAt, type CostGrid } from '../../src/engine/grid';
@@ -152,6 +152,28 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('�
     expect(bad / cells).toBeLessThan(0.01); // 담장 선이 겹친 칸만 막힘
   });
 
+  // 검토 I1: 합친 몰 사각형 둘레의 진입점 중 원래 zone 밖(주차장)에 놓인 점은 쓰지 않는다.
+  test('「도발」 몰 사격 영역의 진입점은 모두 원래 zone 경계 1m 안', () => {
+    const data = buildMapData(raw, { map: INTERCHANGE });
+    const id = '639a76e3e4aa7349085cb6e3';
+    const obj = data.quests.flatMap((q) => q.objectives).find((o) => o.id === id)!;
+    const rawObj = Object.values(raw.tasks.data.tasks).flatMap((t) => t.objectives).find((o) => o.id === id)!;
+    const mapId = Object.values(raw.maps.data.maps).find((m) => m.normalizedName === 'interchange')!.id;
+    const zones = (rawObj.zones ?? []).filter((z, i, all) => z.map === mapId && z.outline && all.findIndex((y) => y.id === z.id) === i);
+    expect(zones).toHaveLength(3);
+    const boxes = zones.map((z) => {
+      const pts = z.outline!.map((p) => gameToSvg(INTERCHANGE.config, p.x, p.z));
+      const xs = pts.map((p) => p.sx);
+      const ys = pts.map((p) => p.sy);
+      return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+    });
+    const dist = (x: number, y: number) =>
+      Math.min(...boxes.map((b) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 - y, 0, y - b.y1))));
+    expect(obj.candidates.length).toBeGreaterThanOrEqual(8);
+    const off = obj.candidates.filter((c) => dist(data.pois[c].sx, data.pois[c].sy) > 1.2);
+    expect(off.map((c) => `#${c} ${data.pois[c].sx},${data.pois[c].sy}`)).toEqual([]);
+  });
+
   test('표의 탈출구·트랜짓 이름이 원본과 모두 맞는다', () => {
     expect(curatedTableMismatches(raw, INTERCHANGE)).toEqual([]);
   });
@@ -193,6 +215,16 @@ describe('붙어 있는 영역 zone 합치기', () => {
     expect(merged[0].id).toBe('a+b+c');
     expect(merged[0].outline!.map((p) => [p.x, p.z])).toEqual([[-20, 0], [120, 0], [120, 260], [-20, 260]]);
     expect(merged[0].position).toEqual({ x: 50, y: 33, z: 130 });
+  });
+  test('진입점은 원래 zone 어느 하나의 경계 1m 안에 있는 것만 남긴다', () => {
+    const zones = [rect('a', 0, 0, 100, 60), rect('b', -20, 65, 120, 200)];
+    const pts = [
+      { x: 50, z: 0 }, // a 위쪽 변
+      { x: -20, z: 100 }, // b 왼쪽 변
+      { x: -20, z: 0 }, // 합친 사각형 모서리: a에서 20m 밖
+      { x: 100.5, z: 30 }, // a 오른쪽 변 0.5m 밖
+    ];
+    expect(entriesOnZones(pts, zones)).toEqual([{ x: 50, z: 0 }, { x: -20, z: 100 }, { x: 100.5, z: 30 }]);
   });
   test('떨어진 zone이 있으면 합치지 않는다', () => {
     const zones = [rect('a', 0, 0, 50, 50), rect('b', 200, 200, 260, 260)];
