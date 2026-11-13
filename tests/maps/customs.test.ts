@@ -25,8 +25,13 @@ test('지명 라벨은 registry 커스텀 라벨 24개와 위치가 같고 모�
     expect(sy).toBeGreaterThanOrEqual(0);
     expect(sy).toBeLessThanOrEqual(CUSTOMS.config.viewBox.height);
   }
-  const text = Object.fromEntries(CUSTOMS_LABELS.map((l, i) => [reg[i].text, l.text]));
-  expect(text).toMatchObject({ Dorms: '기숙사', 'Big Red': '빅레드', 'New Gas': '신주유소', 'Old Gas': '구주유소' });
+  // 사용자 판정(2026-11-13): 커스텀 지명은 모두 tarkov.dev 원래 이름(영어)으로 둔다.
+  expect(CUSTOMS_LABELS.map((l) => l.text)).toEqual(reg.map((l) => l.text));
+});
+
+test('탈출구·맵 이동 조건 문구의 커스텀 지명도 영어다', () => {
+  const texts = [...Object.values(CUSTOMS.exitRequirements), ...Object.values(CUSTOMS.transitConditions)].join(' | ');
+  expect(texts).not.toMatch(/창고|구주유소|신주유소|기숙사|빅레드|트레일러/);
 });
 
 // 실데이터(data/raw는 저장소에 없다. 없으면 건너뛴다).
