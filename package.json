@@ -17,6 +17,7 @@
     "build:guides": "tsx scripts/build-wiki-guides.ts",
     "build:maps": "tsx scripts/build-maps.ts",
     "draft:walls": "tsx scripts/draft-resort-walls.ts",
+    "draft:ground-walls": "tsx scripts/draft-ground-walls.ts",
     "build:walls": "npm run build:grid && npm run build:floors && npm run build:matrix",
     "build:data": "tsx scripts/build-all.ts"
   },

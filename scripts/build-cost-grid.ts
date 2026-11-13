@@ -4,9 +4,10 @@ import { pathToFileURL } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import { XMLBuilder, XMLParser } from 'fast-xml-parser';
 import type { CostGrid, CostGridMeta } from '../src/engine/grid.ts';
+import { bakeGroundWalls } from '../src/engine/groundWalls.ts';
 import { bakeApplied, parseWalls } from '../src/engine/walls.ts';
 import { findMap } from '../src/maps/registry.ts';
-import type { LayerRule } from '../src/maps/route-maps.ts';
+import type { LayerRule, RouteMap } from '../src/maps/route-maps.ts';
 import { RESORT_WALLS_PATH } from '../src/maps/shoreline-resort.ts';
 import { mapFromArgs, outDir } from './map-arg.ts';
 import { GRID_OWNS_SVG } from './build-maps.ts';
@@ -263,6 +264,18 @@ export function buildCostGrid(
 
 export const CELL_SIZE = 1;
 
+// 맵의 지상 격자. 리조트 1층 벽·문은 지상 격자에 굽는다(자동 반영했거나 사용자가 확인한 경우만).
+// 지상 외벽·출입구(groundWalls, 스트리트)는 출입구가 하나라도 있을 때만 건물을 막은 격자로 바꾼다(src/engine/groundWalls.ts).
+export function buildGroundGrid(svgText: string, map: RouteMap): CostGrid {
+  const ground = buildCostGrid(svgText, map.config.viewBox, map.paintOrder, CELL_SIZE);
+  if (map.hasFloors) return bakeApplied(ground, 0, 0, parseWalls(readFileSync(RESORT_WALLS_PATH, 'utf8')), '1');
+  const gw = map.groundWalls;
+  if (!gw || !existsSync(gw.path)) return ground;
+  const fw = parseWalls(readFileSync(gw.path, 'utf8')).floors['1'];
+  if (!fw.entrances?.length) return ground;
+  return bakeGroundWalls(ground, buildCostGrid(svgText, map.config.viewBox, gw.closedPaintOrder, CELL_SIZE), fw);
+}
+
 async function main(): Promise<void> {
   const start = performance.now();
   const map = mapFromArgs(process.argv);
@@ -278,9 +291,7 @@ async function main(): Promise<void> {
     writeFileSync(RAW_PATH, await res.text());
   }
 
-  const ground = buildCostGrid(readFileSync(RAW_PATH, 'utf8'), map.config.viewBox, map.paintOrder, CELL_SIZE);
-  // 리조트 1층 벽·문은 지상 격자에 굽는다(자동 반영했거나 사용자가 확인한 경우만).
-  const grid = map.hasFloors ? bakeApplied(ground, 0, 0, parseWalls(readFileSync(RESORT_WALLS_PATH, 'utf8')), '1') : ground;
+  const grid = buildGroundGrid(readFileSync(RAW_PATH, 'utf8'), map);
   const meta: CostGridMeta = {
     mapId: map.id,
     width: grid.width,

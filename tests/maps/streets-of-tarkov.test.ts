@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { buildCostGrid } from '../../scripts/build-cost-grid';
+import { buildCostGrid, buildGroundGrid } from '../../scripts/build-cost-grid';
+import { innerEdgeSegments } from '../../scripts/draft-ground-walls';
+import { parseWalls } from '../../src/engine/walls';
 import { buildMapData, curatedTableMismatches, readBundle } from '../../scripts/build-quest-data';
 import { walkableComponents, type Components } from '../../src/engine/components';
 import { gameToSvg } from '../../src/engine/coords';
 import { costAt, type CostGrid } from '../../src/engine/grid';
 import { findMap } from '../../src/maps/registry';
 import { ROUTE_MAPS } from '../../src/maps/route-maps';
-import { STREETS_LABELS, STREETS_OF_TARKOV, streetsFloorOf } from '../../src/maps/streets-of-tarkov';
+import { STREETS_LABELS, STREETS_OF_TARKOV, STREETS_WALLS_PATH, streetsFloorOf } from '../../src/maps/streets-of-tarkov';
 
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex').slice(0, 16);
 
@@ -29,7 +31,7 @@ function canon(v: unknown): unknown {
 // 스트리트 설정이 조용히 바뀌지 않게 막는다. 일부러 바꿨다면 생성물을 확인하고 해시를 고친다.
 test('스트리트 설정(칠하기 순서, 탈출구·맵 이동 표, 지명, 층 판정, 스폰 묶음 반경)은 기준 그대로', () => {
   expect(ROUTE_MAPS['streets-of-tarkov']).toBe(STREETS_OF_TARKOV);
-  expect(sha(JSON.stringify(canon(STREETS_OF_TARKOV)))).toBe('a9b0a126f4af7985');
+  expect(sha(JSON.stringify(canon(STREETS_OF_TARKOV)))).toBe('5ac60c3e339f5123');
 });
 
 test('층은 tarkov.dev 스트리트 층 높이로 정한다', () => {
@@ -63,7 +65,7 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('�
   let svg: string;
   beforeAll(() => {
     svg = readFileSync(RAW_SVG, 'utf8');
-    grid = buildCostGrid(svg, route.config.viewBox, route.paintOrder, 1);
+    grid = buildGroundGrid(svg, route);
     comp = walkableComponents(grid);
   }, 60_000);
   // 막힌 칸의 번호(-1)와 덩어리가 없을 때의 largest(-1)가 같으므로 통과 칸인지도 본다.
@@ -78,6 +80,17 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('�
     }
     return false;
   };
+
+  // 건물 외벽·출입구(사용자 결정 2026-11-14). 외벽은 지도에서 뽑은 그대로여야 한다(지도가 바뀌면 npm run draft:ground-walls).
+  test('벽 파일의 외벽은 건물 덩어리 가장자리 고리와 같고, 출입구가 없으면 격자는 건물 통과 20 그대로', () => {
+    const gw = route.groundWalls!;
+    expect(gw.path).toBe(STREETS_WALLS_PATH);
+    const fw = parseWalls(readFileSync(gw.path, 'utf8')).floors['1'];
+    const mass = buildCostGrid(svg, route.config.viewBox, gw.massLayers, 1);
+    expect(fw.exterior?.length).toBeGreaterThan(0);
+    expect(fw.exterior).toEqual(innerEdgeSegments(mass));
+    if (!fw.entrances?.length) expect(sha(grid.costs)).toBe(sha(buildCostGrid(svg, route.config.viewBox, route.paintOrder, 1).costs));
+  });
 
   test('격자 크기는 평면 크기(603×827)', () => {
     expect([grid.width, grid.height]).toEqual([603, 827]);

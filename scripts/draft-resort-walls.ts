@@ -205,7 +205,12 @@ export function exteriorRing(outline: Seg[], floor: Uint8Array, w: number, h: nu
       }
     }
   }
-  // 가로로 2칸 이상 이어진 칸은 가로 선분, 남은 칸은 세로 선분, 홀로 남은 칸은 짧은 가로 선분.
+  return ringSegments(ring, cell);
+}
+
+// 고리 칸("col,row" 집합, cell(m) 칸) → 칸 가운데를 잇는 수평·수직 선분. draft-ground-walls.ts(스트리트)도 쓴다.
+// 가로로 2칸 이상 이어진 칸은 가로 선분, 남은 칸은 세로 선분, 홀로 남은 칸은 짧은 가로 선분.
+export function ringSegments(ring: Set<string>, cell: number): Seg[] {
   const cells = [...ring].map((k) => k.split(',').map(Number) as [number, number]);
   const mid = (v: number) => (v + 0.5) * cell;
   const out: Seg[] = [];

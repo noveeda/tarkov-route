@@ -1,7 +1,7 @@
 import type { Floor } from '../data/types.ts';
 import { planeSize } from '../engine/coords.ts';
 import { findMap } from './registry.ts';
-import type { LayerRule, MapConfig, MapLabel, RouteMap } from './route-maps.ts';
+import type { GroundWalls, LayerRule, MapConfig, MapLabel, RouteMap } from './route-maps.ts';
 
 // 스트리트 오브 타르코프. 이번에는 지상 한 층으로 계산한다(건물 층은 다음 계획).
 
@@ -39,6 +39,20 @@ export const STREETS_PAINT_ORDER: LayerRule[] = [
   { ids: ['mines', 'Mines-1'], cost: 0 },
   { ids: ['fence'], cost: 0, strokeWidth: 1.5 },
 ];
+
+// 건물 외벽·출입구(사용자 결정 2026-11-14): 건물 덩어리는 막고(0) 실내(Floor-1)만 통과(20), 문은 사용자가 ?edit=walls 출입구 모드로 찍는다.
+// 외벽 = 건물 덩어리(buildings ∪ Floor-1) 가장자리 칸 고리(npm run draft:ground-walls -- --map streets-of-tarkov). 출입구가 하나도 없으면
+// 위 칠하기 순서(건물 20) 그대로 계산한다(루트가 끊기지 않게). Floor-1은 선 2 m로 칠해 방 사이 얇은 벽 틈(1 m 안팎)을 메운다.
+export const STREETS_WALLS_PATH = 'src/maps/streets-of-tarkov-walls.json';
+export const STREETS_GROUND_WALLS: GroundWalls = {
+  path: STREETS_WALLS_PATH,
+  closedPaintOrder: STREETS_PAINT_ORDER.map((r): LayerRule =>
+    r.ids[0] === 'buildings' ? { ...r, cost: 0 } : r.ids[0] === 'Floor-1' ? { ...r, strokeWidth: 2 } : r),
+  massLayers: [
+    { ids: ['buildings'], cost: 10 },
+    { ids: ['Floor-1'], cost: 10, strokeWidth: 2 },
+  ],
+};
 
 // 탈출구·맵 이동 조건 표. 출처: EFT Library(eftlibrary.com/map-of-tarkov/streets-of-tarkov), 2026-11-13 확인. 문구는 사실만 옮겨 다시 썼다.
 // 위치는 tarkov.dev 원본 그대로다. 원본의 PMC 탈출구·트랜짓은 모두 아래 표 중 하나에 있어야 한다(build:quests가 확인).
@@ -106,4 +120,5 @@ export const STREETS_OF_TARKOV: RouteMap = {
   // PMC 스폰 196개는 5개씩 몰려 있다. 10~25 m 어느 값이든 39무리(5개 38, 6개 1, 지름 최대 15 m)로 같다. 커스텀과 같은 15 m.
   spawnClusterMeters: 15,
   hasFloors: false,
+  groundWalls: STREETS_GROUND_WALLS,
 };

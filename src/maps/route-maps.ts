@@ -18,6 +18,15 @@ export type MapConfig = MapProjection & {
 export type LayerRule = { ids: string[]; cost: 0 | 10 | 15 | 20; strokeWidth?: number };
 
 // 지도 지명 라벨. 위치는 게임 x, z. kind: major = 큰 지역, area = 일반 지역, sub = 건물.
+// 지상 격자의 건물 외벽·출입구(src/engine/groundWalls.ts). path: 벽 파일(리조트와 같은 형식, 1층의 exterior·entrances만 씀).
+// closedPaintOrder: 출입구가 하나라도 있을 때 쓰는 칠하기 순서(건물 덩어리 0, 실내만 20). massLayers: 외벽 고리를 뽑는 건물 덩어리 레이어.
+export type GroundWalls = { path: string; closedPaintOrder: LayerRule[]; massLayers: LayerRule[] };
+
+// ?edit=walls 편집 도구가 지상 벽 파일을 읽고 쓰는 개발 서버 주소(scripts/vite-walls-plugin.ts).
+export function groundWallsEndpoint(id: string): string {
+  return `/__ground-walls/${id}`;
+}
+
 export type MapLabel = { x: number; z: number; text: string; kind: 'major' | 'area' | 'sub' };
 
 export type RouteMap = {
@@ -45,6 +54,7 @@ export type RouteMap = {
   floorOf: (p: { x: number; y: number; z: number }) => Floor;
   spawnClusterMeters: number; // PMC 스폰을 이 거리 안끼리 한 지점으로 묶는다
   hasFloors: boolean; // 층 격자(쇼어라인 리조트)가 있는가
+  groundWalls?: GroundWalls; // 지상 격자의 건물 외벽·출입구(스트리트). 없으면 칠하기 순서 그대로
 };
 
 export const ROUTE_MAPS: Record<string, RouteMap> = {

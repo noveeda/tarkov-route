@@ -69,7 +69,7 @@ const ATTRIBUTION =
   ' · Escape from Tarkov © Battlestate Games';
 // 개발용 층 격자 화면. 주소에 ?debug=floors를 붙이면 뜬다.
 const DEBUG_FLOORS = new URLSearchParams(window.location.search).get('debug') === 'floors';
-// 리조트 벽·문 편집 도구(?edit=walls). 개발 서버에서만 불러오므로 프로덕션 빌드에는 들어가지 않는다.
+// 리조트 벽·문, 지상 건물 출입구(스트리트) 편집 도구(?edit=walls). 개발 서버에서만 불러오므로 프로덕션 빌드에는 들어가지 않는다.
 const EDIT_WALLS = import.meta.env.DEV && new URLSearchParams(window.location.search).get('edit') === 'walls';
 const WallEditor = EDIT_WALLS ? lazy(() => import('./WallEditor.tsx')) : null;
 const CLOSE_DELAY_MS = 300; // 마커에서 마우스를 떼고 카드가 닫히기까지. 그 사이 카드로 옮기면 닫지 않는다.
@@ -557,9 +557,9 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
         />
         {DEBUG_FLOORS && <FloorDebug />}
         {hasFloors && <FloorSwitch floor={floor} auto={floorAuto} onPick={pickFloor} onToggleAuto={toggleFloorAuto} />}
-        {WallEditor && mapObj && hasFloors && (
+        {WallEditor && mapObj && (hasFloors || routeMap.groundWalls) && (
           <Suspense fallback={null}>
-            <WallEditor map={mapObj} floor={floor} />
+            <WallEditor key={routeMap.id} map={mapObj} floor={floor} routeMap={routeMap} />
           </Suspense>
         )}
         <ul className="map-legend" aria-label="지도 범례">
