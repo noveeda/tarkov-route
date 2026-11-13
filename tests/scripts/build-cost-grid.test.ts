@@ -1,6 +1,6 @@
 // tests/scripts/build-cost-grid.test.ts
 import { existsSync, readFileSync } from 'node:fs';
-import { buildCostGrid } from '../../scripts/build-cost-grid';
+import { blockNoWalkAreas, buildCostGrid } from '../../scripts/build-cost-grid';
 import { walkableComponents, type Components } from '../../src/engine/components';
 import { gameToSvg } from '../../src/engine/coords';
 import { costAt, type CostGrid } from '../../src/engine/grid';
@@ -63,6 +63,53 @@ test('SVG viewBox와 다른 크기면 가로·세로 따로 늘여 칠한다', (
   expect(costAt(g, 10, 0)).toBe(0);
 });
 
+// outside 규칙은 레이어 밖 칸을 칠한다(우드: 지도 바탕 밖으로 나간 길을 막는다).
+test('outside 규칙은 레이어가 덮지 않은 칸만 칠한다', () => {
+  const svg2 = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g id="Base"><rect x="0" y="0" width="6" height="10"/></g><g id="Road"><rect x="0" y="4" width="10" height="2"/></g></svg>';
+  const g = buildCostGrid(svg2, { width: 10, height: 10 }, [
+    { ids: ['Base'], cost: 15 },
+    { ids: ['Road'], cost: 10 },
+    { ids: ['Base'], cost: 0, outside: true },
+  ], 1);
+  expect(costAt(g, 2, 2)).toBe(15);
+  expect(costAt(g, 2, 4)).toBe(10); // 바탕 안의 길
+  expect(costAt(g, 8, 4)).toBe(0); // 바탕 밖으로 나간 길
+});
+
+// 걸어서 못 가는 곳(우드 Train Depot)은 칸 중심이 사각형 안인 칸만 막는다(x1·y1은 포함하지 않음).
+test('blockNoWalkAreas는 사각형 안 칸만 0으로 막는다', () => {
+  const g = buildCostGrid(svg, { width: 10, height: 10 }, [{ ids: ['Ground'], cost: 10 }], 1);
+  g.costs.fill(10);
+  blockNoWalkAreas(g, [{ name: 'A', note: 'n', rect: { x0: 2, y0: 3, x1: 5, y1: 4 } }]);
+  expect([costAt(g, 2, 3), costAt(g, 4, 3)]).toEqual([0, 0]);
+  expect([costAt(g, 1, 3), costAt(g, 5, 3), costAt(g, 2, 2), costAt(g, 2, 4)]).toEqual([10, 10, 10, 10]);
+});
+
+// 잘게 렌더해 칸을 정한다(supersample). 통과 규칙은 칸 전체를 덮어야, 막힘 규칙은 칸의 일부만 덮어도 칠한다.
+describe('supersample', () => {
+  // 바닥 두 장 사이 0.4 m 틈(4.8~5.2, 칸 경계 5에 걸침)과 0.2 m 기둥(7.1~7.3, 칸 7 안)
+  const doc =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 2">' +
+    '<g id="F"><rect x="0" y="0" width="4.8" height="2"/><rect x="5.2" y="0" width="4.8" height="2"/></g>' +
+    '<g id="P"><rect x="7.1" y="0" width="0.2" height="2"/></g></svg>';
+  const rules = [{ ids: ['F'], cost: 10 as const }, { ids: ['P'], cost: 0 as const }];
+  test('1(기본)이면 칸의 반을 못 채운 틈·기둥은 사라진다(지금까지와 같음)', () => {
+    const g = buildCostGrid(doc, { width: 10, height: 2 }, rules, 1);
+    expect([4, 5, 7].map((c) => costAt(g, c, 0))).toEqual([10, 10, 10]);
+  });
+  test('4면 틈에 걸친 칸과 기둥이 걸친 칸은 막힌다', () => {
+    const g = buildCostGrid(doc, { width: 10, height: 2 }, rules, 1, 4);
+    expect([g.width, g.height]).toEqual([10, 2]);
+    expect([3, 4, 5, 6, 7, 8].map((c) => costAt(g, c, 0))).toEqual([10, 0, 0, 10, 0, 10]);
+  });
+  // 우드 outside 규칙과 팩토리 supersample을 함께 쓸 때: 레이어 밖 화소를 칠할 화소로 보고 같은 기준을 따른다.
+  test('outside 막힘 규칙은 레이어 밖 화소가 하나라도 걸친 칸을 막는다', () => {
+    const half = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 2"><g id="B"><rect x="0" y="0" width="5.5" height="2"/></g></svg>';
+    const g = buildCostGrid(half, { width: 10, height: 2 }, [{ ids: ['B'], cost: 10 }, { ids: ['B'], cost: 0, outside: true }], 1, 4);
+    expect([4, 5, 6].map((c) => costAt(g, c, 0))).toEqual([10, 0, 0]);
+  });
+});
+
 // 커스텀 실데이터(data/raw는 저장소에 없다. 없으면 건너뛴다).
 const CUSTOMS_RAW = 'data/raw/Customs.svg';
 const MAPS_JSON = 'data/raw/json/maps.json';
@@ -117,4 +164,17 @@ describe.skipIf(!existsSync(CUSTOMS_RAW) || !existsSync(MAPS_JSON))('커스텀 �
     const { sx, sy } = gameToSvg(CUSTOMS.config, label.position[0], label.position[1]);
     expect(near(sx, sy, 10, inLargest)).toBe(true);
   });
+});
+
+// 규칙의 paths: 평면 좌표(m)의 선을 strokeWidth 굵기로 칠한다(SVG에 없는 길, 등대 지뢰밭 사이 길).
+test('paths 규칙은 평면 좌표의 선을 strokeWidth 굵기로 덮어 칠한다', () => {
+  const half = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><g id="L"><rect x="0" y="0" width="10" height="5"/></g></svg>';
+  const g = buildCostGrid(half, { width: 20, height: 20 }, [
+    { ids: ['L'], cost: 0 },
+    { ids: [], cost: 10, strokeWidth: 2, paths: ['M 0 10 L 20 10'] },
+  ], 1);
+  expect(costAt(g, 5, 9)).toBe(10);
+  expect(costAt(g, 5, 10)).toBe(10);
+  expect(costAt(g, 5, 7)).toBe(0);
+  expect(costAt(g, 5, 12)).toBe(0);
 });

@@ -162,6 +162,20 @@ test('보정 불가 후보만 있는 목표와 도달 불가 목표는 unreachab
   for (let k = 1; k < r.legs.length; k++) expect(r.legs[k][0]).toEqual(r.legs[k - 1].at(-1));
 });
 
+test('걸어서 못 가는 곳(noWalk)의 목표는 후보가 보정돼 있어도 루트에 넣지 않고 unreachable', () => {
+  const walled: MapData = {
+    ...data,
+    quests: data.quests.map((q) => ({
+      ...q,
+      objectives: q.objectives.map((o) => (o.id === 'o1a' ? { ...o, noWalk: 'Depot: 걸어서 못 감' } : o)),
+    })),
+  };
+  const m = matrix();
+  const r = planQuestRoute(walled, m.meta, m.dist, grid, 0, ['q1'], []);
+  expect(r.stops.map((s) => s.objectiveId)).toEqual(['o1b']);
+  expect(r.unreachable).toEqual(['o1a']);
+});
+
 test('스폰을 보정할 수 없으면 정류장 없이 모든 루트 목표가 unreachable', () => {
   const m = matrix();
   unsnap(m, 0);
@@ -418,4 +432,20 @@ test('영역 미션은 루트 쪽 가장자리 진입점을 고른다', () => {
   const m = buildDistanceMatrix(grid, apois, '');
   const r = planQuestRoute(adata, m.meta, m.dist, grid, 0, ['qa'], []);
   expect(r.stops.map((s) => s.poiId)).toEqual([3]);
+});
+
+// 소지품: 목표를 하려면 지니고 들어가야 하는 아이템(등대 섬 = DSP 송신기). 같은 아이템은 한 행, 퀘스트를 모은다.
+test('buildKit: 안 한 목표의 소지품을 아이템별 한 행으로 모은다', () => {
+  const dsp = { id: 'dsp', name: 'DSP', count: 1 };
+  const carryData: MapData = {
+    ...data,
+    quests: [
+      quest('c1', [obj('x', 'c1', 'route', { carryItems: [dsp] }), obj('y', 'c1', 'route', { carryItems: [dsp] })]),
+      quest('c2', [obj('z', 'c2', 'route', { carryItems: [dsp] })]),
+      quest('c3', [obj('w', 'c3', 'route')]),
+    ],
+  };
+  expect(buildKit(carryData, ['c2', 'c1', 'c3'], []).carry).toEqual([{ ...dsp, taskIds: ['c2', 'c1'] }]);
+  expect(buildKit(carryData, ['c1', 'c2'], ['x', 'y', 'z']).carry).toEqual([]);
+  expect(buildKit(carryData, ['c3'], []).carry).toEqual([]);
 });

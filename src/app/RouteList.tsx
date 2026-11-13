@@ -1,6 +1,6 @@
 import { doneInRaid, type AppState } from './state.ts';
 import { roughLegText, stopStairText } from './floorView.ts';
-import { stopNumber, stopPlaceText, type DataIndex } from './view.ts';
+import { conditionalOnlyExits, stopNumber, stopPlaceText, type DataIndex } from './view.ts';
 
 type Props = {
   index: DataIndex;
@@ -9,6 +9,20 @@ type Props = {
   error: string | null;
   onToggleDone: (objectiveId: string) => void;
 };
+
+// 조건부 탈출구만 있는 맵(리저브)에서 루트 끝에 보이는 탈출구별 조건 목록. 비어 있으면 그리지 않는다.
+export function ConditionalExitList({ exits }: { exits: Array<{ label: string; condition: string }> }) {
+  if (exits.length === 0) return null;
+  return (
+    <ul className="cond-exits">
+      {exits.map((e) => (
+        <li key={e.label}>
+          <span className="cond-exit-name">{e.label}</span> · {e.condition}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 // 루트 화면: 정류장 → 탈출구 → 가는 길에 → 도달 불가 → 레이드 밖(접힘). 행을 누르면 완료를 바꾼다.
 export function RouteList({ index, state, nextIdx, error, onToggleDone }: Props) {
@@ -20,6 +34,7 @@ export function RouteList({ index, state, nextIdx, error, onToggleDone }: Props)
   const done = doneInRaid(state, (id) => index.objectives.get(id)?.taskId);
   const questName = (taskId: string) => index.quests.get(taskId)?.name ?? taskId;
   const exit = route.exitPoiId !== null ? index.pois.get(route.exitPoiId) : undefined;
+  const condExits = conditionalOnlyExits(index.pois.values(), route.exitPoiId);
 
   return (
     <div className="route-list">
@@ -51,7 +66,10 @@ export function RouteList({ index, state, nextIdx, error, onToggleDone }: Props)
         <li className={nextIdx === null ? 'stop stop-exit is-next' : 'stop stop-exit'}>
           <div className="stop-static">
             <span className="stop-n">EX</span>
-            <span className="stop-body">{exit ? `탈출: ${exit.label}` : '탈출구 없음'}</span>
+            <span className="stop-body">
+              {exit ? `탈출: ${exit.label}` : condExits.length > 0 ? '조건부 탈출구만 있음' : '탈출구 없음'}
+              <ConditionalExitList exits={condExits} />
+            </span>
           </div>
         </li>
       </ul>
@@ -94,6 +112,7 @@ export function RouteList({ index, state, nextIdx, error, onToggleDone }: Props)
                     <span className="stop-body">
                       <span className="stop-quest">{o && questName(o.taskId)}</span>
                       <span className="stop-desc">{o?.description}</span>
+                      {o?.noWalk && <span className="nowalk">{o.noWalk}</span>}
                     </span>
                   </div>
                 </li>

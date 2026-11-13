@@ -58,6 +58,20 @@ export function floorText(floor: string, approx: boolean, rough = false): string
   return parts.join(' · ');
 }
 
+// 미션 카드의 소지품 줄: "Digital secure DSP radio transmitter 소지 필요". 소지품이 없으면 null.
+export function carryText(o: Pick<Objective, 'carryItems'> | undefined): string | null {
+  const items = o?.carryItems ?? [];
+  if (items.length === 0) return null;
+  return `${items.map((i) => countText(i.name, i.count)).join(', ')} 소지 필요`;
+}
+
+// 탈출구 줄의 덧붙임: 조건부면 "탈출 조건: …", 조건 없는 탈출구에 안내 문구가 있으면 "탈출 안내: …". 없으면 null.
+export function exitNoteText(exit: Pick<Poi, 'conditional' | 'conditionReason' | 'note'> | undefined): string | null {
+  if (exit?.conditional && exit.conditionReason) return `탈출 조건: ${exit.conditionReason}`;
+  if (exit?.note) return `탈출 안내: ${exit.note}`;
+  return null;
+}
+
 // 정류장 행·다음 미션 띠의 위치 글자. 영역 미션은 경계 진입점이므로 층 대신 "영역 진입".
 export function stopPlaceText(o: Pick<Objective, 'area'> | undefined, poi: Pick<Poi, 'floor'>, approx: boolean, rough = false): string {
   return o?.area ? '영역 진입' : floorText(poi.floor, approx, rough);
@@ -218,12 +232,27 @@ export function exitPoisToShow(pois: Poi[], route: QuestRoute | null, showAll: b
   return route && !showAll ? exits.filter((p) => p.id === route.exitPoiId) : exits;
 }
 
+// 루트 끝에 고른 탈출구가 없고 맵의 탈출구가 모두 조건부일 때(리저브), 특정 탈출구 대신 보여 줄 탈출구별 조건 목록.
+// 조건 없는 탈출구가 하나라도 있는 맵, 탈출구를 고른 루트, 탈출구가 없는 맵은 빈 배열(지금 표시 그대로).
+export function conditionalOnlyExits(pois: Iterable<Poi>, exitPoiId: number | null): Array<{ label: string; condition: string }> {
+  if (exitPoiId !== null) return [];
+  const exits = [...pois].filter((p) => p.kind === 'exit');
+  if (exits.length === 0 || exits.some((p) => !p.conditional)) return [];
+  return exits.map((p) => ({ label: p.label, condition: p.conditionReason ?? '조건 확인 필요' }));
+}
+
 // 탈출구 마커(비상구 표지)의 모양. 고른 탈출구는 조건부여도 채워서 크게, 위에 그린다. 조건부는 회색, 나머지는 초록 테두리.
 export type MarkerStyle = { cls: string; size: number; z: number };
 
 export function exitMarkerStyle(p: Pick<Poi, 'id' | 'conditional'>, chosenExitId: number | null): MarkerStyle {
   if (p.id === chosenExitId) return { cls: 'pin-exit is-chosen', size: 24, z: markerZ('chosenExit', true) };
   return { cls: p.conditional ? 'pin-exit is-conditional' : 'pin-exit', size: 20, z: 0 };
+}
+
+// 스폰 툴팁에서 이름 밑에 작게 붙이는 층 표기. 지하 스폰만 표시한다(사용자 결정 2026-11-14, 그라운드 제로).
+// on: 맵 설정 undergroundSpawnNote(스폰 층 판정을 사용자가 확인한 맵만 켠다).
+export function spawnFloorNote(p: Pick<Poi, 'floor'>, on: boolean): string | null {
+  return on && p.floor === '지하' ? '지하' : null;
 }
 
 // 맵 이동 마커의 이름 글자와 툴팁. 툴팁 첫 줄은 "<맵>으로 이동", 둘째 줄은 조건.
@@ -292,6 +321,11 @@ export function kitSections(kit: Kit, questName: (taskId: string) => string): Ki
     return { id: row.id, text: row.text, quests: line.text, ...(detail && { detail }) };
   };
   const sections: KitSection[] = [
+    // 소지품이 없으면 갈 수 없는 곳이 있으므로 맨 위에 둔다.
+    {
+      title: '소지품',
+      rows: kit.carry.map((c) => withQuests({ id: `carry:${c.id}`, text: countText(c.name, c.count) }, c.taskIds)),
+    },
     {
       title: '열쇠',
       rows: kit.keys.map((k) => withQuests({ id: `key:${k.names.join('|')}`, text: k.names.join(' 또는 ') }, k.taskIds)),

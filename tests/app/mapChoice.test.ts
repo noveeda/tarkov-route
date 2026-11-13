@@ -46,5 +46,7 @@ test('저장소가 예외를 던져도 멈추지 않는다', () => {
 test('브라우저 탭 제목은 고른 맵의 영어 이름을 따른다. 루트 맵은 "Quest Route", 나머지는 "Map"', () => {
   expect(pageTitle('customs')).toBe('Customs Quest Route');
   expect(pageTitle('shoreline')).toBe('Shoreline Quest Route');
-  expect(pageTitle('woods')).toBe('Woods Map');
+  expect(pageTitle('woods')).toBe('Woods Quest Route');
+  expect(pageTitle('lighthouse')).toBe('Lighthouse Quest Route');
+  expect(pageTitle('the-lab')).toBe('The Lab Map');
 });

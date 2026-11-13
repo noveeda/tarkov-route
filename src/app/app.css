@@ -275,6 +275,13 @@ h4.warn {
   text-decoration: line-through;
 }
 
+/* 걸어서 못 가는 곳의 미션(우드 Train Depot): 퀘스트 목록·도달 불가 목록 */
+.nowalk {
+  display: block;
+  color: var(--warn);
+  font-size: 12px;
+}
+
 /* ---- 루트 목록 ---- */
 .stop button,
 .stop-static {
@@ -574,6 +581,11 @@ h4.warn {
   width: max-content;
 }
 
+.leaflet-tooltip.tip .tip-sub {
+  font-size: 10px;
+  opacity: 0.75;
+}
+
 .leaflet-tooltip-top.tip::before {
   border-top-color: var(--amber);
 }
@@ -857,6 +869,13 @@ h4.warn {
   color: var(--muted);
 }
 
+/* 소지품(등대 섬 DSP 송신기): 없으면 갈 수 없으므로 눈에 띄게 */
+.next-sub.next-carry,
+.gc-carry {
+  display: block;
+  color: var(--amber);
+}
+
 /* ---- 오른쪽 패널 ---- */
 .panel-right > section:first-of-type > h4:first-child {
   margin-top: 0;
@@ -884,6 +903,19 @@ h4.warn {
 }
 
 .exit-note {
+  color: var(--exit);
+}
+
+.cond-exits {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.cond-exit-name {
   color: var(--exit);
 }
 
@@ -1125,6 +1157,12 @@ input:focus-visible {
   color: var(--bright);
   font-size: 13px;
   font-weight: 600;
+}
+
+.gc-nowalk {
+  margin-top: 2px;
+  color: var(--warn);
+  font-size: 12px;
 }
 
 .gc-floor {

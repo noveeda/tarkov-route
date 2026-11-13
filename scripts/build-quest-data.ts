@@ -192,6 +192,55 @@ function areaZones(o: RawObjective, mapId: string): RawZone[] {
   return zones.filter((z, i) => zones.findIndex((y) => y.id === z.id) === i);
 }
 
+// 영역 zone이 여럿이고 모두 서로 이어져 있으면(경계 사각형이 10m 안으로 붙음) 모두를 감싸는 사각형 하나로 합친다.
+// 인터체인지 몰 안 사격 미션은 몰을 덮는 사각형 3개로 되어 있다. 떨어진 zone이 있으면 그대로 돌려준다.
+const AREA_MERGE_GAP_M = 10;
+export function mergeAreaZones(zones: RawZone[]): RawZone[] {
+  if (zones.length <= 1) return zones;
+  const boxes = zones.map((z) => {
+    const xs = z.outline!.map((p) => p.x);
+    const zs = z.outline!.map((p) => p.z);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  });
+  const touches = (a: (typeof boxes)[number], b: (typeof boxes)[number]) =>
+    a.x0 <= b.x1 + AREA_MERGE_GAP_M && b.x0 <= a.x1 + AREA_MERGE_GAP_M && a.z0 <= b.z1 + AREA_MERGE_GAP_M && b.z0 <= a.z1 + AREA_MERGE_GAP_M;
+  const reached = new Set([0]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (let i = 0; i < boxes.length; i++) {
+      if (!reached.has(i) && [...reached].some((j) => touches(boxes[i], boxes[j]))) {
+        reached.add(i);
+        grew = true;
+      }
+    }
+  }
+  if (reached.size < zones.length) return zones;
+  const x0 = Math.min(...boxes.map((b) => b.x0));
+  const x1 = Math.max(...boxes.map((b) => b.x1));
+  const z0 = Math.min(...boxes.map((b) => b.z0));
+  const z1 = Math.max(...boxes.map((b) => b.z1));
+  const y = zones[0].outline![0].y;
+  return [{
+    id: zones.map((z) => z.id).join('+'),
+    map: zones[0].map,
+    position: { x: (x0 + x1) / 2, y: zones[0].position.y, z: (z0 + z1) / 2 },
+    outline: [{ x: x0, y, z: z0 }, { x: x1, y, z: z0 }, { x: x1, y, z: z1 }, { x: x0, y, z: z1 }],
+  }];
+}
+
+// 합친 영역의 진입점 중 원래 zone 어느 하나의 경계 사각형에서 1m 안에 있는 것만 남긴다.
+// 합친 사각형의 모서리는 원래 zone 밖(인터체인지 몰 밖 주차장)일 수 있어서다. zone이 하나면 모든 점이 남는다.
+const ZONE_EDGE_M = 1;
+export function entriesOnZones<P extends { x: number; z: number }>(points: P[], zones: RawZone[]): P[] {
+  const boxes = zones.map((z) => {
+    const xs = z.outline!.map((p) => p.x);
+    const zs = z.outline!.map((p) => p.z);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  });
+  return points.filter((p) =>
+    boxes.some((b) => Math.hypot(Math.max(b.x0 - p.x, 0, p.x - b.x1), Math.max(b.z0 - p.z, 0, p.z - b.z1)) <= ZONE_EDGE_M));
+}
+
 // 쇼어라인 좌표만 모으고, 같은 zone id나 1m 안의 중복은 하나로 합친다. 영역 미션 경계인 zone은 뺀다(진입점을 따로 넣는다).
 function candidatePositions(o: RawObjective, mapId: string): { zoneId?: string; position: Vec3 }[] {
   const out: { zoneId?: string; position: Vec3 }[] = [];
@@ -279,6 +328,14 @@ export function curatedTableMismatches(raw: RawBundle, route: RouteMap = SHORELI
     const target = raw.maps.data.maps[t.map]?.normalizedName ?? t.map;
     if (!route.transitConditions[target]) problems.push(`조건 표에 없는 맵 이동: ${t.id} → ${target}`);
   }
+  for (const name of Object.keys(route.exitNotes ?? {})) {
+    if (!route.exitUnconditional.has(name)) problems.push(`안내 문구가 조건 없는 탈출구가 아닌 곳에 있음: ${name}`);
+  }
+  const objectiveIds = new Set(Object.values(raw.tasks.data.tasks).flatMap((t) => t.objectives.map((o) => o.id)));
+  for (const [id, items] of Object.entries(route.objectiveCarry ?? {})) {
+    if (!objectiveIds.has(id)) problems.push(`소지품 표에 있는 목표가 원본에 없음: ${id}`);
+    for (const item of items) if (!raw.items.data.items[item]) problems.push(`소지품 표에 있는 아이템이 원본에 없음: ${item}`);
+  }
   const taskNames = new Set(Object.values(raw.tasks.data.tasks).map((t) => t.normalizedName));
   for (const name of route.questExcluded) {
     if (!taskNames.has(name)) problems.push(`제외 표에 있는 퀘스트가 원본에 없음: ${name}`);
@@ -342,7 +399,8 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
     const label = `${questName} · ${description}`;
     const candidates = candidatePositions(o, map.id).map((c) => addPoi('objective', c.position, label));
     // 영역 미션: 경계 진입점을 후보로 넣는다. 진입점은 실외이므로 높이와 상관없이 지상이다. 지도 밖 점은 뺀다.
-    const areas = areaZones(o, map.id);
+    const rawAreas = areaZones(o, map.id);
+    const areas = mergeAreaZones(rawAreas);
     if (areas.length > 1) throw new Error(`목표 ${o.id}에 영역 zone이 ${areas.length}개: 영역 미션은 zone 하나만 처리합니다`);
     let area: Objective['area'];
     if (areas.length === 1) {
@@ -352,13 +410,22 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
         return { sx: round2(sx), sy: round2(sy) };
       };
       area = { outline: zone.outline!.map(toSvg) };
-      for (const p of areaEntryPoints(zone.outline!)) {
+      for (const p of entriesOnZones(areaEntryPoints(zone.outline!), rawAreas)) {
         const { sx, sy } = toSvg(p);
         if (sx < 0 || sy < 0 || sx > cfg.viewBox.width || sy > cfg.viewBox.height) continue;
         candidates.push(addPoi('objective', { x: p.x, y: zone.position.y, z: p.z }, label, { floor: '지상' }));
       }
     }
     const kind = candidates.length > 0 ? 'route' : ON_THE_WAY_TYPES.has(o.type) ? 'onTheWay' : 'offRaid';
+    // 걸어서 못 가는 곳: 후보가 모두 그 안이면 사유를 붙인다(루트 후보에서 빠지고, 지도 마커·카드·목록에는 남는다).
+    // 일부만 안이면 안쪽 후보를 뺀다(보정이 역 밖 칸으로 옮겨 루트에 들어가지 않게).
+    const noWalkOf = (id: number) =>
+      (route.noWalkAreas ?? []).find(({ rect }) => {
+        const { sx, sy } = pois[id];
+        return sx >= rect.x0 && sx < rect.x1 && sy >= rect.y0 && sy < rect.y1;
+      });
+    const walkable = candidates.filter((id) => !noWalkOf(id));
+    const noWalk = candidates.length > 0 && walkable.length === 0 ? noWalkOf(candidates[0]) : undefined;
     const count = o.count ?? 1;
     const objective: Objective = {
       id: o.id,
@@ -367,10 +434,11 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
       kind,
       description,
       optional: o.optional,
-      candidates,
+      candidates: noWalk ? candidates : walkable,
       keys: (o.requiredKeys ?? []).map((group) => group.map(itemName)),
     };
     if (area) objective.area = area;
+    if (noWalk) objective.noWalk = `${noWalk.name}: ${noWalk.note}`;
     if (o.type === 'mark' && o.markerItem) objective.markerItem = itemRef(o.markerItem, count);
     if (o.type === 'plantItem' && o.items) objective.plantItems = o.items.map((id) => itemRef(id, count));
     if ((o.type === 'giveItem' || o.type === 'findItem') && o.items) {
@@ -387,6 +455,8 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
       };
     }
     if (o.type === 'extract' && o.exitName) objective.exitKey = o.exitName;
+    const carry = route.objectiveCarry?.[o.id];
+    if (carry) objective.carryItems = carry.map((id) => itemRef(id, 1));
     return objective;
   };
 
@@ -417,10 +487,12 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
     if (e.faction !== 'pmc' && e.faction !== 'shared') continue;
     if (route.exitExcluded.has(e.name)) continue;
     const reasons = exitConditionReasons(e, itemName, route);
+    const note = route.exitNotes?.[e.name];
     addPoi('exit', e.position, tMap(e.name), {
       conditional: reasons.length > 0,
       exitKey: e.name,
       ...(reasons.length > 0 && { conditionReason: reasons.join(' · ') }),
+      ...(note && { note }),
     });
   }
 

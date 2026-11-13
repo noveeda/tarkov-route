@@ -55,6 +55,7 @@ describe('cardContent', () => {
       exact: true,
       text: 'Two ambulances are at the tunnel.',
       pageUrl: 'https://escapefromtarkov.fandom.com/wiki/HCP1',
+      carry: null,
     });
   });
 
@@ -80,9 +81,21 @@ describe('cardContent', () => {
   test('가이드 없음: 사진·글 없이 pageUrl null', () => {
     for (const g of [guides, null]) {
       expect(cardContent('b1', g, index, null)).toEqual({
-        title: '가이드 없는 퀘스트', missionKo: 'b1 미션', floor: '지상', stopNo: null, images: [], exact: true, text: '', pageUrl: null,
+        title: '가이드 없는 퀘스트', missionKo: 'b1 미션', floor: '지상', stopNo: null, images: [], exact: true, text: '', pageUrl: null, carry: null,
       });
     }
+  });
+
+  test('걸어서 못 가는 곳의 미션이면 카드에 그 사유(noWalk)를 싣는다', () => {
+    const walled = buildIndex({
+      ...data,
+      quests: data.quests.map((q) => ({
+        ...q,
+        objectives: q.objectives.map((o) => (o.id === 'b1' ? { ...o, noWalk: 'Train Depot: 걸어서 못 감(BTR로만 접근)' } : o)),
+      })),
+    });
+    expect(cardContent('b1', null, walled, null).noWalk).toBe('Train Depot: 걸어서 못 감(BTR로만 접근)');
+    expect(cardContent('a1', null, walled, null).noWalk).toBeUndefined();
   });
 
   test('위키 페이지 없이 직접 찍은 사진만 있으면 사진은 보이고 pageUrl은 null', () => {
@@ -157,4 +170,14 @@ test('영역 미션 카드는 층 대신 "영역 안에서 수행"', () => {
     quests: [{ ...data.quests[1], objectives: [{ ...obj('b1', 'q2', [3]), area: { outline: [{ sx: 0, sy: 0 }, { sx: 50, sy: 0 }, { sx: 50, sy: 9 }] } }] }],
   };
   expect(cardContent('b1', null, buildIndex(areaData), null).floor).toBe('영역 안에서 수행');
+});
+
+// 사용자 판정(2026-11-14): 섬 미션 카드에 "Digital secure DSP radio transmitter 소지 필요".
+test('cardContent: 소지품이 있는 미션이면 카드에 소지 필요 줄', () => {
+  const carryData: MapData = {
+    ...data,
+    quests: [{ ...data.quests[1], objectives: [{ ...obj('c1', 'q2', [3]), carryItems: [{ id: 'd', name: 'Digital secure DSP radio transmitter', count: 1 }] }] }],
+  };
+  expect(cardContent('c1', null, buildIndex(carryData), null).carry).toBe('Digital secure DSP radio transmitter 소지 필요');
+  expect(cardContent('a1', guides, index, null).carry).toBeNull();
 });

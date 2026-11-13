@@ -5,6 +5,7 @@ export type PoiKind = 'spawn' | 'objective' | 'exit';
 export type Poi = {
   id: number; kind: PoiKind; sx: number; sy: number; floor: Floor; label: string; conditional?: boolean; exitKey?: string;
   conditionReason?: string;      // 조건부 탈출구의 이유(여러 개면 " · "로 이음). 조건 없는 탈출구에는 없음
+  note?: string;                 // 조건 없는 탈출구의 안내 문구(등대 Armored Train 도착 시각 등). 없으면 없음
   // 스폰만: 20m 안끼리 묶은 게임 스폰 무리. sx/sy는 멤버의 중심이고, memberPoints는 멤버 각각의 SVG 위치다.
   members?: number; memberPoints?: Array<{ sx: number; sy: number }>;
 };
@@ -17,10 +18,13 @@ export type Objective = {
   keys: string[][];              // 바깥 AND, 안쪽 OR. 아이템 한국어 이름
   // plantItems/findItems는 대안 목록이다: 그중 아무 아이템 하나를 각자의 count만큼.
   markerItem?: ItemRef; plantItems?: ItemRef[]; findItems?: FindItemRef[];
+  carryItems?: ItemRef[];        // 이 목표 자리에 가려면 지니고 들어갈 아이템(등대 섬 = DSP 송신기). 맵 설정 objectiveCarry에서 온다
   shoot?: { targets: string[]; count: number; weapons: string[]; wearing: string[][]; zoneNames: string[] };
   exitKey?: string;              // extract 목표의 exitName (번역 전 키)
   // 영역 미션(zone 경계 폭 40m 이상): 경계 다각형(SVG 좌표). candidates는 경계 진입점이다.
   area?: { outline: Array<{ sx: number; sy: number }> };
+  // 후보 지점이 걸어서 못 가는 곳(우드 Train Depot 등)에 있으면 그 사유("<곳>: <사유>"). 루트 후보에서 빠진다.
+  noWalk?: string;
 };
 export type Compare = '>=' | '>' | '<=' | '<';
 export type Quest = {

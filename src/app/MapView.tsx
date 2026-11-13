@@ -40,6 +40,7 @@ import {
   MERGE_BELOW_ZOOM,
   mergeLandmarks,
   otherCandidates,
+  spawnFloorNote,
   stopMarkers,
   transitLabel,
   transitTipLines,
@@ -152,8 +153,21 @@ function tip(lines: string[]): HTMLElement {
   return el;
 }
 
+// 스폰 툴팁: 이름, 그 밑에 지하면 작은 "지하".
+function spawnTip(name: string, p: Poi, floorNote: boolean): HTMLElement {
+  const el = tip([name]);
+  const note = spawnFloorNote(p, floorNote);
+  if (note) {
+    const sub = document.createElement('div');
+    sub.className = 'tip-sub';
+    sub.textContent = note;
+    el.append(sub);
+  }
+  return el;
+}
+
 function exitTip(p: Poi): HTMLElement {
-  return tip(p.conditionReason ? [p.label, p.conditionReason] : [p.label]);
+  return tip([p.label, p.conditionReason ?? p.note].filter((line): line is string => Boolean(line)));
 }
 
 // 지명 글자. 데이터 문자열(탈출구 이름)도 들어오므로 textContent로만 넣는다. 클릭은 지도로 통과한다.
@@ -424,11 +438,11 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
     if (spawnPoiId === null) {
       for (const p of data.pois) {
         if (p.kind !== 'spawn') continue;
-        add(p, pin('pin-spawn', 16), [p.label], markerZ('spawn', false)).on('click', () => pickRef.current(p.id));
+        add(p, pin('pin-spawn', 16), spawnTip(p.label, p, routeMap.undergroundSpawnNote === true), markerZ('spawn', false)).on('click', () => pickRef.current(p.id));
       }
     } else {
       const spawn = index.pois.get(spawnPoiId);
-      if (spawn) add(spawn, pin('pin-start', 22, 'S'), [`스폰 · ${spawn.label}`], markerZ('spawn', hasRoute));
+      if (spawn) add(spawn, pin('pin-start', 22, 'S'), spawnTip(`스폰 · ${spawn.label}`, spawn, routeMap.undergroundSpawnNote === true), markerZ('spawn', hasRoute));
     }
 
     if (!route) {
