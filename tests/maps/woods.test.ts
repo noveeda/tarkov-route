@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { blockNoWalkAreas, buildCostGrid } from '../../scripts/build-cost-grid';
+import { buildCostGrid, buildMapCostGrid } from '../../scripts/build-cost-grid';
 import { buildMapData, curatedTableMismatches, readBundle } from '../../scripts/build-quest-data';
 import { walkableComponents, type Components } from '../../src/engine/components';
 import { gameToSvg } from '../../src/engine/coords';
@@ -36,7 +36,7 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('�
   let comp: Components;
   beforeAll(() => {
     svg = readFileSync(RAW_SVG, 'utf8');
-    grid = blockNoWalkAreas(buildCostGrid(svg, WOODS.config.viewBox, WOODS.paintOrder, 1), WOODS.noWalkAreas ?? []);
+    grid = buildMapCostGrid(svg, WOODS, 1); // 빌드(build:grid)와 같은 함수: 칠하기 + 걸어서 못 가는 곳 막기
     comp = walkableComponents(grid);
   }, 120_000);
   // 막힌 칸의 번호(-1)와 덩어리가 없을 때의 largest(-1)가 같으므로 통과 칸인지도 본다.
@@ -106,6 +106,23 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('�
     expect(open).toBe(0);
     // 역 안 목표 지점(Shipping Delay - Part 2 사무실)은 큰 연결 지역에 닿지 않는다.
     expect(near(1260.95, 1043.59, 30, inLargest)).toBe(false);
+  });
+
+  // 사각형이 역을 다 덮는지: 막기 전 격자에서 사각형 위·아래 바깥 줄에 통과 칸이 없고(오른쪽은 지도 끝),
+  // 왼쪽 변을 넘는 통과 칸은 알려진 세 곳(지뢰밭 바깥 띠 두 갈래, 철길 통로)뿐이다. 원본이 바뀌어 역이 사각형 밖으로 열리면 실패한다.
+  test('Train Depot 사각형 둘레: 위·아래로 이어진 통과 칸 없음, 왼쪽은 알려진 세 곳뿐', () => {
+    const painted = buildCostGrid(svg, WOODS.config.viewBox, WOODS.paintOrder, 1);
+    const { x0, y0, x1, y1 } = WOODS.noWalkAreas!.find((a) => a.name === 'Train Depot')!.rect;
+    expect(x1).toBe(painted.width);
+    const openRow = (row: number) => {
+      let n = 0;
+      for (let col = x0; col < x1; col++) if (costAt(painted, col, row) > 0) n++;
+      return n;
+    };
+    expect([openRow(y0 - 1), openRow(y1)]).toEqual([0, 0]);
+    const leftCrossings: number[] = [];
+    for (let row = y0; row < y1; row++) if (costAt(painted, x0 - 1, row) > 0 && costAt(painted, x0, row) > 0) leftCrossings.push(row);
+    expect(leftCrossings).toEqual([1051, 1052, 1053, 1054, 1072, 1073, 1074, 1075, 1076, 1077, 1095, 1096, 1097]);
   });
 
   test('지뢰밭(Minefield) 칸은 모두 막힘(0)', () => {
