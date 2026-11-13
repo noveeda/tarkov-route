@@ -894,6 +894,19 @@ h4.warn {
   color: var(--exit);
 }
 
+.cond-exits {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.cond-exit-name {
+  color: var(--exit);
+}
+
 .done-btn {
   display: block;
   width: 100%;

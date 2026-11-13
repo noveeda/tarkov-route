@@ -218,6 +218,15 @@ export function exitPoisToShow(pois: Poi[], route: QuestRoute | null, showAll: b
   return route && !showAll ? exits.filter((p) => p.id === route.exitPoiId) : exits;
 }
 
+// 루트 끝에 고른 탈출구가 없고 맵의 탈출구가 모두 조건부일 때(리저브), 특정 탈출구 대신 보여 줄 탈출구별 조건 목록.
+// 조건 없는 탈출구가 하나라도 있는 맵, 탈출구를 고른 루트, 탈출구가 없는 맵은 빈 배열(지금 표시 그대로).
+export function conditionalOnlyExits(pois: Iterable<Poi>, exitPoiId: number | null): Array<{ label: string; condition: string }> {
+  if (exitPoiId !== null) return [];
+  const exits = [...pois].filter((p) => p.kind === 'exit');
+  if (exits.length === 0 || exits.some((p) => !p.conditional)) return [];
+  return exits.map((p) => ({ label: p.label, condition: p.conditionReason ?? '조건 확인 필요' }));
+}
+
 // 탈출구 마커(비상구 표지)의 모양. 고른 탈출구는 조건부여도 채워서 크게, 위에 그린다. 조건부는 회색, 나머지는 초록 테두리.
 export type MarkerStyle = { cls: string; size: number; z: number };
 

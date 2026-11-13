@@ -6,6 +6,7 @@ import {
   areasToShow,
   buildIndex,
   candidateObjectives,
+  conditionalOnlyExits,
   currentLegIndex,
   exitMarkerStyle,
   exitPoisToShow,
@@ -325,6 +326,30 @@ describe('objectiveProgress', () => {
     expect(objectiveProgress(q, ['r2', 'g', 'other'])).toEqual({ done: 1, total: 3 });
     expect(objectiveProgress(q, ['r1', 'r2', 'w'])).toEqual({ done: 3, total: 3 });
     expect(objectiveProgress(quest('t2', 'B', [obj('g', 't2', 'offRaid')]), [])).toEqual({ done: 0, total: 0 });
+  });
+});
+
+describe('conditionalOnlyExits', () => {
+  const ex = (id: number, conditional: boolean, conditionReason?: string) =>
+    ({ id, kind: 'exit', sx: 0, sy: 0, floor: '지상', label: `e${id}`, conditional, conditionReason }) as Poi;
+  const spawn = { id: 0, kind: 'spawn', sx: 0, sy: 0, floor: '지상', label: 's' } as Poi;
+
+  it('lists every exit with its condition when all exits are conditional and none was chosen', () => {
+    const pois = [spawn, ex(1, true, '레버'), ex(2, true, '가방 미착용')];
+    expect(conditionalOnlyExits(pois, null)).toEqual([
+      { label: 'e1', condition: '레버' },
+      { label: 'e2', condition: '가방 미착용' },
+    ]);
+  });
+
+  it('is empty when the map has an unconditional exit, when an exit was chosen, or when there are no exits', () => {
+    expect(conditionalOnlyExits([spawn, ex(1, true, '레버'), ex(2, false)], null)).toEqual([]);
+    expect(conditionalOnlyExits([spawn, ex(1, true, '레버')], 1)).toEqual([]);
+    expect(conditionalOnlyExits([spawn], null)).toEqual([]);
+  });
+
+  it('says "조건 확인 필요" when a conditional exit has no reason', () => {
+    expect(conditionalOnlyExits([ex(1, true)], null)).toEqual([{ label: 'e1', condition: '조건 확인 필요' }]);
   });
 });
 

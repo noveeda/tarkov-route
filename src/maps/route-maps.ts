@@ -1,6 +1,7 @@
 import type { Floor } from '../data/types.ts';
 import type { MapProjection } from '../engine/coords.ts';
 import { CUSTOMS } from './customs.ts';
+import { RESERVE } from './reserve.ts';
 import type { Landmark } from './shoreline-resort.ts';
 import { SHORELINE_ROUTE_MAP } from './shoreline.ts';
 import { WOODS } from './woods.ts';
@@ -57,6 +58,7 @@ export const ROUTE_MAPS: Record<string, RouteMap> = {
   shoreline: SHORELINE_ROUTE_MAP,
   customs: CUSTOMS,
   woods: WOODS,
+  reserve: RESERVE,
 };
 
 // 맵 데이터 폴더. 앱은 BASE_URL을, 스크립트는 'public/'을 앞에 붙인다.
