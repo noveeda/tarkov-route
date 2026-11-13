@@ -54,3 +54,15 @@
   margin-top: 6px;
   color: var(--exit);
 }
+
+/* 출입구 번호(외벽 위 초록 표시) */
+.we-entrance-num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #3ddc5a;
+  color: #10151b;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 50%;
+}

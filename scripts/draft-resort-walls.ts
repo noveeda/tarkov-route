@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import type { MapData } from '../src/data/types.ts';
 import type { FloorKey } from '../src/engine/layered.ts';
-import { emptyWalls, serializeWalls, type Seg } from '../src/engine/walls.ts';
+import { emptyWalls, parseWalls, serializeWalls, type Seg } from '../src/engine/walls.ts';
 import { FLOOR_LABEL, RESORT_STAIR_LAYERS, RESORT_WALLS_PATH } from '../src/maps/shoreline-resort.ts';
 import { SHORELINE, SHORELINE_PAINT_ORDER } from '../src/maps/shoreline.ts';
 import { buildCostGrid, CELL_SIZE } from './build-cost-grid.ts';
@@ -13,6 +13,7 @@ import { gapDoors, openSealedRooms, resortTargets } from './wall-doors.ts';
 // (2026-11-11 확인, 작업 1 Step 7). 그 틈을 벽으로 보고 선분으로 바꾼다.
 // 문은 사람 손 없이 정한다(사용자 결정, 2026-11-11): 벽이 끊긴 자리를 문으로 보고, 그래도 미션 지점·계단이 닫혀 있으면
 // 가장 가까운 벽 한 칸을 뚫는다(wall-doors.ts). 모든 층 status 'auto'로 써서 build:grid·build:floors가 격자에 굽는다.
+// 1층 외벽은 건물 외곽선에서 뽑고, 출입구는 사용자가 편집 도구로 찍는다(사용자 결정, 2026-11-13). 다시 뽑아도 출입구는 지킨다.
 // build:quests가 만든 quests.json이 있어야 한다. 이미 파일이 있으면 덮어쓰지 않는다(--force로 덮어씀).
 
 const CELL = 0.25; // 래스터 칸 크기(m)
@@ -120,8 +121,59 @@ export function wallSegmentsFromMask(
   return [...vertical, ...horizontal];
 }
 
+// 건물 외곽선 → 외벽 선분. groupId 그룹 안 <path>의 다각형 변을 그대로 선분으로 쓴다(안쪽 구멍 = 안뜰의 변도 외벽).
+// 경계 상자(box, SVG 좌표) 안에 다 들어오는 도형만 쓴다. 직선 명령(M L H V Z, 소문자 포함)만 읽고 곡선이 있으면 멈춘다.
+export function exteriorFromSvg(svg: string, groupId: string, box: { x0: number; y0: number; x1: number; y1: number }): Seg[] {
+  const group = new RegExp(`<g[^>]*\\bid="${groupId}"[^>]*>([\\s\\S]*?)</g>`).exec(svg);
+  if (!group) throw new Error(`지도에 ${groupId} 그룹이 없습니다`);
+  const out: Seg[] = [];
+  for (const [, d] of group[1].matchAll(/<path[^>]*\sd="([^"]*)"/g)) {
+    const segs: Seg[] = [];
+    let [x, y, sx, sy] = [0, 0, 0, 0];
+    let cmd = '';
+    const tokens = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/g) ?? [];
+    const line = (nx: number, ny: number) => {
+      segs.push({ a: { sx: round2(x), sy: round2(y) }, b: { sx: round2(nx), sy: round2(ny) } });
+      [x, y] = [nx, ny];
+    };
+    for (let i = 0; i < tokens.length; ) {
+      if (/[a-zA-Z]/.test(tokens[i])) {
+        cmd = tokens[i++];
+        if (!'MmLlHhVvZz'.includes(cmd)) throw new Error(`${groupId}의 외곽선에 직선이 아닌 명령 ${cmd}가 있습니다`);
+        if (cmd === 'Z' || cmd === 'z') {
+          if (x !== sx || y !== sy) line(sx, sy);
+          [x, y] = [sx, sy];
+        }
+        continue;
+      }
+      const n = () => Number(tokens[i++]);
+      const rel = cmd === cmd.toLowerCase();
+      if (cmd === 'M' || cmd === 'm') {
+        const [nx, ny] = [n(), n()];
+        [x, y] = rel ? [x + nx, y + ny] : [nx, ny];
+        [sx, sy] = [x, y];
+        cmd = rel ? 'l' : 'L'; // 뒤따르는 좌표는 직선
+      } else if (cmd === 'L' || cmd === 'l') {
+        const [nx, ny] = [n(), n()];
+        line(rel ? x + nx : nx, rel ? y + ny : ny);
+      } else if (cmd === 'H' || cmd === 'h') {
+        const v = n();
+        line(rel ? x + v : v, y);
+      } else if (cmd === 'V' || cmd === 'v') {
+        const v = n();
+        line(x, rel ? y + v : v);
+      } else throw new Error(`${groupId}의 외곽선 읽기 실패: ${d.slice(0, 40)}`);
+    }
+    const xs = segs.flatMap((s) => [s.a.sx, s.b.sx]);
+    const ys = segs.flatMap((s) => [s.a.sy, s.b.sy]);
+    if (Math.min(...xs) >= box.x0 && Math.max(...xs) <= box.x1 && Math.min(...ys) >= box.y0 && Math.max(...ys) <= box.y1) out.push(...segs);
+  }
+  return out.filter((s) => s.a.sx !== s.b.sx || s.a.sy !== s.b.sy);
+}
+
 // 층마다 바닥으로 칠할 레이어(방·잠긴 방·계단). 잠긴 방과 계단도 넣어야 그 둘레가 벽 틈으로 잡히지 않는다.
 const QUESTS_PATH = 'public/data/shoreline/quests.json'; // build:quests가 만든다
+const EXTERIOR_LAYER = 'Large_Buildings'; // 리조트 범위 안의 큰 건물 = 리조트 본관·서관·동관 외곽선(도형 하나, 안뜰 구멍 포함)
 
 const FLOOR_LAYERS: Record<FloorKey, string[]> = {
   U: ['Floors-U', 'Stairs-U'],
@@ -145,6 +197,8 @@ function main(): void {
   // 층 격자 범위(지상 격자 기준 칸)를 0.25m 칸으로.
   const [c0, r0] = [Math.round((l.originCol * CELL_SIZE) / CELL), Math.round((l.originRow * CELL_SIZE) / CELL)];
   const [w, h] = [Math.round((l.grid.width * CELL_SIZE) / CELL), Math.round((l.grid.height * CELL_SIZE) / CELL)];
+  // 사용자가 찍은 출입구는 다시 뽑아도 지킨다(외벽은 지도에서 다시 뽑는다).
+  const entrances = existsSync(RESORT_WALLS_PATH) ? (parseWalls(readFileSync(RESORT_WALLS_PATH, 'utf8')).floors['1'].entrances ?? []) : [];
   const out = emptyWalls();
   for (const key of ['U', '1', '2', '3'] as FloorKey[]) {
     const cropped = (ids: string[]) => {
@@ -157,6 +211,9 @@ function main(): void {
     const walls = wallSegmentsFromMask(cropped(FLOOR_LAYERS[key]), w, h, CELL, c0 * CELL, r0 * CELL, stairs);
     out.floors[key] = { status: 'auto', walls, doors: gapDoors(walls) };
   }
+  const box = { x0: c0 * CELL, y0: r0 * CELL, x1: (c0 + w) * CELL, y1: (r0 + h) * CELL };
+  out.floors['1'].exterior = exteriorFromSvg(svg, EXTERIOR_LAYER, box);
+  out.floors['1'].entrances = entrances;
   const { targets, skipped } = resortTargets(base, out, pois);
   const { walls: opened, unreached } = openSealedRooms(base, out, targets);
   writeFileSync(RESORT_WALLS_PATH, serializeWalls(opened));
@@ -166,6 +223,9 @@ function main(): void {
     const count = (source: 'gap' | 'auto') => f.doors.filter((d) => d.source === source).length;
     console.log(`${FLOOR_LABEL[key]}: 벽 ${f.walls.length}개, 끊긴 자리 문 ${count('gap')}개, 자동으로 연 문 ${count('auto')}개`);
   }
+  const first = opened.floors['1'];
+  const entranceCount = first.entrances?.length ?? 0;
+  console.log(`1층 외벽 ${first.exterior?.length ?? 0}개, 출입구 ${entranceCount}개${entranceCount ? '' : '(출입구가 없어 외벽은 격자에 굽지 않음)'}`);
   console.log(`검사한 칸 ${targets.length}개(계단 링크 끝 ${base.links.length * 2}, 리조트 지점 ${targets.length - base.links.length * 2})`);
   console.log(`건너뛴 지점 ${skipped.length}개(그 층 격자가 없거나 10m 안에 열린 칸이 없음. 거리 행렬이 지상에 둔다)`);
   for (const s of skipped) console.log(`  ${s.name}: ${s.reason}`);

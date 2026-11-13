@@ -4,7 +4,7 @@ import { svgToCell } from '../src/engine/coords.ts';
 import { snapToWalkable } from '../src/engine/dijkstra.ts';
 import { MinHeap } from '../src/engine/heap.ts';
 import { layerIndex, type FloorKey, type LayerCell, type LayeredGrid } from '../src/engine/layered.ts';
-import { bakeApplied, type Door, type ResortWalls, type Seg } from '../src/engine/walls.ts';
+import { bakeApplied, bakeWalls, type Door, type ResortWalls, type Seg } from '../src/engine/walls.ts';
 import { FLOOR_LABEL } from '../src/maps/shoreline-resort.ts';
 import { FLOOR_SNAP_RADIUS_M } from './build-distance-matrix.ts';
 
@@ -60,7 +60,7 @@ export type Unreached = { name: string; reason: string };
 
 // base: 벽을 굽지 않은 층 격자 묶음. 벽을 구웠을 때 targets의 칸이 주 연결 지역(가장 큰 덩어리)에 닿지 않으면,
 // 그 칸에서 주 연결 지역까지 벽 칸을 가장 적게 지나고 그중 가장 가까운 길의 벽 칸을 한 칸짜리 문(source 'auto')으로 뚫는다.
-// 원래 0인 칸(잠긴 방, 바닥 밖)은 지나지 않는다. 그런 칸으로만 막힌 지점은 unreached로 돌려준다. walls는 바꾸지 않는다.
+// 원래 0인 칸(잠긴 방, 바닥 밖)과 외벽 칸은 지나지 않는다. 그런 칸으로만 막힌 지점은 unreached로 돌려준다. walls는 바꾸지 않는다.
 export function openSealedRooms(base: LayeredGrid, walls: ResortWalls, targets: OpenTarget[]): { walls: ResortWalls; unreached: Unreached[] } {
   let out = walls;
   const unreached: Unreached[] = [];
@@ -71,6 +71,10 @@ export function openSealedRooms(base: LayeredGrid, walls: ResortWalls, targets: 
     const layer = base.layers[t.cell.layer];
     const { width, height, cellSize } = layer.grid;
     const baked = lg.layers[t.cell.layer].grid.costs;
+    // 외벽 칸(외벽을 빼고 구우면 열리는 칸)은 뚫지 않는다. 외벽 너머로만 나갈 수 있으면 알리기만 한다.
+    const { exterior: _ext, ...inside } = out.floors[layer.key];
+    const noExterior = bakeWalls(layer.grid, layer.originCol, layer.originRow, inside).costs;
+    const blocked = (i: number) => layer.grid.costs[i] === 0 || (baked[i] === 0 && noExterior[i] !== 0);
     const start = t.cell.row * width + t.cell.col;
     if (labels[first + start] === largest) continue;
     if (layer.grid.costs[start] === 0) {
@@ -97,7 +101,7 @@ export function openSealedRooms(base: LayeredGrid, walls: ResortWalls, targets: 
       const row = (cur / width) | 0;
       const col = cur - row * width;
       const visit = (next: number) => {
-        if (layer.grid.costs[next] === 0) return;
+        if (blocked(next)) return;
         const c = cost[cur] + 1 + (baked[next] === 0 ? WALL : 0);
         if (c < cost[next]) {
           cost[next] = c;
@@ -111,7 +115,7 @@ export function openSealedRooms(base: LayeredGrid, walls: ResortWalls, targets: 
       if (row < height - 1) visit(cur + width);
     }
     if (goal === -1) {
-      unreached.push({ name: t.name, reason: '주 연결 지역과의 사이가 잠긴 방·바닥 밖으로 막혀 있음' });
+      unreached.push({ name: t.name, reason: '주 연결 지역과의 사이가 잠긴 방·바닥 밖·외벽으로 막혀 있음' });
       continue;
     }
     const doors: Door[] = [];

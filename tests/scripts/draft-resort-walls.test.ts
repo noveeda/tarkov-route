@@ -1,5 +1,33 @@
 // tests/scripts/draft-resort-walls.test.ts — 방 도형 사이 틈 → 벽 초안 선분
-import { wallSegmentsFromMask } from '../../scripts/draft-resort-walls';
+import { exteriorFromSvg, wallSegmentsFromMask } from '../../scripts/draft-resort-walls';
+
+describe('건물 외곽선 → 외벽 선분', () => {
+  const svg = (paths: string) => `<svg><g id="Ground_Level"><g id="Large_Buildings" data-name="Large Buildings">${paths}</g></g></svg>`;
+  const s = (ax: number, ay: number, bx: number, by: number) => ({ a: { sx: ax, sy: ay }, b: { sx: bx, sy: by } });
+  const box = { x0: 0, y0: 0, x1: 100, y1: 100 };
+
+  test('상대 좌표 외곽선(m, 암시 l, h, v, z)과 안쪽 구멍의 모든 변', () => {
+    const d = 'm10 10 20 .5h-5v4.5H10zm2 1h1v1h-1z';
+    expect(exteriorFromSvg(svg(`<path d="${d}"></path>`), 'Large_Buildings', box)).toEqual([
+      s(10, 10, 30, 10.5),
+      s(30, 10.5, 25, 10.5),
+      s(25, 10.5, 25, 15),
+      s(25, 15, 10, 15),
+      s(10, 15, 10, 10),
+      s(12, 11, 13, 11),
+      s(13, 11, 13, 12),
+      s(13, 12, 12, 12),
+      s(12, 12, 12, 11),
+    ]);
+  });
+  test('범위 밖 건물은 뺀다', () => {
+    const paths = '<path d="M10 10h5v5h-5z"></path><path d="M200 10h5v5h-5z"></path>';
+    expect(exteriorFromSvg(svg(paths), 'Large_Buildings', box)).toHaveLength(4);
+  });
+  test('곡선 명령이 있으면 멈춘다(지금 지도에는 없다)', () => {
+    expect(() => exteriorFromSvg(svg('<path d="M10 10c1 1 2 2 3 3z"></path>'), 'Large_Buildings', box)).toThrow(/c/);
+  });
+});
 
 // 문자열 행 → 칠한 칸 마스크. '#' = 바닥(칠함), '.' = 빈 칸.
 function mask(rows: string[]): { filled: Uint8Array; w: number; h: number } {

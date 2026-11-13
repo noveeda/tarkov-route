@@ -60,6 +60,38 @@ describe('벽 굽기', () => {
   });
 });
 
+describe('외벽과 출입구(1층)', () => {
+  // 열 3의 외벽(행 0~4), 출입구는 행 2.
+  const exterior = [seg(3.5, 0, 3.5, 5)];
+  const entrance = seg(3.5, 2, 3.5, 3);
+
+  test('출입구가 없으면 외벽을 굽지 않는다', () => {
+    const g = open(7, 5);
+    const baked = bakeWalls(g, 0, 0, { walls: [], doors: [], exterior, entrances: [] });
+    expect([0, 1, 2, 3, 4].map((r) => at(baked, 3, r))).toEqual([10, 10, 10, 10, 10]);
+  });
+  test('출입구가 있으면 외벽을 굽고 출입구 자리만 연다', () => {
+    const g = open(7, 5);
+    const baked = bakeWalls(g, 0, 0, { walls: [], doors: [], exterior, entrances: [entrance] });
+    expect([0, 1, 2, 3, 4].map((r) => at(baked, 3, r))).toEqual([0, 0, 10, 0, 0]);
+  });
+  test('실내 문(doors)은 외벽을 열지 않는다', () => {
+    const g = open(7, 5);
+    const baked = bakeWalls(g, 0, 0, { walls: [], doors: [seg(3.5, 0, 3.5, 1)], exterior, entrances: [entrance] });
+    expect(at(baked, 3, 0)).toBe(0);
+  });
+  test('JSON 왕복에서 외벽·출입구를 지키고, 없는 층에는 쓰지 않는다', () => {
+    const w: ResortWalls = emptyWalls();
+    w.floors['1'] = { status: 'auto', walls: [], doors: [], exterior: [seg(0, 0, 4.123, 0)], entrances: [seg(1, 0, 2.5, 0)] };
+    const text = serializeWalls(w);
+    const back = parseWalls(text);
+    expect(back.floors['1'].exterior).toEqual([seg(0, 0, 4.12, 0)]);
+    expect(back.floors['1'].entrances).toEqual([seg(1, 0, 2.5, 0)]);
+    expect(back.floors['2'].exterior).toBeUndefined();
+    expect(text.match(/"exterior"/g)).toHaveLength(1);
+  });
+});
+
 describe('반영하는 층만 굽기', () => {
   test('draft면 같은 격자, auto·reviewed면 구운 격자', () => {
     const g = open(4, 2);

@@ -9,7 +9,8 @@ import { axisLock, editReducer, initialEdit, pickSegment, type EditAction, type 
 
 // ?edit=walls 벽·문 편집 도구(개발 서버 전용, MapView가 그때만 불러온다).
 // 층 버튼으로 고른 층 위에 벽(밝은 선)·문(초록 선)을 겹쳐 그리고, 고친 결과를 개발 서버 플러그인(scripts/vite-walls-plugin.ts)으로
-// src/maps/shoreline-resort-walls.json에 저장한다. 저장한 뒤 npm run build:walls로 격자와 거리 행렬을 다시 만든다.
+// src/maps/shoreline-resort-walls.json에 저장한다. 저장한 뒤 npm run draft:walls -- --force(닫힌 방 다시 열기, 출입구는 지킴)와
+// npm run build:walls로 격자와 거리 행렬을 다시 만든다. 1층은 외벽(주황, 지도에서 뽑음)을 눌러 출입구를 찍는다.
 
 const ENDPOINT = '/__resort-walls'; // scripts/vite-walls-plugin.ts의 WALLS_ENDPOINT
 const H = SHORELINE.viewBox.height;
@@ -21,9 +22,12 @@ const STYLE = {
   walls: { color: '#f1e9cc', weight: 3 },
   doors: { color: '#8fb573', weight: 5 },
   selected: { color: '#e0a526', weight: 6 },
+  exterior: { color: '#ff7a1a', weight: 3 },
+  entrances: { color: '#3ddc5a', weight: 9 },
 };
 
-type Mode = SegKind | 'select';
+type Mode = SegKind | 'select' | 'entrances';
+const MODE_LABEL: Record<Mode, string> = { walls: '벽', doors: '문', select: '선택', entrances: '출입구' };
 type Action = EditAction | { type: 'load'; walls: ResortWalls };
 
 function reducer(s: EditState | null, a: Action): EditState | null {
@@ -73,6 +77,10 @@ export default function WallEditor({ map, floor }: { map: L.Map; floor: FloorKey
         dispatch({ type: 'select', pick: pickSegment(s.walls.floors[f], p, tol) });
         return;
       }
+      if (m === 'entrances') {
+        dispatch({ type: 'toggleEntrance', floor: f, p });
+        return;
+      }
       if (!a) {
         setStart(p);
         return;
@@ -114,12 +122,20 @@ export default function WallEditor({ map, floor }: { map: L.Map; floor: FloorKey
     if (!layer || !state) return;
     layer.clearLayers();
     const fw = state.walls.floors[floor];
+    // 외벽(주황) 위에 실내 벽·문, 맨 위에 출입구(초록 굵은 선 + 번호).
+    for (const s of fw.exterior ?? []) L.polyline([latLng(s.a), latLng(s.b)], { ...STYLE.exterior, interactive: false }).addTo(layer);
     for (const kind of ['walls', 'doors'] as const) {
       fw[kind].forEach((s, i) => {
         const picked = state.selected?.kind === kind && state.selected.index === i;
         L.polyline([latLng(s.a), latLng(s.b)], { ...(picked ? STYLE.selected : STYLE[kind]), interactive: false }).addTo(layer);
       });
     }
+    (fw.entrances ?? []).forEach((s, i) => {
+      L.polyline([latLng(s.a), latLng(s.b)], { ...STYLE.entrances, interactive: false }).addTo(layer);
+      const mid = { sx: (s.a.sx + s.b.sx) / 2, sy: (s.a.sy + s.b.sy) / 2 };
+      const icon = L.divIcon({ className: 'we-entrance-num', html: String(i + 1), iconSize: [18, 18] });
+      L.marker(latLng(mid), { icon, interactive: false }).addTo(layer);
+    });
     if (!start) previewRef.current?.setLatLngs([]);
   }, [state, floor, start]);
 
@@ -130,7 +146,7 @@ export default function WallEditor({ map, floor }: { map: L.Map; floor: FloorKey
       const out = (await res.json()) as { ok: boolean; message?: string };
       if (!out.ok) throw new Error(out.message);
       dispatch({ type: 'saved' });
-      setMessage('저장했습니다. 격자 다시 만들기: npm run build:walls');
+      setMessage('저장했습니다. 격자 다시 만들기: npm run draft:walls -- --force && npm run build:walls (출입구는 지킵니다)');
     } catch (e) {
       setMessage(`저장 실패: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -142,9 +158,18 @@ export default function WallEditor({ map, floor }: { map: L.Map; floor: FloorKey
     <div className="wall-editor">
       <div className="we-title">벽·문 편집 · {FLOOR_LABEL[floor]}</div>
       <div className="we-modes" role="group" aria-label="그리기 모드">
-        {(['walls', 'doors', 'select'] as const).map((m) => (
-          <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
-            {m === 'walls' ? '벽' : m === 'doors' ? '문' : '선택'}
+        {(['walls', 'doors', 'select', 'entrances'] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={mode === m}
+            disabled={m === 'entrances' && !fw.exterior?.length}
+            onClick={() => {
+              setMode(m);
+              setStart(null);
+            }}
+          >
+            {MODE_LABEL[m]}
           </button>
         ))}
       </div>
@@ -154,6 +179,7 @@ export default function WallEditor({ map, floor }: { map: L.Map; floor: FloorKey
       </label>
       <div className="we-count">
         벽 {fw.walls.length} · 문 {fw.doors.length}
+        {fw.exterior && ` · 외벽 ${fw.exterior.length} · 출입구 ${fw.entrances?.length ?? 0}`}
         {state.dirty && ' · 저장 안 함'}
       </div>
       <div className="we-actions">
@@ -164,6 +190,8 @@ export default function WallEditor({ map, floor }: { map: L.Map; floor: FloorKey
           저장
         </button>
       </div>
+      {fw.exterior && !fw.entrances?.length && <div className="we-hint">출입구가 없어 외벽(주황)은 아직 격자에 굽지 않습니다</div>}
+      {fw.exterior && <div className="we-hint">출입구: 외벽을 눌러 추가(폭 1.5m) · 출입구를 다시 눌러 지우기</div>}
       <div className="we-hint">두 번 눌러 선분 · Shift 수평·수직 · 선택 후 Delete 지우기 · Ctrl+Z 되돌리기 · Esc 그리기 취소</div>
       {message && <div className="we-msg">{message}</div>}
     </div>

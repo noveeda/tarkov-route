@@ -4,9 +4,11 @@ import type { FloorKey } from './layered.ts';
 // 리조트 층 안의 벽·문(src/maps/shoreline-resort-walls.json). 좌표는 SVG(1단위 = 1m).
 // status: 'draft'는 격자에 넣지 않는다. 'auto'는 지도 파일에서 자동으로 정한 벽·문(draft:walls), 'reviewed'는 편집 도구로 확인한 층.
 // 문의 source: 'gap' = 초안 벽이 끊긴 자리, 'auto' = 닫힌 영역을 열려고 뚫은 칸. 없으면 편집 도구로 그린 문.
+// exterior: 건물 외곽선(외벽, 1층만). entrances: 사용자가 편집 도구로 찍은 출입구. 출입구가 하나도 없으면 외벽은 굽지 않는다
+// (건물이 통째로 닫히는 것을 막음, 사용자 결정 2026-11-13).
 export type Seg = { a: { sx: number; sy: number }; b: { sx: number; sy: number } };
 export type Door = Seg & { source?: 'gap' | 'auto' };
-export type FloorWalls = { status: 'draft' | 'auto' | 'reviewed'; walls: Seg[]; doors: Door[] };
+export type FloorWalls = { status: 'draft' | 'auto' | 'reviewed'; walls: Seg[]; doors: Door[]; exterior?: Seg[]; entrances?: Seg[] };
 export type ResortWalls = { version: 1; floors: Record<FloorKey, FloorWalls> };
 
 const KEYS: FloorKey[] = ['U', '1', '2', '3'];
@@ -65,8 +67,14 @@ export function supercoverCells(s: Seg, cellSize: number): Array<[number, number
 }
 
 // 벽 선분 칸을 0(막힘)으로 굽고, 문 선분 칸을 원래 값으로 되돌린 새 격자. originCol·originRow는 층 격자의 원점(지상 격자 기준).
+// 출입구가 있으면 그다음 외벽을 굽고 출입구 칸만 되돌린다(실내 문은 외벽을 열지 않는다).
 // 원래 0인 칸(바닥 밖, 잠긴 방)은 문으로도 열리지 않는다.
-export function bakeWalls(grid: CostGrid, originCol: number, originRow: number, fw: Pick<FloorWalls, 'walls' | 'doors'>): CostGrid {
+export function bakeWalls(
+  grid: CostGrid,
+  originCol: number,
+  originRow: number,
+  fw: Pick<FloorWalls, 'walls' | 'doors' | 'exterior' | 'entrances'>,
+): CostGrid {
   const costs = grid.costs.slice();
   const each = (segs: Seg[], f: (idx: number) => void) => {
     for (const s of segs) {
@@ -78,6 +86,10 @@ export function bakeWalls(grid: CostGrid, originCol: number, originRow: number, 
   };
   each(fw.walls, (i) => (costs[i] = 0));
   each(fw.doors, (i) => (costs[i] = grid.costs[i]));
+  if (fw.entrances?.length) {
+    each(fw.exterior ?? [], (i) => (costs[i] = 0));
+    each(fw.entrances, (i) => (costs[i] = grid.costs[i]));
+  }
   return { ...grid, costs };
 }
 
@@ -90,7 +102,10 @@ export function serializeWalls(w: ResortWalls): string {
   const list = (segs: Door[]) => (segs.length === 0 ? '[]' : `[\n${segs.map((s) => `        ${segText(s)}`).join(',\n')}\n      ]`);
   const floors = KEYS.map((k) => {
     const f = w.floors[k];
-    return `    "${k}": {\n      "status": "${f.status}",\n      "walls": ${list(f.walls)},\n      "doors": ${list(f.doors)}\n    }`;
+    const extra = (['exterior', 'entrances'] as const)
+      .map((name) => (f[name] ? `,\n      "${name}": ${list(f[name])}` : ''))
+      .join('');
+    return `    "${k}": {\n      "status": "${f.status}",\n      "walls": ${list(f.walls)},\n      "doors": ${list(f.doors)}${extra}\n    }`;
   });
   return `{\n  "version": 1,\n  "floors": {\n${floors.join(',\n')}\n  }\n}\n`;
 }
@@ -118,6 +133,10 @@ export function parseWalls(text: string): ResortWalls {
       walls: (f.walls ?? []).map((s, i) => parseSeg(s, `${k}층 walls[${i}]`)),
       doors: (f.doors ?? []).map((s, i) => parseSeg(s, `${k}층 doors[${i}]`)),
     };
+    for (const name of ['exterior', 'entrances'] as const) {
+      const segs = f[name];
+      if (segs) out.floors[k][name] = segs.map((s, i) => parseSeg(s, `${k}층 ${name}[${i}]`));
+    }
   }
   return out;
 }

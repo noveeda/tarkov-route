@@ -32,12 +32,39 @@ export function pickSegment(fw: FloorWalls, p: Pt, tolerance: number): Pick | nu
   return best;
 }
 
+const ENTRANCE_WIDTH_M = 1.5; // 출입구 폭
+const ENTRANCE_SNAP_M = 3; // 외벽에서 이보다 멀리 누르면 무시한다
+const ENTRANCE_PICK_M = 1; // 출입구에서 이 거리 안을 누르면 그 출입구를 지운다
+
+// 누른 점에서 가장 가까운 외벽 선분 위의 폭 1.5m 출입구(선분 밖으로 나가지 않게 당긴다). 3m 넘게 떨어지면 null.
+export function placeEntrance(exterior: Seg[], p: Pt): Seg | null {
+  let best: Seg | null = null;
+  let bestD = ENTRANCE_SNAP_M;
+  for (const s of exterior) {
+    const d = distToSeg(p, s);
+    if (d <= bestD) [best, bestD] = [s, d];
+  }
+  if (!best) return null;
+  const s: Seg = best;
+  const [dx, dy] = [s.b.sx - s.a.sx, s.b.sy - s.a.sy];
+  const len = Math.hypot(dx, dy);
+  if (len === 0) return null;
+  const [ux, uy] = [dx / len, dy / len];
+  const half = ENTRANCE_WIDTH_M / 2;
+  const along = (p.sx - s.a.sx) * ux + (p.sy - s.a.sy) * uy;
+  const mid = len <= ENTRANCE_WIDTH_M ? len / 2 : Math.max(half, Math.min(len - half, along));
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const at = (t: number) => ({ sx: r2(s.a.sx + ux * t), sy: r2(s.a.sy + uy * t) });
+  return { a: at(mid - half), b: at(mid + half) };
+}
+
 export type EditState = { walls: ResortWalls; history: ResortWalls[]; selected: Pick | null; dirty: boolean };
 export type EditAction =
   | { type: 'add'; floor: FloorKey; kind: SegKind; seg: Seg }
   | { type: 'select'; pick: Pick | null }
   | { type: 'removeSelected'; floor: FloorKey }
   | { type: 'toggleReviewed'; floor: FloorKey }
+  | { type: 'toggleEntrance'; floor: FloorKey; p: Pt }
   | { type: 'undo' }
   | { type: 'saved' };
 
@@ -72,6 +99,14 @@ export function editReducer(s: EditState, a: EditAction): EditState {
     case 'toggleReviewed': {
       const f = s.walls.floors[a.floor];
       return commit(s, withFloor(s.walls, a.floor, { ...f, status: f.status === 'reviewed' ? 'auto' : 'reviewed' }));
+    }
+    case 'toggleEntrance': {
+      const f = s.walls.floors[a.floor];
+      const entrances = f.entrances ?? [];
+      const hit = entrances.findIndex((e) => distToSeg(a.p, e) <= ENTRANCE_PICK_M);
+      if (hit !== -1) return commit(s, withFloor(s.walls, a.floor, { ...f, entrances: entrances.filter((_, i) => i !== hit) }));
+      const seg = placeEntrance(f.exterior ?? [], a.p);
+      return seg ? commit(s, withFloor(s.walls, a.floor, { ...f, entrances: [...entrances, seg] })) : s;
     }
     case 'undo': {
       const prev = s.history.at(-1);

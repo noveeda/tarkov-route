@@ -117,6 +117,31 @@ describe('닫힌 영역 자동 열기', () => {
     expect(walls.floors['1'].doors).toEqual([]);
     expect(unreached.map((u) => u.name)).toEqual(['안쪽', '잠긴 칸']);
   });
+  describe('외벽은 뚫지 않는다', () => {
+    // 24×9 지상. 외벽 상자(열 5~13, 행 1~7), 실내 벽 열 9가 서쪽 방(열 6~8)과 동쪽 방(열 10~12)을 나눈다.
+    // 출입구는 동쪽 외벽 (13,4). 서쪽 방의 지점 (6,4)는 외벽(열 5)이 가장 가깝다.
+    const exterior = [seg(5.5, 1.5, 13.5, 1.5), seg(5.5, 7.5, 13.5, 7.5), seg(5.5, 1.5, 5.5, 7.5), seg(13.5, 1.5, 13.5, 7.5)];
+    const building = (walls: Seg[], grid: CostGrid) => {
+      const w = emptyWalls();
+      w.floors['1'] = { status: 'auto', walls, doors: [], exterior, entrances: [seg(13.5, 4, 13.5, 5)] };
+      return { lg: single(grid), w };
+    };
+    test('외벽 대신 실내 벽을 뚫는다', () => {
+      const { lg: g, w } = building([seg(9.5, 1.5, 9.5, 7.5)], open(24, 9));
+      const { walls, unreached } = openSealedRooms(g, w, [{ name: 'p', cell: { layer: 0, col: 6, row: 4 } }]);
+      expect(unreached).toEqual([]);
+      expect(autoDoorCells(walls, '1')).toEqual([[[9, 4]]]);
+    });
+    test('외벽 너머로만 나갈 수 있으면 열지 않고 알린다', () => {
+      // 실내 벽 대신 열 9가 잠긴 방 칸(원래 0)이다.
+      const rows = Array.from({ length: 9 }, (_, r) => (r >= 2 && r <= 6 ? '.........#..............' : '........................'));
+      const { lg: g, w } = building([], gridFrom(rows));
+      const { walls, unreached } = openSealedRooms(g, w, [{ name: 'p', cell: { layer: 0, col: 6, row: 4 } }]);
+      expect(walls.floors['1'].doors).toEqual([]);
+      expect(unreached).toHaveLength(1);
+      expect(unreached[0].reason).toMatch(/외벽/);
+    });
+  });
   test('잠긴 방 칸은 지나지 않고 벽 쪽으로만 뚫는다', () => {
     // 행 0: 칸 0~3이 방. 오른쪽(칸 4)은 잠긴 방 칸, 아래(행 1)는 벽. 지점은 잠긴 칸 바로 옆 (3,0).
     const base = single(gridFrom(['....#.....', '..........', '..........', '..........']));

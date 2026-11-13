@@ -1,6 +1,6 @@
 // tests/app/wallEdit.test.ts — 벽·문 편집 도구의 순수 도우미
 import { emptyWalls } from '../../src/engine/walls';
-import { axisLock, editReducer, initialEdit, pickSegment } from '../../src/app/wallEdit';
+import { axisLock, editReducer, initialEdit, pickSegment, placeEntrance } from '../../src/app/wallEdit';
 
 const seg = (ax: number, ay: number, bx: number, by: number) => ({ a: { sx: ax, sy: ay }, b: { sx: bx, sy: by } });
 
@@ -16,6 +16,35 @@ describe('그리기 도우미', () => {
     expect(pickSegment(fw, { sx: 0.3, sy: 2.5 }, 1)).toEqual({ kind: 'doors', index: 0 });
     expect(pickSegment(fw, { sx: 5, sy: 2.5 }, 1)).toBeNull();
     expect(pickSegment(fw, { sx: 12, sy: 0 }, 1)).toBeNull(); // 선분 끝 너머
+  });
+});
+
+describe('출입구 찍기', () => {
+  const exterior = [seg(0, 0, 10, 0), seg(10, 0, 10, 8)];
+
+  test('클릭 위치에서 가장 가까운 외벽 선분 위에 폭 1.5m 출입구', () => {
+    expect(placeEntrance(exterior, { sx: 4, sy: 1.2 })).toEqual(seg(3.25, 0, 4.75, 0));
+    expect(placeEntrance(exterior, { sx: 9, sy: 5 })).toEqual(seg(10, 4.25, 10, 5.75));
+  });
+  test('선분 끝 가까이를 누르면 선분 안으로 당긴다', () => {
+    expect(placeEntrance(exterior, { sx: 0.2, sy: -0.5 })).toEqual(seg(0, 0, 1.5, 0));
+  });
+  test('외벽에서 3m 넘게 떨어진 클릭은 무시한다', () => {
+    expect(placeEntrance(exterior, { sx: 4, sy: 3.1 })).toBeNull();
+    expect(placeEntrance([], { sx: 0, sy: 0 })).toBeNull();
+  });
+  test('외벽을 누르면 출입구가 생기고, 출입구를 다시 누르면 지운다(되돌리기 가능)', () => {
+    const w = emptyWalls();
+    w.floors['1'] = { status: 'auto', walls: [], doors: [], exterior, entrances: [] };
+    let s = editReducer(initialEdit(w), { type: 'toggleEntrance', floor: '1', p: { sx: 4, sy: 1 } });
+    expect(s.walls.floors['1'].entrances).toEqual([seg(3.25, 0, 4.75, 0)]);
+    expect(s.dirty).toBe(true);
+    s = editReducer(s, { type: 'toggleEntrance', floor: '1', p: { sx: 4.5, sy: 0.3 } });
+    expect(s.walls.floors['1'].entrances).toEqual([]);
+    s = editReducer(s, { type: 'undo' });
+    expect(s.walls.floors['1'].entrances).toHaveLength(1);
+    const far = editReducer(s, { type: 'toggleEntrance', floor: '1', p: { sx: 4, sy: 5 } });
+    expect(far).toBe(s);
   });
 });
 
