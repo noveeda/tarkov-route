@@ -226,6 +226,11 @@ export function exitMarkerStyle(p: Pick<Poi, 'id' | 'conditional'>, chosenExitId
   return { cls: p.conditional ? 'pin-exit is-conditional' : 'pin-exit', size: 20, z: 0 };
 }
 
+// 스폰 툴팁에서 이름 밑에 작게 붙이는 층 표기. 지하 스폰만 표시한다(사용자 결정 2026-11-14, 그라운드 제로).
+export function spawnFloorNote(p: Pick<Poi, 'floor'>): string | null {
+  return p.floor === '지하' ? '지하' : null;
+}
+
 // 맵 이동 마커의 이름 글자와 툴팁. 툴팁 첫 줄은 "<맵>으로 이동", 둘째 줄은 조건.
 export function transitLabel(t: Pick<Transit, 'target'>): string {
   return `${t.target} »`;

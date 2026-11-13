@@ -574,6 +574,11 @@ h4.warn {
   width: max-content;
 }
 
+.leaflet-tooltip.tip .tip-sub {
+  font-size: 10px;
+  opacity: 0.75;
+}
+
 .leaflet-tooltip-top.tip::before {
   border-top-color: var(--amber);
 }

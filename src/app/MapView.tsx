@@ -40,6 +40,7 @@ import {
   MERGE_BELOW_ZOOM,
   mergeLandmarks,
   otherCandidates,
+  spawnFloorNote,
   stopMarkers,
   transitLabel,
   transitTipLines,
@@ -149,6 +150,19 @@ const LEGEND: Array<{ cls: string; label: string; text?: string }> = [
 function tip(lines: string[]): HTMLElement {
   const el = document.createElement('div');
   el.textContent = lines.join('\n');
+  return el;
+}
+
+// 스폰 툴팁: 이름, 그 밑에 지하면 작은 "지하".
+function spawnTip(name: string, p: Poi): HTMLElement {
+  const el = tip([name]);
+  const note = spawnFloorNote(p);
+  if (note) {
+    const sub = document.createElement('div');
+    sub.className = 'tip-sub';
+    sub.textContent = note;
+    el.append(sub);
+  }
   return el;
 }
 
@@ -424,11 +438,11 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
     if (spawnPoiId === null) {
       for (const p of data.pois) {
         if (p.kind !== 'spawn') continue;
-        add(p, pin('pin-spawn', 16), [p.label], markerZ('spawn', false)).on('click', () => pickRef.current(p.id));
+        add(p, pin('pin-spawn', 16), spawnTip(p.label, p), markerZ('spawn', false)).on('click', () => pickRef.current(p.id));
       }
     } else {
       const spawn = index.pois.get(spawnPoiId);
-      if (spawn) add(spawn, pin('pin-start', 22, 'S'), [`스폰 · ${spawn.label}`], markerZ('spawn', hasRoute));
+      if (spawn) add(spawn, pin('pin-start', 22, 'S'), spawnTip(`스폰 · ${spawn.label}`, spawn), markerZ('spawn', hasRoute));
     }
 
     if (!route) {

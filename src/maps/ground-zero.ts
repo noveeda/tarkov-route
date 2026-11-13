@@ -39,7 +39,7 @@ export const GROUND_ZERO_PAINT_ORDER: LayerRule[] = [
 export const GROUND_ZERO_EXIT_UNCONDITIONAL: ReadonlySet<string> = new Set(['Unity_free_exit', 'Nakatani_stairs_free_exit']);
 
 // 지금 게임에 없거나 PMC가 쓸 수 없는 탈출구. 둘 다 EFT Library 탈출구 목록에 없고, 원본 위치도 지도 범위 밖이다.
-// Exit_E10_coop = Pinewood Basement (Co-Op), UN Roadblock.
+// Exit_E10_coop = Pinewood Basement (Co-Op), UN Roadblock. 사용자 확인(2026-11-14): 둘 다 그라운드 제로 PMC 탈출구가 아니다(없는 탈출구).
 export const GROUND_ZERO_EXIT_EXCLUDED: ReadonlySet<string> = new Set(['Exit_E10_coop', 'UN Roadblock']);
 
 // 조건부 탈출구의 조건. 키는 탈출구 원본 name.
