@@ -1,7 +1,7 @@
 import type { Floor } from '../data/types.ts';
 import { planeSize } from '../engine/coords.ts';
 import { findMap } from './registry.ts';
-import type { LayerRule, MapConfig, MapLabel, RouteMap } from './route-maps.ts';
+import type { LayerRule, MapConfig, MapLabel, NoWalkArea, RouteMap } from './route-maps.ts';
 
 // 우드. tarkov.dev에 층 레이어가 없어서(layers: []) 지상 한 층으로 끝난다.
 
@@ -66,6 +66,13 @@ export const WOODS_TRANSIT_CONDITIONS: Record<string, string> = {
   customs: '레이드 시작 1분 후 · RUAF Gate 탈출구 근처',
 };
 
+// 걸어서 못 가는 곳. 사용자 판정(2026-11-14): Train Depot(지뢰밭으로 둘러싸인 동쪽 역)은 걸어서 못 들어가고 BTR로만 간다.
+// SVG 지뢰밭은 철길을 따라 통로를 비워 두므로, 역과 지뢰밭 바깥 띠를 사각형으로 막는다(평면 좌표).
+// 왼쪽 변 x 1195는 큰 덩어리와 이어진 세 곳(띠 두 갈래, 철길 통로)만 끊고, 위(930)·아래(1140)·오른쪽(지도 끝)에는 통과 칸이 없다.
+export const WOODS_NO_WALK_AREAS: NoWalkArea[] = [
+  { name: 'Train Depot', note: '걸어서 못 감(BTR로만 접근)', rect: { x0: 1195, y0: 930, x1: 1407, y1: 1140 } },
+];
+
 // 지도 지명 라벨. 위치(게임 x, z)와 이름은 registry 우드 labels(tarkov-dev maps.json, MIT) 그대로다.
 // 지명은 tarkov.dev 영어 그대로 둔다(커스텀 때 사용자 판정). kind: tarkov.dev에서 글씨 크기를 따로 준(작은 글씨) 라벨은 sub, 나머지는 area.
 export const WOODS_LABELS: MapLabel[] = ENTRY.labels.map((l) => ({
@@ -92,6 +99,7 @@ export const WOODS: RouteMap = {
   transitConditions: WOODS_TRANSIT_CONDITIONS,
   transitLabelLeft: new Set(),
   questExcluded: new Set(),
+  noWalkAreas: WOODS_NO_WALK_AREAS,
   labels: WOODS_LABELS,
   landmarks: [],
   floorOf: woodsFloorOf,

@@ -83,6 +83,11 @@ function QuestList({ data, state, onSearch, onToggleTask, onToggleDone }: ListPr
                   {questMetaText(q)}
                   {q.kappa && <span className="quest-kappa"> · K</span>}
                   {completed.has(q.id) && ' · 완료'}
+                  {[...new Set(q.objectives.flatMap((o) => (o.noWalk ? [o.noWalk] : [])))].map((note) => (
+                    <span key={note} className="nowalk">
+                      {note}
+                    </span>
+                  ))}
                 </span>
               </span>
             </label>
@@ -108,6 +113,7 @@ function QuestList({ data, state, onSearch, onToggleTask, onToggleDone }: ListPr
                               <span className="quest-obj-text">
                                 {o.description}
                                 {o.optional && <span className="tag"> 선택</span>}
+                                {o.noWalk && <span className="nowalk">{o.noWalk}</span>}
                               </span>
                             </button>
                           </li>

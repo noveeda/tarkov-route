@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { buildCostGrid } from '../../scripts/build-cost-grid';
+import { blockNoWalkAreas, buildCostGrid } from '../../scripts/build-cost-grid';
 import { buildMapData, curatedTableMismatches, readBundle } from '../../scripts/build-quest-data';
 import { walkableComponents, type Components } from '../../src/engine/components';
 import { gameToSvg } from '../../src/engine/coords';
@@ -36,7 +36,7 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('�
   let comp: Components;
   beforeAll(() => {
     svg = readFileSync(RAW_SVG, 'utf8');
-    grid = buildCostGrid(svg, WOODS.config.viewBox, WOODS.paintOrder, 1);
+    grid = blockNoWalkAreas(buildCostGrid(svg, WOODS.config.viewBox, WOODS.paintOrder, 1), WOODS.noWalkAreas ?? []);
     comp = walkableComponents(grid);
   }, 120_000);
   // 막힌 칸의 번호(-1)와 덩어리가 없을 때의 largest(-1)가 같으므로 통과 칸인지도 본다.
@@ -96,6 +96,18 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('�
     expect(outsideOpen).toBe(0);
   });
 
+  // 사용자 판정(2026-11-14): Train Depot은 걸어서 못 들어간다(BTR로만). SVG 지뢰밭이 비워 둔 철길 통로를 막는다.
+  test('Train Depot(지뢰밭 안 동쪽 역)과 둘레는 모두 막혀 있다', () => {
+    const depot = WOODS.noWalkAreas?.find((a) => a.name === 'Train Depot');
+    expect(depot).toBeDefined();
+    const { x0, y0, x1, y1 } = depot!.rect;
+    let open = 0;
+    for (let row = y0; row < y1; row++) for (let col = x0; col < x1; col++) if (costAt(grid, col, row) > 0) open++;
+    expect(open).toBe(0);
+    // 역 안 목표 지점(Shipping Delay - Part 2 사무실)은 큰 연결 지역에 닿지 않는다.
+    expect(near(1260.95, 1043.59, 30, inLargest)).toBe(false);
+  });
+
   test('지뢰밭(Minefield) 칸은 모두 막힘(0)', () => {
     const mines = buildCostGrid(svg, WOODS.config.viewBox, [{ ids: ['Minefield'], cost: 10 }], 1);
     let n = 0;
@@ -131,5 +143,18 @@ describe.skipIf(!existsSync(`${RAW_DIR}/maps.json`))('우드 탈출구·맵 이�
     expect(exits.find((p) => p.exitKey === 'South V-Ex')?.conditionReason).toContain('20,000루블');
     expect(data.transits).toHaveLength(4);
     expect(data.transits.every((t) => t.condition?.startsWith('레이드 시작 1분 후'))).toBe(true);
+  });
+
+  test('Train Depot 안 미션(Shipping Delay - Part 2 셋, A Helping Hand 하나)만 걸어서 못 감 표시가 붙는다', () => {
+    const data = buildMapData(raw, { map: WOODS });
+    const marked = data.quests.flatMap((q) => q.objectives.filter((o) => o.noWalk).map((o) => `${q.name} · ${o.description}`));
+    expect(marked.sort()).toEqual([
+      "A Helping Hand · Locate and obtain Prapor's package on Woods",
+      'Shipping Delay - Part 2 · Locate and scout the garages at the depot on Woods',
+      'Shipping Delay - Part 2 · Locate and scout the office at the depot on Woods',
+      'Shipping Delay - Part 2 · Locate and scout the warehouses at the depot on Woods',
+    ]);
+    const notes = new Set(data.quests.flatMap((q) => q.objectives.flatMap((o) => (o.noWalk ? [o.noWalk] : []))));
+    expect([...notes]).toEqual(['Train Depot: 걸어서 못 감(BTR로만 접근)']);
   });
 });

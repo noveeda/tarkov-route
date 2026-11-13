@@ -79,11 +79,12 @@ export function planQuestRoute(
   }
 
   // 보정한 후보만 남긴다. 하나도 안 남는 목표는 풀이기에 넘기지 않고 바로 도달 불가로 둔다.
+  // 걸어서 못 가는 곳(noWalk)의 목표도 후보 없이 도달 불가로 둔다.
   const unreachableIds = new Set<string>();
   const grouped: Objective[] = []; // 풀이기 그룹 인덱스 → 목표
   const groups: number[][] = [];
   for (const o of routeObjectives) {
-    const cands = o.candidates.filter((id) => meta.snapped[id]);
+    const cands = o.noWalk ? [] : o.candidates.filter((id) => meta.snapped[id]);
     if (cands.length === 0) {
       unreachableIds.add(o.id);
       continue;

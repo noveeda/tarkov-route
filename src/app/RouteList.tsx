@@ -94,6 +94,7 @@ export function RouteList({ index, state, nextIdx, error, onToggleDone }: Props)
                     <span className="stop-body">
                       <span className="stop-quest">{o && questName(o.taskId)}</span>
                       <span className="stop-desc">{o?.description}</span>
+                      {o?.noWalk && <span className="nowalk">{o.noWalk}</span>}
                     </span>
                   </div>
                 </li>

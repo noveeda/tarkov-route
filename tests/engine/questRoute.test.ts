@@ -162,6 +162,20 @@ test('보정 불가 후보만 있는 목표와 도달 불가 목표는 unreachab
   for (let k = 1; k < r.legs.length; k++) expect(r.legs[k][0]).toEqual(r.legs[k - 1].at(-1));
 });
 
+test('걸어서 못 가는 곳(noWalk)의 목표는 후보가 보정돼 있어도 루트에 넣지 않고 unreachable', () => {
+  const walled: MapData = {
+    ...data,
+    quests: data.quests.map((q) => ({
+      ...q,
+      objectives: q.objectives.map((o) => (o.id === 'o1a' ? { ...o, noWalk: 'Depot: 걸어서 못 감' } : o)),
+    })),
+  };
+  const m = matrix();
+  const r = planQuestRoute(walled, m.meta, m.dist, grid, 0, ['q1'], []);
+  expect(r.stops.map((s) => s.objectiveId)).toEqual(['o1b']);
+  expect(r.unreachable).toEqual(['o1a']);
+});
+
 test('스폰을 보정할 수 없으면 정류장 없이 모든 루트 목표가 unreachable', () => {
   const m = matrix();
   unsnap(m, 0);

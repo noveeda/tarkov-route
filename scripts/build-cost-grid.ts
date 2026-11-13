@@ -6,7 +6,7 @@ import { XMLBuilder, XMLParser } from 'fast-xml-parser';
 import type { CostGrid, CostGridMeta } from '../src/engine/grid.ts';
 import { bakeApplied, parseWalls } from '../src/engine/walls.ts';
 import { findMap } from '../src/maps/registry.ts';
-import type { LayerRule } from '../src/maps/route-maps.ts';
+import type { LayerRule, NoWalkArea } from '../src/maps/route-maps.ts';
 import { RESORT_WALLS_PATH } from '../src/maps/shoreline-resort.ts';
 import { mapFromArgs, outDir } from './map-arg.ts';
 import { GRID_OWNS_SVG } from './build-maps.ts';
@@ -261,6 +261,21 @@ export function buildCostGrid(
   return { width, height, cellSize, costs };
 }
 
+// 걸어서 못 가는 곳(사각형)의 칸을 막는다. 칸 중심이 사각형 안이면 막는다. grid를 고쳐서 돌려준다.
+export function blockNoWalkAreas(grid: CostGrid, areas: NoWalkArea[]): CostGrid {
+  for (const { rect } of areas) {
+    for (let row = 0; row < grid.height; row++) {
+      const y = (row + 0.5) * grid.cellSize;
+      if (y < rect.y0 || y >= rect.y1) continue;
+      for (let col = 0; col < grid.width; col++) {
+        const x = (col + 0.5) * grid.cellSize;
+        if (x >= rect.x0 && x < rect.x1) grid.costs[row * grid.width + col] = 0;
+      }
+    }
+  }
+  return grid;
+}
+
 export const CELL_SIZE = 1;
 
 async function main(): Promise<void> {
@@ -278,7 +293,8 @@ async function main(): Promise<void> {
     writeFileSync(RAW_PATH, await res.text());
   }
 
-  const ground = buildCostGrid(readFileSync(RAW_PATH, 'utf8'), map.config.viewBox, map.paintOrder, CELL_SIZE);
+  const painted = buildCostGrid(readFileSync(RAW_PATH, 'utf8'), map.config.viewBox, map.paintOrder, CELL_SIZE);
+  const ground = blockNoWalkAreas(painted, map.noWalkAreas ?? []);
   // 리조트 1층 벽·문은 지상 격자에 굽는다(자동 반영했거나 사용자가 확인한 경우만).
   const grid = map.hasFloors ? bakeApplied(ground, 0, 0, parseWalls(readFileSync(RESORT_WALLS_PATH, 'utf8')), '1') : ground;
   const meta: CostGridMeta = {
