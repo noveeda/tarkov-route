@@ -2,7 +2,7 @@ import type { Compare, MapData, Objective, ObjectiveKind, Poi, Quest, Transit } 
 import type { Kit, KitGroup, QuestRoute, RouteStop } from '../engine/questRoute.ts';
 import type { FloorsMeta } from '../engine/layered.ts';
 import type { PlanRequest } from '../engine/questWorkerCore.ts';
-import { stairInfos, type StairInfo } from './floorView.ts';
+import { stairInfos, type EntranceInfo, type StairInfo } from './floorView.ts';
 import type { AppState } from './state.ts';
 
 // 화면에 보여 줄 값을 계산하는 순수 함수들. 컴포넌트는 이 결과를 그리기만 한다.
@@ -12,12 +12,14 @@ export type DataIndex = {
   objectives: Map<string, Objective>;
   pois: Map<number, Poi>;
   stairs: StairInfo[]; // 층 격자가 있는 맵(floors.json)의 계단. 없으면 빈 배열
+  entrances: EntranceInfo[]; // 리조트 1층 출입구(floors.json). 없으면 빈 배열
   wallStatus: FloorsMeta['walls'] | null; // 층별 벽 확인 상태. 층 격자가 없으면 null
 };
 
 export function buildIndex(data: MapData, floors: FloorsMeta | null = null): DataIndex {
   return {
     stairs: floors ? stairInfos(floors) : [],
+    entrances: floors?.entrances ?? [],
     wallStatus: floors?.walls ?? null,
     quests: new Map(data.quests.map((q) => [q.id, q])),
     objectives: new Map(data.quests.flatMap((q) => q.objectives.map((o) => [o.id, o] as const))),

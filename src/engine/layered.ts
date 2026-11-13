@@ -29,6 +29,8 @@ export type FloorsMeta = {
     centers: Partial<Record<FloorKey, { sx: number; sy: number }>>;
   }>;
   links: LayerLink[];
+  // 리조트 1층 출입구의 가운데 점(SVG 좌표)과 번호(편집 도구의 번호와 같다). 지도 표시용. 구버전 floors.json에는 없다.
+  entrances?: Array<{ n: number; sx: number; sy: number }>;
   // 층별 벽 상태(src/maps/shoreline-resort-walls.json). 'draft' 층은 벽이 격자에 없어 층 안 경로가 대략이다.
   walls: Record<FloorKey, 'draft' | 'auto' | 'reviewed'>;
 };

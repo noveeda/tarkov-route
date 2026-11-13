@@ -61,6 +61,15 @@ export function locksOn(locks: Lock[] | undefined, floor: FloorKey): Lock[] {
   return (locks ?? []).filter((l) => FLOOR_OF[l.floor] === floor);
 }
 
+// 리조트 1층 출입구 표시: 1층을 볼 때만, 랜드마크를 합치는 줌에서는 계단·잠긴 문처럼 그리지 않는다.
+export type EntranceInfo = NonNullable<FloorsMeta['entrances']>[number];
+
+export function entrancesToShow(entrances: EntranceInfo[], floor: FloorKey, merging: boolean): EntranceInfo[] {
+  return floor === '1' && !merging ? entrances : [];
+}
+
+export const entranceTip = (e: EntranceInfo) => `리조트 출입구 ${e.n}`;
+
 // 계단: 링크로 이어진 층(아래에서 위로)과 층별 중심(SVG 좌표).
 export type StairInfo = { id: string; label: string; floors: FloorKey[]; centers: Partial<Record<FloorKey, { sx: number; sy: number }>> };
 

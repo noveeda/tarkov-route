@@ -173,6 +173,25 @@ describe('벽 굽기(확인한 층만)', () => {
   });
 });
 
+describe('리조트 1층 출입구(지도 표시용)', () => {
+  const seg = (ax: number, ay: number, bx: number, by: number) => ({ a: { sx: ax, sy: ay }, b: { sx: bx, sy: by } });
+  test('1층 출입구의 가운데 점과 번호(1부터)를 담는다', () => {
+    const walls = emptyWalls();
+    walls.floors['1'] = { status: 'draft', walls: [], doors: [], exterior: [], entrances: [seg(10, 5, 12, 5), seg(20, 2, 20, 3)] };
+    const built = buildFloorGrids(fixture, fixtureView, fixtureGround, { ...fixtureConfig, walls });
+    expect(built.entrances).toEqual([
+      { n: 1, sx: 11, sy: 5 },
+      { n: 2, sx: 20, sy: 2.5 },
+    ]);
+  });
+  test('출입구가 없거나 벽 표가 없으면 빈 목록', () => {
+    expect(buildFloorGrids(fixture, fixtureView, fixtureGround, fixtureConfig).entrances).toEqual([]);
+    const walls = emptyWalls();
+    walls.floors['2'] = { status: 'auto', walls: [], doors: [], entrances: [seg(10, 5, 12, 5)] };
+    expect(buildFloorGrids(fixture, fixtureView, fixtureGround, { ...fixtureConfig, walls }).entrances).toEqual([]);
+  });
+});
+
 describe('층 지도 그림', () => {
   const svgs = floorSvgs(fixture);
   const hiddenIn = (svg: string | undefined) => /<style>([^<]*)\{ display: none; \}<\/style>/.exec(svg ?? '')?.[1].split(',').map((s) => s.trim()) ?? [];

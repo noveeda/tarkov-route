@@ -752,6 +752,23 @@ h4.warn {
   filter: drop-shadow(0 0 1px var(--bg));
 }
 
+/* 리조트 출입구: 초록 문 모양 선. 계단보다 작게 */
+.pin-entrance {
+  background: var(--bg);
+  border: 1px solid var(--exit);
+}
+
+.pin-entrance svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--exit);
+  stroke-width: 2;
+  stroke-linecap: square;
+}
+
 /* 경로가 층을 바꾸는 계단 지점("↑ 3층"). 누르면 그 층으로 바꾼다. */
 .pin-stairstep {
   background: var(--amber);

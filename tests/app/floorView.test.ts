@@ -1,10 +1,14 @@
 // tests/app/floorView.test.ts
+import type { MapData } from '../../src/data/types';
 import type { FloorsMeta } from '../../src/engine/layered';
 import type { QuestRoute, RoutePoint } from '../../src/engine/questRoute';
+import { buildIndex } from '../../src/app/view';
 import {
   autoFloor,
   chooseFloor,
   DIM_OPACITY,
+  entranceTip,
+  entrancesToShow,
   FLOOR_AUTO_KEY,
   legSegments,
   locksOn,
@@ -99,6 +103,18 @@ describe('층별 거르기·흐리기', () => {
   });
 });
 
+describe('출입구 표시', () => {
+  const entrances = [{ n: 1, sx: 5, sy: 6 }, { n: 2, sx: 7, sy: 8 }];
+  test('1층이고 합치기 줌이 아닐 때만 그린다', () => {
+    expect(entrancesToShow(entrances, '1', false)).toEqual(entrances);
+    for (const floor of ['U', '2', '3'] as const) expect(entrancesToShow(entrances, floor, false)).toEqual([]);
+    expect(entrancesToShow(entrances, '1', true)).toEqual([]);
+  });
+  test('툴팁은 "리조트 출입구 N"', () => {
+    expect(entranceTip(entrances[1])).toBe('리조트 출입구 2');
+  });
+});
+
 describe('계단', () => {
   const meta: FloorsMeta = {
     mapId: 'shoreline', builtAt: '', cellSize: 1, walls: { U: 'draft', 1: 'draft', 2: 'draft', 3: 'draft' },
@@ -127,6 +143,12 @@ describe('계단', () => {
       ['W-outer', ['U', '1', '2', '3']],
       ['E-inner', ['1', '2', '3']],
     ]);
+  });
+  test('출입구는 floors.json에서 그대로 인덱스로 간다(구버전 floors.json은 빈 목록)', () => {
+    const entrances = [{ n: 1, sx: 5, sy: 6 }];
+    expect(buildIndex({ quests: [], pois: [] } as unknown as MapData, { ...meta, entrances }).entrances).toEqual(entrances);
+    expect(buildIndex({ quests: [], pois: [] } as unknown as MapData, meta).entrances).toEqual([]);
+    expect(buildIndex({ quests: [], pois: [] } as unknown as MapData).entrances).toEqual([]);
   });
   test('계단 툴팁: 이름 · 다른 층 연결', () => {
     expect(stairTip(stairs[0], '1')).toBe('서관 외측 계단 · 지하/2층/3층 연결');

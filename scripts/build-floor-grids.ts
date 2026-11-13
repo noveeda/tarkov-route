@@ -33,7 +33,11 @@ export type FloorBuildConfig = {
   walls?: ResortWalls; // 리조트 벽·문. auto·reviewed 층만 굽는다(1층은 build:grid가 지상 격자에 굽는다)
 };
 
-export type FloorBuild = LayeredGrid & { stairs: FloorsMeta['stairs']; walls: FloorsMeta['walls'] };
+export type FloorBuild = LayeredGrid & {
+  stairs: FloorsMeta['stairs'];
+  entrances: NonNullable<FloorsMeta['entrances']>;
+  walls: FloorsMeta['walls'];
+};
 
 type Cell = [number, number]; // 지상 격자 기준 [col, row]
 
@@ -167,7 +171,9 @@ export function buildFloorGrids(
   if (problems.length > 0) {
     throw new Error(`리조트 계단 표가 SVG와 맞지 않습니다(src/maps/shoreline-resort.ts):\n  ${problems.join('\n  ')}`);
   }
-  return { layers, links, stairs, walls: wallStatus(walls) };
+  // 1층 출입구(사용자가 찍은 것)는 가운데 점만 지도 표시용으로 내보낸다. 번호는 편집 도구와 같은 순서(1부터).
+  const entrances = (walls.floors['1'].entrances ?? []).map((e, i) => ({ n: i + 1, sx: (e.a.sx + e.b.sx) / 2, sy: (e.a.sy + e.b.sy) / 2 }));
+  return { layers, links, stairs, entrances, walls: wallStatus(walls) };
 }
 
 // 지도 화면용 그림. ground = 지상 레이어만, 층 키 = 그 층 레이어만(나머지는 SVG 안 <style>로 숨김, 원본 내용은 그대로).
@@ -221,6 +227,7 @@ async function main(): Promise<void> {
     }),
     stairs: built.stairs,
     links: built.links,
+    entrances: built.entrances,
     walls: built.walls,
   };
   writeFileSync(`${OUT_DIR}/floors.json`, `${JSON.stringify(out)}\n`);

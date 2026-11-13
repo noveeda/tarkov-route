@@ -11,6 +11,8 @@ import { FloorSwitch } from './FloorSwitch.tsx';
 import {
   autoFloor,
   chooseFloor,
+  entranceTip,
+  entrancesToShow,
   FLOOR_AUTO_KEY,
   legSegments,
   locksOn,
@@ -95,6 +97,10 @@ const STAIR_PATH = 'M3 16 H7 V12 H11 V8 H15 V4 H17';
 const STAIR_HTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${STAIR_PATH}"/></svg>`;
 const KEY_PATH = 'M8 7.5 A3.5 3.5 0 1 1 8 7.49 M10.6 9.4 L17 15.8 M14.2 13 L15.8 11.4 M15.8 14.6 L17.4 13';
 const KEY_HTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${KEY_PATH}"/></svg>`;
+// 리조트 출입구 아이콘(문틀과 손잡이). 계단·잠긴 문보다 작고 아래에 그린다.
+const ENTRANCE_PATH = 'M5 17 V4 H15 V17 M3 17 H17 M12 11 H12.5';
+const ENTRANCE_HTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ENTRANCE_PATH}"/></svg>`;
+const ENTRANCE_Z = -1000; // 계단·잠긴 문(0)보다 아래
 
 function storage(): Storage | null {
   try {
@@ -378,7 +384,11 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
       L.polygon(a.outline.map(latLng), { ...AREA_STYLE, opacity: o, fillOpacity: (AREA_STYLE.fillOpacity ?? 0) * o }).addTo(layer);
     }
 
-    // 랜드마크를 합치는 줌에서는 리조트가 작아 계단·잠긴 문·계단 표시가 합친 마커를 가리므로 그리지 않는다.
+    // 랜드마크를 합치는 줌에서는 리조트가 작아 계단·잠긴 문·출입구·계단 표시가 합친 마커를 가리므로 그리지 않는다.
+    // 1층의 리조트 출입구(툴팁만, 누르는 동작 없음). 계단·잠긴 문보다 아래에 깔린다.
+    for (const e of entrancesToShow(index.entrances, floor, merging)) {
+      add(e, pin('pin-entrance', 14, ENTRANCE_HTML), [entranceTip(e)], ENTRANCE_Z, floor);
+    }
     if (hasFloors && !merging) {
       // 지금 층의 계단(툴팁: 이어진 다른 층)과 잠긴 문(툴팁: 열쇠).
       for (const s of index.stairs) {
