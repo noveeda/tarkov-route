@@ -56,7 +56,7 @@ function canon(v: unknown): unknown {
   return v;
 }
 test('인터체인지 설정(칠하기 순서, 탈출구·맵 이동 표, 지명, 층 판정, 스폰 묶음 반경)은 기준 그대로', () => {
-  expect(sha(JSON.stringify(canon(ROUTE_MAPS.interchange)))).toBe('1cf8c5412f19dbf8');
+  expect(sha(JSON.stringify(canon(ROUTE_MAPS.interchange)))).toBe('fe72f4e9e0ad67e8');
 });
 
 // 실데이터(data/raw는 저장소에 없다. 없으면 건너뛴다).
@@ -137,6 +137,21 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('�
     expect(open).toBe(0);
   });
 
+  // 사용자 판정 2026-11-14: 서쪽 Rocks는 올라갈 수 있다 → 평지 10.
+  test('서쪽 Rocks 칸은 물·가장자리 Danger 띠가 아니면 모두 통과(10)', () => {
+    const rocks = buildCostGrid(readFileSync(RAW_SVG, 'utf8'), INTERCHANGE.config.viewBox, [{ ids: ['Rocks'], cost: 10 }], 1);
+    const water = buildCostGrid(readFileSync(RAW_SVG, 'utf8'), INTERCHANGE.config.viewBox, [{ ids: ['Water', 'Danger'], cost: 10 }], 1);
+    let cells = 0;
+    let bad = 0;
+    for (let i = 0; i < rocks.costs.length; i++) {
+      if (rocks.costs[i] === 0 || water.costs[i] > 0) continue;
+      cells++;
+      if (grid.costs[i] === 0) bad++;
+    }
+    expect(cells).toBeGreaterThan(1000);
+    expect(bad / cells).toBeLessThan(0.01); // 담장 선이 겹친 칸만 막힘
+  });
+
   test('표의 탈출구·트랜짓 이름이 원본과 모두 맞는다', () => {
     expect(curatedTableMismatches(raw, INTERCHANGE)).toEqual([]);
   });
@@ -149,7 +164,8 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('�
       'ex_interchange_pmc_railway',
     ]);
     expect(exits.find((p) => p.exitKey === 'ex_interchange_pmc_auto')?.conditionReason).toContain('20,000루블');
-    expect(exits.find((p) => p.exitKey === 'Hole Exfill')?.conditionReason).toContain('조건 확인 필요');
+    expect(exits.find((p) => p.exitKey === 'Hole Exfill')).toBeUndefined(); // 사용자 판정 2026-11-14: 없어진 탈출구
+    expect(exits.find((p) => p.exitKey === 'ex_interchange_coop_basement')?.conditionReason).toContain('Goshan에서 지하 주차장 계단으로 내려감');
     expect(data.transits.every((t) => t.condition?.startsWith('레이드 시작 1분 후'))).toBe(true);
   });
 });

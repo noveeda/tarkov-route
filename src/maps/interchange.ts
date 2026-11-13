@@ -21,11 +21,12 @@ export const INTERCHANGE_CONFIG: MapConfig = {
 
 // 뒤에 오는 규칙이 앞의 규칙을 덮어쓴다. 어떤 규칙에도 칠해지지 않은 칸은 0(통과 불가).
 // 레이어는 Interchange.svg의 Ground_Level 안. 숲(Trees) 레이어는 없고 바탕(Base_Terrain)은 주차장·들판이라 10.
+// 서쪽 Rocks는 올라갈 수 있어 평지 10(사용자 판정 2026-11-14).
 // Structure는 몰 외곽 한 덩어리다. 지상으로 계산하므로 몰 안은 건물(20)로 통과하고, 몰 안 주차장(Pavement > Garage)은 10.
-// Danger는 서쪽·동쪽 가장자리의 위험 구역 띠라 막는다. Powerlines(전선)는 지형이 아니라서 칠하지 않는다.
+// Danger는 서쪽·동쪽 가장자리의 위험 구역 띠로, 나가면 외부 저격으로 죽어 막는다(사용자 판정 2026-11-14). Powerlines(전선)는 지형이 아니라서 칠하지 않는다.
 export const INTERCHANGE_PAINT_ORDER: LayerRule[] = [
-  { ids: ['Base_Terrain'], cost: 10 },
-  { ids: ['Water', 'Rocks'], cost: 0 },
+  { ids: ['Base_Terrain', 'Rocks'], cost: 10 },
+  { ids: ['Water'], cost: 0 },
   { ids: ['Gravel', 'Roads', 'Ramps', 'Train_Tracks'], cost: 10 },
   { ids: ['Structure', 'Buildings'], cost: 20 },
   { ids: ['Pavement'], cost: 10 },
@@ -46,19 +47,19 @@ export const INTERCHANGE_EXIT_UNCONDITIONAL: ReadonlySet<string> = new Set([
   'ex_interchange_pmc_railway',
 ]);
 
-export const INTERCHANGE_EXIT_EXCLUDED: ReadonlySet<string> = new Set();
+// Hole Exfill = Hole in the Fence. 게임에서 없어진 탈출구라 뺀다(사용자 판정 2026-11-14).
+export const INTERCHANGE_EXIT_EXCLUDED: ReadonlySet<string> = new Set(['Hole Exfill']);
 
 // 조건부 탈출구의 조건. 키는 탈출구 원본 name.
 // ex_interchange_pmc_saferoom = Saferoom Exfil, ex_interchange_pmc_auto = Power Station V-Ex,
-// ex_interchange_pmc_sniper = Path to River (Flare), ex_interchange_coop_basement = Scav Camp (Co-Op),
-// Hole Exfill = Hole in the Fence(EFT Library 목록에 없음).
+// ex_interchange_pmc_sniper = Path to River (Flare), ex_interchange_coop_basement = Scav Camp (Co-Op)
+// (위치는 원본대로 Goshan 옆 지하 주차장. 사용자 판정 2026-11-14).
 export const INTERCHANGE_EXIT_REQUIREMENTS: Record<string, string> = {
   ex_interchange_pmc_saferoom:
     'Power Station 전원 켜기 → Burger Spot 소변기 작동 → 나타난 패널에 Object #11SR 키카드 → 탈출구 문을 안에서 버튼으로 잠그기',
   ex_interchange_pmc_auto: '1인당 20,000루블 (최대 4명, 스캐브 카르마에 따라 변동) · 1회용',
   ex_interchange_pmc_sniper: '신호탄 구역 안에서 초록 신호탄을 하늘로 발사 (RSP-30 또는 26x75mm 초록) · 그룹은 한 명만 쏘면 됨',
-  ex_interchange_coop_basement: '협동 탈출 (스캐브 + PMC)',
-  'Hole Exfill': '조건 확인 필요 (EFT Library 목록에 없음)',
+  ex_interchange_coop_basement: '협동 탈출 (스캐브 + PMC) · Goshan에서 지하 주차장 계단으로 내려감',
 };
 
 // 맵 이동(트랜짓) 조건. 키는 이동할 맵의 tarkov.dev normalizedName.
