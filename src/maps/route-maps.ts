@@ -3,6 +3,7 @@ import type { MapProjection } from '../engine/coords.ts';
 import { CUSTOMS } from './customs.ts';
 import type { Landmark } from './shoreline-resort.ts';
 import { SHORELINE_ROUTE_MAP } from './shoreline.ts';
+import { STREETS_OF_TARKOV } from './streets-of-tarkov.ts';
 
 // 퀘스트 루트를 짤 수 있는 맵의 설정. 빌드 스크립트(--map <id>)와 앱이 같은 표를 쓴다.
 
@@ -49,6 +50,7 @@ export type RouteMap = {
 export const ROUTE_MAPS: Record<string, RouteMap> = {
   shoreline: SHORELINE_ROUTE_MAP,
   customs: CUSTOMS,
+  'streets-of-tarkov': STREETS_OF_TARKOV,
 };
 
 // 맵 데이터 폴더. 앱은 BASE_URL을, 스크립트는 'public/'을 앞에 붙인다.
