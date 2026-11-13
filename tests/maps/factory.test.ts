@@ -33,7 +33,8 @@ test('팩토리는 루트를 짤 수 있는 맵이다', () => {
 
 test('팩토리 설정(칠하기 순서, 칸 크기, 탈출구·맵 이동 표, 지명, 층 판정, 스폰 묶음 반경)은 기준 그대로', () => {
   // 일부러 바꿨다면 생성물을 확인하고 이 해시를 고친다.
-  expect(sha(JSON.stringify(canon(FACTORY)))).toBe('64b3ff28378e58ae');
+  // 64b3ff28378e58ae → 3e545033fd2dcb5e: undergroundSpawnNote 추가(스폰 층 확인 뒤 지하 표기를 켬, 화면 표시 전용, 생성물 그대로).
+  expect(sha(JSON.stringify(canon(FACTORY)))).toBe('3e545033fd2dcb5e');
 });
 
 test('층은 tarkov.dev 팩토리 층 높이로 정한다(사각형 없음)', () => {

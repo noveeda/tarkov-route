@@ -89,12 +89,19 @@ const FLOOR_LAYERS: Array<{ floor: Floor; layer: MapLayer }> = Object.keys(LAYER
   layer: ENTRY.layers.find((l) => l.name === name)!,
 }));
 
+// 벙커 범위 중 윗끝이 낮은 지상 바닥(-5~-7.3)에 걸친 것(-7.27, -4.6, -3.2)은 지상 스폰·상자까지 지하로 잡는다.
+// 리저브 스폰 높이는 -9.5 ~ -7.3 사이가 비어 있다(지상 -7.3 이상, 지하 -9.5 이하). 그래서 윗끝이 0보다 낮은 벙커 범위는 -8.5까지만 본다.
+// 윗끝이 0 이상인 북쪽 언덕(지상 19~23, 범위 18 이하)은 그대로 둔다.
+const BUNKER_LOW_GROUND_CEILING = -8.5;
+const reachOf = (floor: Floor, top: number): number =>
+  floor === '지하' && top < 0 ? Math.min(top, BUNKER_LOW_GROUND_CEILING) : top;
+
 export function reserveFloorOf({ x, y, z }: { x: number; y: number; z: number }): Floor {
   for (const { floor, layer } of FLOOR_LAYERS) {
     const hit = layer.extents.some(
       (e) =>
         y >= e.height[0] &&
-        y <= e.height[1] &&
+        y <= reachOf(floor, e.height[1]) &&
         (e.bounds ?? []).some(([[x1, z1], [x2, z2]]) =>
           x >= Math.min(x1, x2) && x <= Math.max(x1, x2) && z >= Math.min(z1, z2) && z <= Math.max(z1, z2)),
     );
@@ -120,5 +127,6 @@ export const RESERVE: RouteMap = {
   floorOf: reserveFloorOf,
   // PMC 스폰 79개는 5개씩 몰려 있다. 12~25 m 모두 16무리(5개 15, 4개 1), 지름 최대 18.4 m로 같다. 10 m면 17무리로 쪼개진다.
   spawnClusterMeters: 15,
+  undergroundSpawnNote: true, // 지하 스폰 표기(사용자 결정 2026-11-14). 화면 라벨 스폰 11·14·15가 지하(스폰 층 확인함)
   hasFloors: false,
 };

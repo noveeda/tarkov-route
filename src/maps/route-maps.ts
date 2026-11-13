@@ -43,7 +43,7 @@ export type RouteMap = {
   paintOrder: LayerRule[];
   cellSize?: number; // 비용 격자 칸 크기(m). 없으면 1
   supersample?: number; // 칸 하나를 n×n 화소로 잘게 렌더해 칠한다(buildCostGrid). 없으면 1
-  undergroundSpawnNote?: boolean; // 스폰 툴팁에 "지하"를 붙인다. 스폰 층 판정을 사용자가 확인한 맵만 켠다(그라운드 제로)
+  undergroundSpawnNote?: boolean; // 스폰 툴팁에 "지하"를 붙인다. 스폰 층 판정을 사용자가 확인한 맵만 켠다(그라운드 제로·리저브·팩토리)
   // 탈출구 조건 표. 키는 탈출구 원본 name. 원본의 PMC 탈출구는 셋 중 하나에 있어야 한다(build:quests가 확인).
   exitUnconditional: ReadonlySet<string>;
   exitExcluded: ReadonlySet<string>;

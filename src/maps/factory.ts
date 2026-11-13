@@ -104,5 +104,6 @@ export const FACTORY: RouteMap = {
   floorOf: factoryFloorOf,
   // PMC 스폰은 5개씩 몰려 있다. 8 m면 17무리 모두 5개(지름 최대 11 m), 10 m면 두 무리가 이어져 10개(지름 17 m)가 된다.
   spawnClusterMeters: 8,
+  undergroundSpawnNote: true, // 지하 스폰 표기(사용자 결정 2026-11-14). 화면 라벨 스폰 2·4·7·11·12·13이 지하(스폰 층 확인함)
   hasFloors: false,
 };
