@@ -6,6 +6,9 @@ import { planQuestRoute, type QuestRoute } from './questRoute.ts';
 // quest.worker.ts가 쓰는 부수 효과 없는 부분. 테스트는 이 모듈만 불러온다.
 
 export type PlanRequest = { type: 'plan'; requestId: number; spawnPoiId: number; taskIds: string[]; doneObjectiveIds: string[] };
+// 워커를 띄운 뒤 처음 보내는 메시지. 이 맵의 데이터 폴더를 읽는다.
+export type InitRequest = { type: 'init'; mapId: string };
+export type WorkerRequest = InitRequest | PlanRequest;
 export type WorkerResponse =
   | { type: 'ready'; data: MapData; guides: GuideData | null; floors: FloorsMeta | null }
   | { type: 'result'; requestId: number; route: QuestRoute; ms: number }
@@ -38,7 +41,14 @@ async function fetchFile<T>(fetchFn: typeof fetch, baseUrl: string, name: string
 
 // baseUrl은 '/'로 끝난다(예: '/data/shoreline/').
 // guides.json(미션 카드의 위키 가이드)은 없거나 깨져도 앱이 돌아가야 하므로 guides를 null로 두고 경고만 한 번 남긴다.
-export async function loadData(fetchFn: typeof fetch, baseUrl: string, warn: (msg: string) => void = console.warn): Promise<LoadedData> {
+// hasFloors: 층 격자가 있는 맵(RouteMap.hasFloors)인가. 아니면 floors.json을 받지 않는다
+// (개발 서버는 없는 파일에 404 대신 index.html을 준다).
+export async function loadData(
+  fetchFn: typeof fetch,
+  baseUrl: string,
+  warn: (msg: string) => void = console.warn,
+  hasFloors = true,
+): Promise<LoadedData> {
   const json = <T>(name: string) => fetchFile(fetchFn, baseUrl, name, (r) => r.json() as Promise<T>);
   const bin = (name: string) => fetchFile(fetchFn, baseUrl, name, (r) => r.arrayBuffer());
   const guidesP = json<GuideData>('guides.json').catch((err: unknown) => {
@@ -46,12 +56,14 @@ export async function loadData(fetchFn: typeof fetch, baseUrl: string, warn: (ms
     return null;
   });
   // floors.json은 층 격자가 있는 맵에만 있다. 404면 층 없이 진행한다.
-  const floorsP = fetchFn(`${baseUrl}floors.json`).then(
-    (res) => (res.status === 404 ? null : json<FloorsMeta>('floors.json')),
-    (err: unknown) => {
-      throw new Error(`floors.json 불러오기 실패: ${errorMessage(err)}`);
-    },
-  );
+  const floorsP = hasFloors
+    ? fetchFn(`${baseUrl}floors.json`).then(
+        (res) => (res.status === 404 ? null : json<FloorsMeta>('floors.json')),
+        (err: unknown) => {
+          throw new Error(`floors.json 불러오기 실패: ${errorMessage(err)}`);
+        },
+      )
+    : Promise.resolve(null);
   const [data, meta, distBuf, gridMeta, gridBuf, guides, floors] = await Promise.all([
     json<MapData>('quests.json'),
     json<MatrixMeta>('distance-matrix.json'),

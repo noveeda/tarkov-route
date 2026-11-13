@@ -24,6 +24,7 @@ export type PlaceLabel = {
 export type MapEntry = MapProjection & {
   id: string; // tarkov.dev normalizedName
   label: string; // 지도 선택 목록의 한국어 이름
+  name: string; // 영어 이름(브라우저 탭 제목)
   svgSource?: string; // 원본 SVG 주소. build:maps가 받아 svgUrl에 둔다.
   svgUrl?: string;
   svgLayer?: string; // 기본 층 SVG 그룹 id

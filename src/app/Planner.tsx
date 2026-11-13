@@ -3,6 +3,7 @@ import type { GuideData, MapData } from '../data/types.ts';
 import type { FloorsMeta } from '../engine/layered.ts';
 import { buildKit } from '../engine/questRoute.ts';
 import type { WorkerResponse } from '../engine/questWorkerCore.ts';
+import type { RouteMap } from '../maps/route-maps.ts';
 import { effectiveTab, panelTabs, PORTRAIT_QUERY, toggleInSet, useMediaQuery, type Tab } from './layout.ts';
 import { MapView } from './MapView.tsx';
 import { MissionBar } from './MissionBar.tsx';
@@ -20,14 +21,15 @@ function getStorage(): Storage | null {
   }
 }
 
-type Props = { data: MapData; guides: GuideData | null; floors: FloorsMeta | null; worker: Worker; mapSelect: ReactNode };
+type Props = { routeMap: RouteMap; data: MapData; guides: GuideData | null; floors: FloorsMeta | null; worker: Worker; mapSelect: ReactNode };
 
-export function Planner({ data, guides, floors, worker, mapSelect }: Props) {
-  const index = useMemo(() => buildIndex(data, floors), [data, floors]);
+export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: Props) {
+  const index = useMemo(() => buildIndex(data, floors, !routeMap.hasFloors), [data, floors, routeMap.hasFloors]);
   const storage = useMemo(() => getStorage(), []);
   const [state, dispatch] = useReducer(reducer, undefined, () =>
     loadState(
       storage,
+      routeMap.id,
       new Set(index.quests.keys()),
       new Set(index.objectives.keys()),
       new Set(data.pois.filter((p) => p.kind === 'spawn').map((p) => p.id)),
@@ -86,8 +88,8 @@ export function Planner({ data, guides, floors, worker, mapSelect }: Props) {
   }, [state, plan]);
 
   useEffect(() => {
-    saveState(storage, state);
-  }, [storage, state]);
+    saveState(storage, routeMap.id, state);
+  }, [storage, routeMap.id, state]);
 
   // 레이드 중에는 루트를 계산한 기준의 완료 목표로 세어, 정류장을 체크해도 준비물이 바뀌지 않게 한다.
   const kitDoneIds = state.spawnPoiId !== null && state.plannedDoneIds ? state.plannedDoneIds : state.doneObjectiveIds;
@@ -137,6 +139,7 @@ export function Planner({ data, guides, floors, worker, mapSelect }: Props) {
         onToggleDone={toggleDone}
       />
       <MapView
+        routeMap={routeMap}
         data={data}
         guides={guides}
         index={index}

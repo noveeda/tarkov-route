@@ -2,13 +2,14 @@ import type { MapEntry } from './registry.ts';
 
 // 출처: tarkov-dev src/data/maps.json (MIT, the-hideout/tarkov-dev)의 projection 'interactive' 항목. 2026-11-11 받음.
 // 값은 원본 그대로 옮겼다. 원본의 coordinateRotation은 rotation, svgPath는 svgSource, 기본 지도의 tilePath는 tileUrl이다.
-// label만 이 앱의 한국어 이름이다. 지명 라벨(labels)의 글자는 원본 영어 그대로다.
+// label은 이 앱의 한국어 이름, name은 영어 이름(탭 제목에 씀)이다. 지명 라벨(labels)의 글자는 원본 영어 그대로다.
 // npm run build:maps가 원본을 다시 받아 이 표와 비교하고, 어긋나면 멈춘다.
 // 순서는 지도 선택 목록의 순서다.
 export const MAP_ENTRIES: MapEntry[] = [
   {
     id: 'ground-zero',
     label: '그라운드 제로',
+    name: 'Ground Zero',
     svgSource: 'https://assets.tarkov.dev/maps/svg/GroundZero.svg',
     svgUrl: '/data/ground-zero/map.svg',
     svgLayer: 'Ground_Level',
@@ -43,6 +44,7 @@ export const MAP_ENTRIES: MapEntry[] = [
   {
     id: 'the-lab',
     label: '랩',
+    name: 'The Lab',
     tileUrl: 'https://assets.tarkov.dev/maps/labs_v4/1st/{z}/{x}/{y}.png',
     tileSize: 175,
     minZoom: 2,
@@ -93,6 +95,7 @@ export const MAP_ENTRIES: MapEntry[] = [
   {
     id: 'customs',
     label: '커스텀',
+    name: 'Customs',
     svgSource: 'https://assets.tarkov.dev/maps/svg/Customs.svg',
     svgUrl: '/data/customs/map.svg',
     svgLayer: 'Ground_Level',
@@ -139,6 +142,7 @@ export const MAP_ENTRIES: MapEntry[] = [
   {
     id: 'streets-of-tarkov',
     label: '스오타',
+    name: 'Streets of Tarkov',
     svgSource: 'https://assets.tarkov.dev/maps/svg/StreetsOfTarkov.svg',
     svgUrl: '/data/streets-of-tarkov/map.svg',
     svgLayer: 'Ground_Level',
@@ -208,6 +212,7 @@ export const MAP_ENTRIES: MapEntry[] = [
   {
     id: 'interchange',
     label: '인터체인지',
+    name: 'Interchange',
     svgSource: 'https://assets.tarkov.dev/maps/svg/Interchange.svg',
     svgUrl: '/data/interchange/map.svg',
     svgLayer: 'Ground_Level',
@@ -304,6 +309,7 @@ export const MAP_ENTRIES: MapEntry[] = [
   {
     id: 'reserve',
     label: '리저브',
+    name: 'Reserve',
     svgSource: 'https://assets.tarkov.dev/maps/svg/Reserve.svg',
     svgUrl: '/data/reserve/map.svg',
     svgLayer: 'Ground_Level',
@@ -355,6 +361,7 @@ export const MAP_ENTRIES: MapEntry[] = [
   {
     id: 'factory',
     label: '팩토리',
+    name: 'Factory',
     svgSource: 'https://assets.tarkov.dev/maps/svg/Factory.svg',
     svgUrl: '/data/factory/map.svg',
     svgLayer: 'Ground_Floor',
@@ -403,6 +410,7 @@ export const MAP_ENTRIES: MapEntry[] = [
   {
     id: 'woods',
     label: '우드',
+    name: 'Woods',
     svgSource: 'https://assets.tarkov.dev/maps/svg/Woods.svg',
     svgUrl: '/data/woods/map.svg',
     svgLayer: 'Ground_Level',
@@ -435,6 +443,7 @@ export const MAP_ENTRIES: MapEntry[] = [
   {
     id: 'lighthouse',
     label: '등대',
+    name: 'Lighthouse',
     svgSource: 'https://assets.tarkov.dev/maps/svg/Lighthouse.svg',
     svgUrl: '/data/lighthouse/map.svg',
     svgLayer: 'Ground_Level',
@@ -473,6 +482,7 @@ export const MAP_ENTRIES: MapEntry[] = [
   {
     id: 'shoreline',
     label: '쇼라',
+    name: 'Shoreline',
     svgSource: 'https://assets.tarkov.dev/maps/svg/Shoreline.svg',
     svgUrl: '/data/shoreline/map.svg',
     svgLayer: 'Ground_Level',
@@ -514,6 +524,7 @@ export const MAP_ENTRIES: MapEntry[] = [
   {
     id: 'terminal',
     label: '터미널',
+    name: 'Terminal',
     svgSource: 'https://assets.tarkov.dev/maps/svg/Terminal.svg',
     svgUrl: '/data/terminal/map.svg',
     svgLayer: 'Ground_Level',

@@ -49,7 +49,7 @@ test('조건부 탈출구의 이유', () => {
     ['Pier Boat', '확률 개방 (초록 신호탄 = 열림)'],
     ['Tunnel', undefined], // 조건 없음
     // 원본에 통행료(20,000 루블)가 있어도 조건 표의 문구만 쓴다
-    ['Shorl_V-Ex', '1인당 5,000루블 (최대 5명, 스캐브 카르마에 따라 변동) · 1회용'],
+    ['Shorl_V-Ex', '1인당 20,000루블 (최대 5명, 스캐브 카르마에 따라 변동) · 1회용'],
     ['shoreline_secret_heartbeat', 'Heartbeat 암호 쪽지 필요'], // Mountain Bunker. 원본 통행료(가스 분석기) 대신
   ]);
   expect(exit('Tunnel')).not.toHaveProperty('conditionReason');

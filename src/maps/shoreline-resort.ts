@@ -1,5 +1,5 @@
 import type { FloorKey } from '../engine/layered.ts';
-import type { LayerRule } from './shoreline.ts';
+import type { LayerRule } from './route-maps.ts';
 
 // 쇼어라인 리조트 층 구조. 출처: tarkov.dev Shoreline.svg의 층 레이어(2026-11-11 확인).
 // 리조트만 층 격자를 만든다. 다른 건물은 지상 평면 그대로다.

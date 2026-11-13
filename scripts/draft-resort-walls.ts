@@ -9,6 +9,7 @@ import { buildCostGrid, CELL_SIZE } from './build-cost-grid.ts';
 import { buildFloorGrids, RESORT_FLOOR_CONFIG } from './build-floor-grids.ts';
 import { placeEntrance } from '../src/app/wallEdit.ts';
 import { gapDoors, openSealedRooms, resortTargets } from './wall-doors.ts';
+import { mapFromArgs } from './map-arg.ts';
 
 // 리조트 벽·문. tarkov.dev Shoreline.svg의 층 바닥은 방 도형 여러 개로 되어 있고, 도형 사이에 폭 0.25m 안팎의 틈이 있다
 // (2026-11-11 확인, 작업 1 Step 7). 그 틈을 벽으로 보고 선분으로 바꾼다.
@@ -258,6 +259,12 @@ const FLOOR_LAYERS: Record<FloorKey, string[]> = {
 };
 
 function main(): void {
+  // 리조트 벽은 쇼어라인에만 있다. 다른 맵은 아무것도 쓰지 않는다.
+  const map = mapFromArgs(process.argv);
+  if (!map.hasFloors) {
+    console.log(`${map.id}: 층 격자 없음, 건너뜀`);
+    return;
+  }
   if (existsSync(RESORT_WALLS_PATH) && !process.argv.includes('--force')) {
     console.log(`${RESORT_WALLS_PATH}가 이미 있습니다(사용자 편집을 지키려고 덮어쓰지 않음). 다시 뽑으려면 --force`);
     return;

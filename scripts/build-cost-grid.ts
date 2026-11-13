@@ -5,8 +5,11 @@ import { Resvg } from '@resvg/resvg-js';
 import { XMLBuilder, XMLParser } from 'fast-xml-parser';
 import type { CostGrid, CostGridMeta } from '../src/engine/grid.ts';
 import { bakeApplied, parseWalls } from '../src/engine/walls.ts';
+import { findMap } from '../src/maps/registry.ts';
+import type { LayerRule } from '../src/maps/route-maps.ts';
 import { RESORT_WALLS_PATH } from '../src/maps/shoreline-resort.ts';
-import { SHORELINE, SHORELINE_PAINT_ORDER, type LayerRule } from '../src/maps/shoreline.ts';
+import { mapFromArgs, outDir } from './map-arg.ts';
+import { GRID_OWNS_SVG } from './build-maps.ts';
 
 // fast-xml-parser preserveOrder 형식: { 태그: 자식[], ':@': { '@_속성': 값 } }
 type XmlNode = Record<string, unknown>;
@@ -186,6 +189,14 @@ function findLayers(
   }
 }
 
+// 원본 viewBox(minX minY w h)를 평면 [0, width] × [0, height]로 옮기는 transform. 같으면 null.
+function stretchTransform(source: string | undefined, plane: { width: number; height: number }): string | null {
+  if (!source) return null;
+  const [minX, minY, w, h] = source.trim().split(/[\s,]+/).map(Number);
+  if (minX === 0 && minY === 0 && w === plane.width && h === plane.height) return null;
+  return `scale(${plane.width / w} ${plane.height / h}) translate(${-minX} ${-minY})`;
+}
+
 // 규칙 하나의 레이어만 검게 칠한 SVG 문서. 원본 <style>은 칠을 인라인으로 옮긴 뒤 버린다.
 function layerSvg(
   root: XmlNode,
@@ -197,13 +208,16 @@ function layerSvg(
   const rootPaint = resolvePaint(root, DEFAULT_PAINT, sheet);
   findLayers(childrenOf(root), new Set(rule.ids), [], rootPaint, sheet, found);
 
-  const layers = found.map(({ node, transforms, paint }) => {
+  let layers = found.map(({ node, transforms, paint }) => {
     let wrapped = paintSubtree(node, paint, sheet, rule);
     for (const transform of transforms.toReversed()) {
       wrapped = element('g', { '@_transform': transform }, [wrapped]);
     }
     return wrapped;
   });
+  // 원본 viewBox가 평면 크기와 다르면(커스텀) 지도 그림처럼 가로·세로를 따로 늘여 평면을 채운다.
+  const stretch = stretchTransform(attrsOf(root)['@_viewBox'], viewBox);
+  if (stretch) layers = [element('g', { '@_transform': stretch }, layers)];
 
   const svgAttrs = {
     ...attrsOf(root),
@@ -247,43 +261,40 @@ export function buildCostGrid(
   return { width, height, cellSize, costs };
 }
 
-const SOURCE_URL = 'https://assets.tarkov.dev/maps/svg/Shoreline.svg';
-const RAW_PATH = 'data/raw/Shoreline.svg';
-const OUT_DIR = 'public/data/shoreline';
 export const CELL_SIZE = 1;
 
 async function main(): Promise<void> {
   const start = performance.now();
+  const map = mapFromArgs(process.argv);
+  const RAW_PATH = map.rawSvg;
+  const OUT_DIR = outDir(map);
 
   if (!existsSync(RAW_PATH)) {
-    const res = await fetch(SOURCE_URL);
-    if (!res.ok) throw new Error(`내려받기 실패: ${res.status} ${SOURCE_URL}`);
+    const url = findMap(map.id)?.svgSource;
+    if (!url) throw new Error(`${map.id}: 원본 SVG 주소(registry svgSource)가 없음`);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`내려받기 실패: ${res.status} ${url}`);
     mkdirSync(dirname(RAW_PATH), { recursive: true });
     writeFileSync(RAW_PATH, await res.text());
   }
 
+  const ground = buildCostGrid(readFileSync(RAW_PATH, 'utf8'), map.config.viewBox, map.paintOrder, CELL_SIZE);
   // 리조트 1층 벽·문은 지상 격자에 굽는다(자동 반영했거나 사용자가 확인한 경우만).
-  const walls = parseWalls(readFileSync(RESORT_WALLS_PATH, 'utf8'));
-  const grid = bakeApplied(
-    buildCostGrid(readFileSync(RAW_PATH, 'utf8'), SHORELINE.viewBox, SHORELINE_PAINT_ORDER, CELL_SIZE),
-    0,
-    0,
-    walls,
-    '1',
-  );
+  const grid = map.hasFloors ? bakeApplied(ground, 0, 0, parseWalls(readFileSync(RESORT_WALLS_PATH, 'utf8')), '1') : ground;
   const meta: CostGridMeta = {
-    mapId: SHORELINE.id,
+    mapId: map.id,
     width: grid.width,
     height: grid.height,
     cellSize: grid.cellSize,
     builtAt: new Date().toISOString(),
-    paintOrder: SHORELINE_PAINT_ORDER,
+    paintOrder: map.paintOrder,
   };
 
   mkdirSync(OUT_DIR, { recursive: true });
   writeFileSync(`${OUT_DIR}/cost-grid.bin`, grid.costs);
   writeFileSync(`${OUT_DIR}/cost-grid.json`, `${JSON.stringify(meta, null, 2)}\n`);
-  copyFileSync(RAW_PATH, `${OUT_DIR}/map.svg`);
+  // 쇼어라인 지도 그림은 비용 격자와 같은 원본 그대로다. 다른 맵은 build:maps가 층을 숨겨 만든다.
+  if (GRID_OWNS_SVG.has(map.id)) copyFileSync(RAW_PATH, `${OUT_DIR}/map.svg`);
 
   const counts = new Map<number, number>();
   for (const cost of grid.costs) counts.set(cost, (counts.get(cost) ?? 0) + 1);

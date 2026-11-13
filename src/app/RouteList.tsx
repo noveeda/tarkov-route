@@ -40,7 +40,7 @@ export function RouteList({ index, state, nextIdx, error, onToggleDone }: Props)
                     {o?.description}
                     {o?.optional && <span className="tag"> 선택</span>}
                   </span>
-                  <span className="stop-floor">{poi && stopPlaceText(o, poi, stop.approx)}</span>
+                  <span className="stop-floor">{poi && stopPlaceText(o, poi, stop.approx, index.roughFloors)}</span>
                   {stair && <span className="stop-stair">{stair}</span>}
                   {rough && <span className="stop-rough">{rough}</span>}
                 </span>

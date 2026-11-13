@@ -132,7 +132,8 @@ export function openSealedRooms(base: LayeredGrid, walls: ResortWalls, targets: 
   return { walls: out, unreached };
 }
 
-const FLOOR_KEY: Record<Poi['floor'], FloorKey> = { 지상: '1', 지하: 'U', '2층': '2', '3층': '3' };
+// 4층은 층 격자가 없는 커스텀에만 있다.
+const FLOOR_KEY: Record<Poi['floor'], FloorKey> = { 지상: '1', 지하: 'U', '2층': '2', '3층': '3', '4층': '3' };
 
 // 닫혀 있으면 열어 줄 칸: 계단 링크 양 끝과 리조트 범위(층 격자 범위) 안의 지점.
 // 지점은 거리 행렬(build-distance-matrix.ts)과 같은 규칙으로 자기 층의 칸에 둔다: 지점의 위치에서 10m 안의 가장 가까운 열린 칸.

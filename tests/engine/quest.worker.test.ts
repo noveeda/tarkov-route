@@ -80,6 +80,13 @@ describe('loadData', () => {
     expect(state.floors).toBeNull();
   });
 
+  test('층 격자가 없는 맵은 floors.json을 받지 않는다(개발 서버는 없는 파일에 index.html을 200으로 준다)', async () => {
+    const served = { ...files(), 'floors.json': '<!doctype html><html></html>' };
+    const state = await loadData(fakeFetch(served), BASE, undefined, false);
+    expect(state.floors).toBeNull();
+    expect(state.grid).toEqual(grid);
+  });
+
   test('floors.json이 있으면 층 파일까지 받아 층 격자 묶음으로 만든다', async () => {
     const floors: FloorsMeta = {
       mapId: 'shoreline', builtAt: '', cellSize: 1, stairs: [], walls: { U: 'draft', 1: 'draft', 2: 'draft', 3: 'draft' },

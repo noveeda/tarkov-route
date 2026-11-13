@@ -4,14 +4,9 @@ import { pathToFileURL } from 'node:url';
 import type { Compare, Floor, MapData, Objective, Poi, PoiKind, Quest, Transit } from '../src/data/types.ts';
 import { gameToSvg } from '../src/engine/coords.ts';
 import type { FloorsMeta } from '../src/engine/layered.ts';
-import {
-  SHORELINE,
-  SHORELINE_EXIT_EXCLUDED,
-  SHORELINE_EXIT_REQUIREMENTS,
-  SHORELINE_EXIT_UNCONDITIONAL,
-  SHORELINE_QUEST_EXCLUDED,
-  SHORELINE_TRANSIT_CONDITIONS,
-} from '../src/maps/shoreline.ts';
+import type { RouteMap } from '../src/maps/route-maps.ts';
+import { SHORELINE_ROUTE_MAP } from '../src/maps/shoreline.ts';
+import { mapFromArgs, outDir } from './map-arg.ts';
 
 // json.tarkov.dev/regular 원본 중 이 스크립트가 읽는 필드만 적는다. 문자열 이름·설명은 번역 키다.
 type Vec3 = { x: number; y: number; z: number };
@@ -82,10 +77,7 @@ const RAW_NAMES:(keyof RawBundle)[] = [
 ];
 
 const SOURCE = 'json.tarkov.dev/regular';
-const MAP_NAME = 'shoreline';
 const DUPLICATE_METERS = 1;
-// 쇼어라인의 PMC 스폰은 한 장소에 5개씩 몰려 있다(무리 지름 최대 19m). 20m 안끼리 이어 한 지점으로 합친다.
-const SPAWN_CLUSTER_METERS = 20;
 const ON_THE_WAY_TYPES = new Set(['shoot', 'extract', 'findItem', 'useItem']);
 // 사격 대상 이름. 한국어 사전보다 먼저 본다: 사전 값이 틀렸거나("Any" → "아무 지역"),
 // 길거나("아무 PMC 대원"), 영어 그대로인 키가 있어서다. 한국어 이름이 없는 대상은 게임의 영어 이름을 쓴다.
@@ -124,25 +116,6 @@ export function translator(ko: Dict, en: Dict) {
 // 통행료로 내는 화폐. 금액으로 적는다("20,000 루블").
 const CURRENCY_IDS = new Set(['5449016a4bdc2d6f028b456f', '5696686a4bdc2da3298b456a', '569668774bdc2da2298b4568']);
 
-// tarkov-dev src/data/maps.json의 쇼어라인 Underground 레이어 bounds. 두 모서리 [x, z]로 정한 축 정렬 사각형이다.
-const UNDERGROUND_BOUNDS: [[number, number], [number, number]][] = [
-  [[-137, -68], [-237, -104]], // 리조트 서관
-  [[-234, -134], [-268, -163]], // 관리동
-];
-
-function inUnderground(x: number, z: number): boolean {
-  return UNDERGROUND_BOUNDS.some(([[x1, z1], [x2, z2]]) =>
-    x >= Math.min(x1, x2) && x <= Math.max(x1, x2) && z >= Math.min(z1, z2) && z <= Math.max(z1, z2));
-}
-
-// tarkov-dev maps.json의 쇼어라인 층 레이어 높이값과 범위.
-function floorOf({ x, y, z }: Vec3): Floor {
-  if (y >= 2) return '3층';
-  if (y >= -1) return '2층';
-  if (y <= -5 && inUnderground(x, z)) return '지하';
-  return '지상';
-}
-
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
@@ -172,7 +145,7 @@ export function clusterPoints(points: Vec3[], meters: number): number[][] {
 }
 
 // 가장 많은 층. 같으면 먼저 나온 멤버의 층.
-function majorityFloor(positions: Vec3[]): Floor {
+function majorityFloor(positions: Vec3[], floorOf: (p: Vec3) => Floor): Floor {
   const counts = new Map<Floor, number>();
   for (const p of positions) counts.set(floorOf(p), (counts.get(floorOf(p)) ?? 0) + 1);
   let best = floorOf(positions[0]);
@@ -236,13 +209,19 @@ function candidatePositions(o: RawObjective, mapId: string): { zoneId?: string; 
   return out;
 }
 
+// 조건으로 볼 스위치. 맵 설정의 exitIgnoredSwitches(원본이 모든 탈출구에 붙여 둔 스위치)는 뺀다.
+// 원본의 switches 항목은 스위치 id 문자열이다.
+function realSwitches(e: RawExtract, route: RouteMap): unknown[] {
+  return e.switches.filter((s) => !(typeof s === 'string' && route.exitIgnoredSwitches.has(s)));
+}
+
 // 기본 후보로 쓸 수 없는 탈출구의 이유들. 빈 배열이면 조건 없는 탈출구다.
-// 조건 표(SHORELINE_EXIT_REQUIREMENTS)에 있는 탈출구는 표의 문구만 쓴다.
-function exitConditionReasons(e: RawExtract, itemName: (id: string) => string): string[] {
-  const curated = SHORELINE_EXIT_REQUIREMENTS[e.name];
+// 조건 표(exitRequirements)에 있는 탈출구는 표의 문구만 쓴다.
+function exitConditionReasons(e: RawExtract, itemName: (id: string) => string, route: RouteMap): string[] {
+  const curated = route.exitRequirements[e.name];
   if (curated) return [curated];
   const reasons: string[] = [];
-  if (e.switches.length > 0) reasons.push('스위치 필요');
+  if (realSwitches(e, route).length > 0) reasons.push('스위치 필요');
   if (e.transferItem) {
     const { item, count } = e.transferItem;
     const name = itemName(item);
@@ -274,44 +253,48 @@ function ownTraderRequirements(t: RawTask): { level?: number; rep?: { compare: C
   return out;
 }
 
-function findMap(raw: RawBundle): RawMap {
-  const map = Object.values(raw.maps.data.maps).find((m) => m.normalizedName === MAP_NAME);
-  if (!map) throw new Error(`maps.json에 ${MAP_NAME} 맵이 없음`);
+function findMap(raw: RawBundle, id: string): RawMap {
+  const map = Object.values(raw.maps.data.maps).find((m) => m.normalizedName === id);
+  if (!map) throw new Error(`maps.json에 ${id} 맵이 없음`);
   return map;
 }
 
-// 손으로 옮긴 조건 표(src/maps/shoreline.ts)와 원본이 어긋나는 곳. 빈 배열이면 맞다.
-export function curatedTableMismatches(raw: RawBundle): string[] {
-  const map = findMap(raw);
+// 손으로 옮긴 조건 표(src/maps/<맵>.ts)와 원본이 어긋나는 곳. 빈 배열이면 맞다.
+export function curatedTableMismatches(raw: RawBundle, route: RouteMap = SHORELINE_ROUTE_MAP): string[] {
+  const map = findMap(raw, route.id);
   const problems: string[] = [];
   const rawNames = new Set(map.extracts.map((e) => e.name));
-  const tables = [SHORELINE_EXIT_EXCLUDED, new Set(Object.keys(SHORELINE_EXIT_REQUIREMENTS)), SHORELINE_EXIT_UNCONDITIONAL];
+  const tables = [route.exitExcluded, new Set(Object.keys(route.exitRequirements)), route.exitUnconditional];
   for (const table of tables) {
     for (const name of table) if (!rawNames.has(name)) problems.push(`표에 있는 탈출구가 원본에 없음: ${name}`);
   }
   for (const e of map.extracts) {
     if (e.faction !== 'pmc' && e.faction !== 'shared') continue;
     if (!tables.some((table) => table.has(e.name))) problems.push(`표에 없는 탈출구: ${e.name}`);
-    if (SHORELINE_EXIT_UNCONDITIONAL.has(e.name) && (e.switches.length > 0 || e.transferItem)) {
+    if (route.exitUnconditional.has(e.name) && (realSwitches(e, route).length > 0 || e.transferItem)) {
       problems.push(`조건 없는 탈출구에 원본 조건(스위치·통행료)이 생김: ${e.name}`);
     }
   }
   for (const t of map.transits ?? []) {
     const target = raw.maps.data.maps[t.map]?.normalizedName ?? t.map;
-    if (!SHORELINE_TRANSIT_CONDITIONS[target]) problems.push(`조건 표에 없는 맵 이동: ${t.id} → ${target}`);
+    if (!route.transitConditions[target]) problems.push(`조건 표에 없는 맵 이동: ${t.id} → ${target}`);
   }
   const taskNames = new Set(Object.values(raw.tasks.data.tasks).map((t) => t.normalizedName));
-  for (const name of SHORELINE_QUEST_EXCLUDED) {
+  for (const name of route.questExcluded) {
     if (!taskNames.has(name)) problems.push(`제외 표에 있는 퀘스트가 원본에 없음: ${name}`);
   }
   return problems;
 }
 
 // resortBounds: 리조트 범위(SVG 사각형). 주면 그 안의 잠긴 문을 locks에 넣는다(floors.json의 층 격자 범위).
-export type BuildOptions = { resortBounds?: { x0: number; y0: number; x1: number; y1: number } };
+// map: 만들 맵의 설정(없으면 쇼어라인).
+export type BuildOptions = { resortBounds?: { x0: number; y0: number; x1: number; y1: number }; map?: RouteMap };
 
 export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapData {
-  const map = findMap(raw);
+  const route = options.map ?? SHORELINE_ROUTE_MAP;
+  const cfg = route.config;
+  const map = findMap(raw, route.id);
+  const floorOf = route.floorOf;
 
   const tTask = translator(raw.tasks_ko, raw.tasks_en);
   const tMap = translator(raw.maps_ko, raw.maps_en);
@@ -324,7 +307,7 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
 
   const pois: Poi[] = [];
   const addPoi = (kind: PoiKind, position: Vec3, label: string, extra?: Partial<Poi>): number => {
-    const { sx, sy } = gameToSvg(SHORELINE, position.x, position.z);
+    const { sx, sy } = gameToSvg(cfg, position.x, position.z);
     const id = pois.length;
     pois.push({ id, kind, sx: round2(sx), sy: round2(sy), floor: floorOf(position), label, ...extra });
     return id;
@@ -335,20 +318,20 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
   const spawnPositions = map.spawns
     .filter((s) => (s.sides.includes('pmc') || s.sides.includes('all')) && s.categories.includes('player'))
     .map((s) => s.position);
-  clusterPoints(spawnPositions, SPAWN_CLUSTER_METERS)
+  clusterPoints(spawnPositions, route.spawnClusterMeters)
     .map((members) => {
       const positions = members.map((i) => spawnPositions[i]);
       const mean = (f: (p: Vec3) => number) => positions.reduce((sum, p) => sum + f(p), 0) / positions.length;
       const centroid = { x: mean((p) => p.x), y: mean((p) => p.y), z: mean((p) => p.z) };
-      return { positions, centroid, svg: gameToSvg(SHORELINE, centroid.x, centroid.z) };
+      return { positions, centroid, svg: gameToSvg(cfg, centroid.x, centroid.z) };
     })
     .sort((a, b) => a.svg.sy - b.svg.sy || a.svg.sx - b.svg.sx)
     .forEach(({ positions, centroid }, i) =>
       addPoi('spawn', centroid, `스폰 ${i + 1}`, {
-        floor: majorityFloor(positions),
+        floor: majorityFloor(positions, floorOf),
         members: positions.length,
         memberPoints: positions.map((p) => {
-          const { sx, sy } = gameToSvg(SHORELINE, p.x, p.z);
+          const { sx, sy } = gameToSvg(cfg, p.x, p.z);
           return { sx: round2(sx), sy: round2(sy) };
         }),
       }),
@@ -365,13 +348,13 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
     if (areas.length === 1) {
       const zone = areas[0];
       const toSvg = (p: { x: number; z: number }) => {
-        const { sx, sy } = gameToSvg(SHORELINE, p.x, p.z);
+        const { sx, sy } = gameToSvg(cfg, p.x, p.z);
         return { sx: round2(sx), sy: round2(sy) };
       };
       area = { outline: zone.outline!.map(toSvg) };
       for (const p of areaEntryPoints(zone.outline!)) {
         const { sx, sy } = toSvg(p);
-        if (sx < 0 || sy < 0 || sx > SHORELINE.viewBox.width || sy > SHORELINE.viewBox.height) continue;
+        if (sx < 0 || sy < 0 || sx > cfg.viewBox.width || sy > cfg.viewBox.height) continue;
         candidates.push(addPoi('objective', { x: p.x, y: zone.position.y, z: p.z }, label, { floor: '지상' }));
       }
     }
@@ -409,7 +392,7 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
 
   const quests: Quest[] = Object.values(raw.tasks.data.tasks)
     .filter((t) => t.map === map.id || t.objectives.some((o) => o.maps?.includes(map.id)))
-    .filter((t) => !SHORELINE_QUEST_EXCLUDED.has(t.normalizedName))
+    .filter((t) => !route.questExcluded.has(t.normalizedName))
     .map((t) => {
       const name = tTask(t.name);
       const trader = raw.traders.data[t.trader];
@@ -432,8 +415,8 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
 
   for (const e of map.extracts) {
     if (e.faction !== 'pmc' && e.faction !== 'shared') continue;
-    if (SHORELINE_EXIT_EXCLUDED.has(e.name)) continue;
-    const reasons = exitConditionReasons(e, itemName);
+    if (route.exitExcluded.has(e.name)) continue;
+    const reasons = exitConditionReasons(e, itemName, route);
     addPoi('exit', e.position, tMap(e.name), {
       conditional: reasons.length > 0,
       exitKey: e.name,
@@ -444,8 +427,8 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
   const transits: Transit[] = (map.transits ?? []).map((t) => {
     const target = raw.maps.data.maps[t.map];
     if (!target) throw new Error(`maps.json에 트랜짓 ${t.id}의 이동할 맵 ${t.map}이 없음`);
-    const { sx, sy } = gameToSvg(SHORELINE, t.position.x, t.position.z);
-    const condition = SHORELINE_TRANSIT_CONDITIONS[target.normalizedName];
+    const { sx, sy } = gameToSvg(cfg, t.position.x, t.position.z);
+    const condition = route.transitConditions[target.normalizedName];
     return {
       id: t.id,
       sx: round2(sx),
@@ -456,12 +439,12 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
     };
   });
 
-  const data: MapData = { mapId: 'shoreline', builtAt: new Date().toISOString(), source: SOURCE, quests, pois, transits };
+  const data: MapData = { mapId: route.id, builtAt: new Date().toISOString(), source: SOURCE, quests, pois, transits };
   const rb = options.resortBounds;
   if (rb) {
     // 리조트 범위 안의 잠긴 문. 층은 높이로 정한다(floorOf). 열쇠는 한국어 이름.
     data.locks = (map.locks ?? []).flatMap((lock) => {
-      const { sx, sy } = gameToSvg(SHORELINE, lock.position.x, lock.position.z);
+      const { sx, sy } = gameToSvg(cfg, lock.position.x, lock.position.z);
       if (sx < rb.x0 || sx > rb.x1 || sy < rb.y0 || sy > rb.y1) return [];
       return [{ sx: round2(sx), sy: round2(sy), floor: floorOf(lock.position), keyName: itemName(lock.key) }];
     });
@@ -477,7 +460,6 @@ export function readBundle(dir: string): RawBundle {
 
 const BASE_URL = `https://${SOURCE}`;
 const RAW_DIR = 'data/raw/json';
-const OUT_PATH = 'public/data/shoreline/quests.json';
 
 async function download(refresh: boolean): Promise<void> {
   mkdirSync(RAW_DIR, { recursive: true });
@@ -500,12 +482,14 @@ function countBy<T>(values: T[]): string {
 async function main(): Promise<void> {
   const start = performance.now();
   await download(process.argv.includes('--refresh'));
+  const route = mapFromArgs(process.argv);
+  const OUT_PATH = `${outDir(route)}/quests.json`;
 
   const raw = readBundle(RAW_DIR);
-  const problems = curatedTableMismatches(raw);
+  const problems = curatedTableMismatches(raw, route);
   if (problems.length > 0) {
     throw new Error(
-      `탈출구·맵 이동 조건 표나 퀘스트 제외 표(src/maps/shoreline.ts)가 원본과 맞지 않음. EFT Library와 원본을 다시 확인하고 표를 고치세요.\n${problems.join('\n')}`,
+      `탈출구·맵 이동 조건 표나 퀘스트 제외 표(src/maps/${route.id}.ts)가 원본과 맞지 않음. EFT Library와 원본을 다시 확인하고 표를 고치세요.\n${problems.join('\n')}`,
     );
   }
   // 리조트 범위 = 층 격자(build:floors가 먼저 만든 floors.json)의 범위. 없으면 잠긴 문을 넣지 않는다.
@@ -519,7 +503,7 @@ async function main(): Promise<void> {
       resortBounds = { x0: l.originCol * cs, y0: l.originRow * cs, x1: (l.originCol + l.width) * cs, y1: (l.originRow + l.height) * cs };
     }
   }
-  const data = buildMapData(raw, { resortBounds });
+  const data = buildMapData(raw, { resortBounds, map: route });
   mkdirSync(dirname(OUT_PATH), { recursive: true });
   writeFileSync(OUT_PATH, `${JSON.stringify(data)}\n`);
 

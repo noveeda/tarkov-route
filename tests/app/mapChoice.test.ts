@@ -1,5 +1,5 @@
 // tests/app/mapChoice.test.ts
-import { loadMapId, saveMapId } from '../../src/app/mapChoice';
+import { loadMapId, pageTitle, saveMapId } from '../../src/app/mapChoice';
 
 function memoryStorage(): Storage {
   const data = new Map<string, string>();
@@ -41,4 +41,10 @@ test('저장한 것이 없거나 모르는 id면 쇼어라인', () => {
 test('저장소가 예외를 던져도 멈추지 않는다', () => {
   expect(loadMapId(throwing)).toBe('shoreline');
   expect(() => saveMapId(throwing, 'woods')).not.toThrow();
+});
+
+test('브라우저 탭 제목은 고른 맵의 영어 이름을 따른다. 루트 맵은 "Quest Route", 나머지는 "Map"', () => {
+  expect(pageTitle('customs')).toBe('Customs Quest Route');
+  expect(pageTitle('shoreline')).toBe('Shoreline Quest Route');
+  expect(pageTitle('woods')).toBe('Woods Map');
 });

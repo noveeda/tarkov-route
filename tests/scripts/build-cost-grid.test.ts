@@ -1,7 +1,11 @@
 // tests/scripts/build-cost-grid.test.ts
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { buildCostGrid } from '../../scripts/build-cost-grid';
-import { costAt } from '../../src/engine/grid';
+import { walkableComponents, type Components } from '../../src/engine/components';
+import { gameToSvg } from '../../src/engine/coords';
+import { costAt, type CostGrid } from '../../src/engine/grid';
+import { CUSTOMS } from '../../src/maps/customs';
+import { findMap } from '../../src/maps/registry';
 import { SHORELINE_PAINT_ORDER } from '../../src/maps/shoreline';
 
 const svg = readFileSync('tests/fixtures/mini.svg', 'utf8');
@@ -47,5 +51,70 @@ describe('<use>로 다시 쓴 도형', () => {
   });
   test('x/y 속성은 transform 다음에 옮긴다', () => {
     expect(cells(['Use_XY_Test'])).toEqual([[10, 15], [11, 15], [28, 15], [29, 15], [10, 16], [11, 16], [28, 16], [29, 16]]);
+  });
+});
+
+// 지도 그림은 평면(bounds)에 늘여 놓는다. SVG viewBox와 평면 크기가 다르면(커스텀) 격자도 같은 비율로 늘인다.
+test('SVG viewBox와 다른 크기면 가로·세로 따로 늘여 칠한다', () => {
+  const half = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><g id="L"><rect x="0" y="0" width="5" height="5"/></g></svg>';
+  const g = buildCostGrid(half, { width: 20, height: 20 }, [{ ids: ['L'], cost: 10 }], 1);
+  expect([g.width, g.height]).toEqual([20, 20]);
+  expect(costAt(g, 9, 19)).toBe(10);
+  expect(costAt(g, 10, 0)).toBe(0);
+});
+
+// 커스텀 실데이터(data/raw는 저장소에 없다. 없으면 건너뛴다).
+const CUSTOMS_RAW = 'data/raw/Customs.svg';
+const MAPS_JSON = 'data/raw/json/maps.json';
+describe.skipIf(!existsSync(CUSTOMS_RAW) || !existsSync(MAPS_JSON))('커스텀 비용 격자(실데이터)', () => {
+  let grid: CostGrid;
+  let comp: Components;
+  beforeAll(() => {
+    grid = buildCostGrid(readFileSync(CUSTOMS_RAW, 'utf8'), CUSTOMS.config.viewBox, CUSTOMS.paintOrder, 1);
+    comp = walkableComponents(grid);
+  }, 60_000);
+  // 막힌 칸의 번호(-1)와 덩어리가 없을 때의 largest(-1)가 같으므로 통과 칸인지도 본다.
+  const inLargest = (col: number, row: number) =>
+    col >= 0 && row >= 0 && col < grid.width && row < grid.height && costAt(grid, col, row) > 0 &&
+    comp.labels[row * grid.width + col] === comp.largest;
+  const near = (sx: number, sy: number, meters: number, ok: (col: number, row: number) => boolean) => {
+    for (let dy = -meters; dy <= meters; dy++) {
+      for (let dx = -meters; dx <= meters; dx++) {
+        if (dx * dx + dy * dy <= meters * meters && ok(Math.floor(sx) + dx, Math.floor(sy) + dy)) return true;
+      }
+    }
+    return false;
+  };
+
+  test('격자 크기는 평면 크기(1070×544)', () => {
+    expect([grid.width, grid.height]).toEqual([1070, 544]);
+  });
+  test('가장 큰 연결 지역이 통과 칸의 95% 이상', () => {
+    let open = 0;
+    let largest = 0;
+    for (let i = 0; i < grid.costs.length; i++) {
+      if (grid.costs[i] > 0) open++;
+      if (grid.costs[i] > 0 && comp.labels[i] === comp.largest) largest++;
+    }
+    expect(open).toBeGreaterThan(0);
+    expect(largest / open).toBeGreaterThanOrEqual(0.95);
+  });
+  test('PMC 스폰은 모두 30m 안에서 큰 연결 지역에 닿는다', () => {
+    const maps = JSON.parse(readFileSync(MAPS_JSON, 'utf8')) as {
+      data: { maps: Record<string, { normalizedName: string; spawns: Array<{ position: { x: number; z: number }; sides: string[]; categories: string[] }> }> };
+    };
+    const customs = Object.values(maps.data.maps).find((m) => m.normalizedName === 'customs')!;
+    const spawns = customs.spawns.filter((s) => (s.sides.includes('pmc') || s.sides.includes('all')) && s.categories.includes('player'));
+    expect(spawns.length).toBe(120);
+    const far = spawns.filter((s) => {
+      const { sx, sy } = gameToSvg(CUSTOMS.config, s.position.x, s.position.z);
+      return !near(sx, sy, 30, inLargest);
+    });
+    expect(far.map((s) => s.position)).toEqual([]);
+  });
+  test.each(['Main Bridge', 'Junk Bridge'])('%s 라벨 10m 안에 큰 연결 지역 칸이 있다', (name) => {
+    const label = findMap('customs')!.labels.find((l) => l.text === name)!;
+    const { sx, sy } = gameToSvg(CUSTOMS.config, label.position[0], label.position[1]);
+    expect(near(sx, sy, 10, inLargest)).toBe(true);
   });
 });

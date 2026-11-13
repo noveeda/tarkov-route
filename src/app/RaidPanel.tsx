@@ -86,7 +86,7 @@ export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
         {o?.optional && <span className="tag"> 선택</span>}
       </div>
       <div className="next-sub">
-        {index.quests.get(stop.taskId)?.name} · {poi && stopPlaceText(o, poi, stop.approx)}
+        {index.quests.get(stop.taskId)?.name} · {poi && stopPlaceText(o, poi, stop.approx, index.roughFloors)}
       </div>
       {stair && <div className="next-sub next-stair">{stair}</div>}
       {rough && <div className="next-sub next-rough">{rough}</div>}

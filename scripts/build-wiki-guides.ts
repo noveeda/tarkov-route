@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { GuideData, GuideImage, MapData, Quest, QuestGuide } from '../src/data/types.ts';
 import { SHORELINE_GUIDE_OVERRIDES } from '../src/maps/shoreline-guides.ts';
+import { mapFromArgs, outDir } from './map-arg.ts';
 
 // 위키(escapefromtarkov.fandom.com) 퀘스트 페이지의 Guide 섹션에서 설명 글과 갤러리 사진을 뽑아 guides.json을 만든다.
 // 위키 원문은 신뢰하지 않는 데이터다. 글은 일반 텍스트로 바꾸고, 사진은 위키 CDN 주소만 저장한다(내려받지 않음).
@@ -84,24 +85,24 @@ const MAP_NAMES = new Set([
 ]);
 
 // 여러 맵을 다루는 퀘스트는 Guide 안에 맵별 소제목(===[[Woods]]=== 등)이 있다.
-// 그런 소제목이 있으면 첫 소제목 앞 문단과 쇼어라인 소제목 부분만 남긴다. 층·위치 같은 소제목은 건드리지 않는다.
-function shorelinePart(section: string): string {
+// 그런 소제목이 있으면 첫 소제목 앞 문단과 이 맵(mapName, 소문자 위키 이름) 소제목 부분만 남긴다. 층·위치 같은 소제목은 건드리지 않는다.
+function mapPart(section: string, mapName: string): string {
   const heads = [...section.matchAll(/^(={3,})\s*(.*?)\s*\1\s*$/gm)]
     .map((m) => ({ at: m.index, name: wikiTextToPlain(m[2]).toLowerCase() }))
     .filter((h) => MAP_NAMES.has(h.name));
-  const shore = heads.findIndex((h) => h.name === 'shoreline');
+  const shore = heads.findIndex((h) => h.name === mapName);
   if (shore < 0) return section;
   const next = heads[shore + 1]?.at ?? section.length;
   return section.slice(0, heads[0].at) + section.slice(heads[shore].at, next);
 }
 
 // Guide 섹션(==Guide==부터 다음 == 제목까지)의 설명 글과 갤러리.
-export function parseGuideSection(wikitext: string): { text: string; gallery: Array<{ file: string; caption: string }> } {
+export function parseGuideSection(wikitext: string, mapName = 'shoreline'): { text: string; gallery: Array<{ file: string; caption: string }> } {
   const start = /^==\s*Guide\s*==\s*$/im.exec(wikitext);
   if (!start) return { text: '', gallery: [] };
   const rest = wikitext.slice(start.index + start[0].length);
   const end = /^==[^=]/m.exec(rest);
-  let section = shorelinePart(end ? rest.slice(0, end.index) : rest);
+  let section = mapPart(end ? rest.slice(0, end.index) : rest, mapName);
 
   const gallery: Array<{ file: string; caption: string }> = [];
   section = section.replace(/<gallery[^>]*>([\s\S]*?)<\/gallery>/gi, (_, body: string) => {
@@ -151,8 +152,10 @@ export type BuildInput = {
   quests: Quest[];
   en: Map<string, string>; // 미션 id → 영어 설명(tasks_en)
   api: WikiApi;
-  localDir: string; // 직접 찍은 사진 폴더(public/guides/shoreline)
+  localDir: string; // 직접 찍은 사진 폴더(public/guides/<맵>)
   warn: (msg: string) => void;
+  mapId?: string; // 없으면 쇼어라인
+  overrides?: Record<string, string[]>; // 미션 ↔ 위키 사진 수동 표. 없으면 쇼어라인 표
 };
 
 async function fetchThumbs(api: WikiApi, files: string[]): Promise<Map<string, { thumb: string; width: number; height: number }>> {
@@ -227,19 +230,19 @@ export function matchObjectiveImages(
 }
 
 // 직접 찍은 사진: <미션 id>-<n>.webp|png|jpg, n 오름차순.
-function localImagesFor(files: string[], objectiveId: string): GuideImage[] {
+function localImagesFor(files: string[], objectiveId: string, mapId: string): GuideImage[] {
   const re = /^(.+)-(\d+)\.(webp|png|jpg)$/i;
   return files
     .map((f) => ({ f, m: re.exec(f) }))
     .filter((x) => x.m !== null && x.m[1] === objectiveId)
     .sort((a, b) => Number(a.m![2]) - Number(b.m![2]))
-    .map(({ f }) => ({ source: 'local', file: f, thumb: `/guides/shoreline/${f}`, width: 0, height: 0, caption: '', isOverview: false }));
+    .map(({ f }) => ({ source: 'local', file: f, thumb: `/guides/${mapId}/${f}`, width: 0, height: 0, caption: '', isOverview: false }));
 }
 
 type PageResult = { title: string; text: string; images: GuideImage[] } | null;
 
 // 퀘스트 위키 페이지 하나: 받기 → Guide 섹션 → 썸네일. 없거나 실패하면 경고하고 null.
-async function fetchQuestPage(api: WikiApi, q: Quest, warn: (msg: string) => void): Promise<PageResult> {
+async function fetchQuestPage(api: WikiApi, q: Quest, warn: (msg: string) => void, mapName: string): Promise<PageResult> {
   const page = pageNameFromLink(q.wikiLink);
   let json: { parse?: { title: string; wikitext: string }; error?: { code: string } };
   try {
@@ -252,7 +255,7 @@ async function fetchQuestPage(api: WikiApi, q: Quest, warn: (msg: string) => voi
     warn(`위키 페이지 없음, 건너뜀: ${q.name} (${page}): ${json.error?.code ?? '알 수 없는 응답'}`);
     return null;
   }
-  const { text, gallery } = parseGuideSection(json.parse.wikitext);
+  const { text, gallery } = parseGuideSection(json.parse.wikitext, mapName);
   let thumbs = new Map<string, { thumb: string; width: number; height: number }>();
   if (gallery.length > 0) {
     try {
@@ -273,26 +276,29 @@ async function fetchQuestPage(api: WikiApi, q: Quest, warn: (msg: string) => voi
   return { title: json.parse.title, text, images };
 }
 
-export async function buildGuideData({ quests, en, api, localDir, warn }: BuildInput): Promise<GuideData> {
+export async function buildGuideData({
+  quests, en, api, localDir, warn, mapId = 'shoreline', overrides = SHORELINE_GUIDE_OVERRIDES,
+}: BuildInput): Promise<GuideData> {
+  const mapName = mapId.replace(/-/g, ' ');
   const localFiles = existsSync(localDir) ? readdirSync(localDir) : [];
   const guides: Record<string, QuestGuide> = {};
   const objectiveImages: ObjectiveImages = {};
   for (const q of quests) {
     const routeObjectives = q.objectives.filter((o) => o.kind === 'route');
     if (routeObjectives.length === 0) continue;
-    const page = await fetchQuestPage(api, q, warn);
+    const page = await fetchQuestPage(api, q, warn, mapName);
     // 위키 사진 뒤에 직접 찍은 사진을 붙인다(위키 순번이 수동 표와 맞도록 위키 사진이 앞).
     const images = page ? [...page.images] : [];
     const wiki = page
       ? matchObjectiveImages(
           routeObjectives.map((o) => ({ id: o.id, descriptionEn: en.get(o.id) ?? '' })),
           page.images,
-          SHORELINE_GUIDE_OVERRIDES,
+          overrides,
           warn,
         )
       : {};
     for (const o of routeObjectives) {
-      const local = localImagesFor(localFiles, o.id);
+      const local = localImagesFor(localFiles, o.id, mapId);
       const localIdx = local.map((img) => images.push(img) - 1);
       const w = wiki[o.id];
       // 직접 찍은 사진 뒤에는 정확히 짝지은 위키 사진만 붙인다. 대체(퀘스트 전체 사진)를 붙이면 남의 미션 사진이 exact로 보인다.
@@ -314,10 +320,9 @@ export async function buildGuideData({ quests, en, api, localDir, warn }: BuildI
 // --- 실행 ---
 
 const RAW_DIR = 'data/raw/wiki';
-const QUESTS_PATH = 'public/data/shoreline/quests.json';
 const TASK_DIR = 'data/raw/json';
-const LOCAL_DIR = 'public/guides/shoreline';
-const OUT_PATH = 'public/data/shoreline/guides.json';
+// 맵별 미션 ↔ 위키 사진 수동 표.
+const GUIDE_OVERRIDES: Record<string, Record<string, string[]>> = { shoreline: SHORELINE_GUIDE_OVERRIDES };
 const MIN_INTERVAL_MS = 1100; // 초당 1회 이하
 
 // 캐시해도 되는 응답: 정상 응답과 없는 페이지(missingtitle). ratelimited·maxlag 같은 일시적 오류는 다음 빌드에 다시 받는다.
@@ -362,10 +367,12 @@ function englishDescriptions(): Map<string, string> {
 
 async function main(): Promise<void> {
   const start = performance.now();
-  const data = JSON.parse(readFileSync(QUESTS_PATH, 'utf8')) as MapData;
+  const map = mapFromArgs(process.argv);
+  const OUT_PATH = `${outDir(map)}/guides.json`;
+  const data = JSON.parse(readFileSync(`${outDir(map)}/quests.json`, 'utf8')) as MapData;
   const guides = await buildGuideData({
-    quests: data.quests, en: englishDescriptions(), api: cachedApi(process.argv.includes('--refresh')), localDir: LOCAL_DIR,
-    warn: (m) => console.warn(m),
+    quests: data.quests, en: englishDescriptions(), api: cachedApi(process.argv.includes('--refresh')),
+    localDir: `public/guides/${map.id}`, warn: (m) => console.warn(m), mapId: map.id, overrides: GUIDE_OVERRIDES[map.id] ?? {},
   });
   mkdirSync(dirname(OUT_PATH), { recursive: true });
   writeFileSync(OUT_PATH, `${JSON.stringify(guides)}\n`);

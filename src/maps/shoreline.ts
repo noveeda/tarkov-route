@@ -1,13 +1,8 @@
-export type MapConfig = {
-  id: string;
-  svgUrl: string;
-  bounds: [[number, number], [number, number]];
-  rotation: 180;
-  viewBox: { width: number; height: number };
-};
+import type { Floor } from '../data/types.ts';
+import type { LayerRule, MapConfig, MapLabel, RouteMap } from './route-maps.ts';
+import { SHORELINE_LANDMARKS } from './shoreline-resort.ts';
 
-// cost: 0 = 통과 불가, 10 = 보통, 15 = 숲, 20 = 건물
-export type LayerRule = { ids: string[]; cost: 0 | 10 | 15 | 20; strokeWidth?: number };
+export type { LayerRule, MapConfig, MapLabel } from './route-maps.ts';
 
 // 출처: tarkov-dev maps.json (Shoreline)
 export const SHORELINE: MapConfig = {
@@ -46,7 +41,7 @@ export const SHORELINE_EXIT_REQUIREMENTS: Record<string, string> = {
   RedRebel_alp: 'Red Rebel 아이스 픽 + 파라코드 · 방탄조끼 미장착',
   Smugglers_Trail_coop: '협동 탈출 (스캐브 + PMC)',
   'Pier Boat': '확률 개방 (초록 신호탄 = 열림)',
-  'Shorl_V-Ex': '1인당 5,000루블 (최대 5명, 스캐브 카르마에 따라 변동) · 1회용',
+  'Shorl_V-Ex': '1인당 20,000루블 (최대 5명, 스캐브 카르마에 따라 변동) · 1회용',
   shoreline_secret_heartbeat: 'Heartbeat 암호 쪽지 필요',
 };
 
@@ -89,7 +84,6 @@ export const SHORELINE_PAINT_ORDER: LayerRule[] = [
 
 // 지도 지명 라벨. 위치(게임 x, z)는 tarkov-dev maps.json(MIT)의 Shoreline labels, 한국어 이름은 커뮤니티 통칭.
 // kind: major = 큰 지역, area = 일반 지역, sub = 리조트 안 건물.
-export type MapLabel = { x: number; z: number; text: string; kind: 'major' | 'area' | 'sub' };
 
 export const SHORELINE_LABELS: MapLabel[] = [
   { x: -258.2, z: -71.2, text: '리조트', kind: 'major' },
@@ -113,3 +107,42 @@ export const SHORELINE_LABELS: MapLabel[] = [
   { x: -329, z: -83, text: '동관', kind: 'sub' },
   { x: -252, z: -146, text: '본관', kind: 'sub' },
 ];
+
+// tarkov-dev src/data/maps.json의 쇼어라인 Underground 레이어 bounds. 두 모서리 [x, z]로 정한 축 정렬 사각형이다.
+const UNDERGROUND_BOUNDS: [[number, number], [number, number]][] = [
+  [[-137, -68], [-237, -104]], // 리조트 서관
+  [[-234, -134], [-268, -163]], // 관리동
+];
+
+function inUnderground(x: number, z: number): boolean {
+  return UNDERGROUND_BOUNDS.some(([[x1, z1], [x2, z2]]) =>
+    x >= Math.min(x1, x2) && x <= Math.max(x1, x2) && z >= Math.min(z1, z2) && z <= Math.max(z1, z2));
+}
+
+// tarkov-dev maps.json의 쇼어라인 층 레이어 높이값과 범위.
+export function shorelineFloorOf({ x, y, z }: { x: number; y: number; z: number }): Floor {
+  if (y >= 2) return '3층';
+  if (y >= -1) return '2층';
+  if (y <= -5 && inUnderground(x, z)) return '지하';
+  return '지상';
+}
+
+// 쇼어라인의 PMC 스폰은 한 장소에 5개씩 몰려 있다(무리 지름 최대 19m). 20m 안끼리 이어 한 지점으로 합친다.
+export const SHORELINE_ROUTE_MAP: RouteMap = {
+  id: 'shoreline',
+  config: SHORELINE,
+  rawSvg: 'data/raw/Shoreline.svg',
+  paintOrder: SHORELINE_PAINT_ORDER,
+  exitUnconditional: SHORELINE_EXIT_UNCONDITIONAL,
+  exitExcluded: SHORELINE_EXIT_EXCLUDED,
+  exitRequirements: SHORELINE_EXIT_REQUIREMENTS,
+  exitIgnoredSwitches: new Set(),
+  transitConditions: SHORELINE_TRANSIT_CONDITIONS,
+  transitLabelLeft: SHORELINE_TRANSIT_LABEL_LEFT,
+  questExcluded: SHORELINE_QUEST_EXCLUDED,
+  labels: SHORELINE_LABELS,
+  landmarks: SHORELINE_LANDMARKS,
+  floorOf: shorelineFloorOf,
+  spawnClusterMeters: 20,
+  hasFloors: true,
+};

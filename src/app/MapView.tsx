@@ -4,8 +4,8 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import type { GuideData, MapData, Poi } from '../data/types.ts';
 import { gameToSvg } from '../engine/coords.ts';
 import type { FloorKey } from '../engine/layered.ts';
-import { floorSvgUrl, GROUND_SVG_URL, RESORT_LANDMARK, SHORELINE_LANDMARKS } from '../maps/shoreline-resort.ts';
-import { SHORELINE, SHORELINE_LABELS, SHORELINE_TRANSIT_LABEL_LEFT } from '../maps/shoreline.ts';
+import type { RouteMap } from '../maps/route-maps.ts';
+import { floorSvgUrl, GROUND_SVG_URL, RESORT_LANDMARK } from '../maps/shoreline-resort.ts';
 import { FloorDebug } from './FloorDebug.tsx';
 import { FloorSwitch } from './FloorSwitch.tsx';
 import {
@@ -27,6 +27,7 @@ import {
 } from './floorView.ts';
 import { GuideCard } from './GuideCard.tsx';
 import { cardContent, cardPlacement } from './guideCard.ts';
+import { keepFitted } from './mapFit.ts';
 import { doneInRaid, type AppState } from './state.ts';
 import {
   areasToShow,
@@ -49,6 +50,7 @@ import {
 } from './view.ts';
 
 type Props = {
+  routeMap: RouteMap;
   data: MapData;
   guides: GuideData | null;
   index: DataIndex;
@@ -60,8 +62,6 @@ type Props = {
   onEndRaid: () => void;
 };
 
-const H = SHORELINE.viewBox.height;
-const BOUNDS: L.LatLngBoundsExpression = [[0, 0], [H, SHORELINE.viewBox.width]];
 const BASE_PANE = 'mapBase';
 const LABEL_PANE = 'mapLabels';
 const ATTRIBUTION =
@@ -74,10 +74,15 @@ const EDIT_WALLS = import.meta.env.DEV && new URLSearchParams(window.location.se
 const WallEditor = EDIT_WALLS ? lazy(() => import('./WallEditor.tsx')) : null;
 const CLOSE_DELAY_MS = 300; // 마커에서 마우스를 떼고 카드가 닫히기까지. 그 사이 카드로 옮기면 닫지 않는다.
 
-// SVG (sx, sy) ↔ Leaflet [lat, lng] = [viewBox.height − sy, sx]
-const latLng = (p: { sx: number; sy: number }): L.LatLngTuple => [H - p.sy, p.sx];
-
-const LANDMARKS = SHORELINE_LANDMARKS.map((l) => ({ name: l.name, radius: l.radius, ...gameToSvg(SHORELINE, l.x, l.z) }));
+// 맵의 평면 크기에 따른 값. SVG (sx, sy) ↔ Leaflet [lat, lng] = [viewBox.height − sy, sx]
+function geometry(routeMap: RouteMap) {
+  const { config } = routeMap;
+  const H = config.viewBox.height;
+  const bounds: L.LatLngBoundsExpression = [[0, 0], [H, config.viewBox.width]];
+  const latLng = (p: { sx: number; sy: number }): L.LatLngTuple => [H - p.sy, p.sx];
+  const landmarks = routeMap.landmarks.map((l) => ({ name: l.name, radius: l.radius, ...gameToSvg(config, l.x, l.z) }));
+  return { bounds, latLng, landmarks };
+}
 
 // 영역 미션 경계: 앰버 1px 점선 테두리, 채움 투명도 0.08.
 const AREA_STYLE: L.PolylineOptions = { color: '#e0a526', weight: 1, dashArray: '4 4', fillColor: '#e0a526', fillOpacity: 0.08, interactive: false };
@@ -166,7 +171,9 @@ function nameLabel(text: string, cls: string, at: L.LatLngTuple, tipEl?: HTMLEle
 // 고정은 닫기 버튼, Esc, 지도 빈 곳 클릭으로 풀리고, 다른 미션 마커를 클릭하면 그 마커로 바뀐다.
 type CardTarget = { objectiveId: string; poiId: number; pinned: boolean };
 
-export function MapView({ data, guides, index, state, nextIdx, error, onPickSpawn, onResetSpawn, onEndRaid }: Props) {
+export function MapView({ routeMap, data, guides, index, state, nextIdx, error, onPickSpawn, onResetSpawn, onEndRaid }: Props) {
+  // 맵이 바뀌면 화면(App)을 새로 만드므로 routeMap은 이 컴포넌트가 사는 동안 그대로다.
+  const { bounds: BOUNDS, latLng, landmarks: LANDMARKS } = useMemo(() => geometry(routeMap), [routeMap]);
   const hostRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -176,8 +183,8 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
   const groundRef = useRef<L.ImageOverlay | null>(null);
   const [mapObj, setMapObj] = useState<L.Map | null>(null); // 편집 도구에 넘길 지도
   const floorOverlayRef = useRef<L.ImageOverlay | null>(null);
-  // 층 격자가 있는 맵(쇼어라인 리조트)만 층 버튼을 보인다.
-  const hasFloors = index.stairs.length > 0;
+  // 층 격자가 있는 맵(쇼어라인 리조트)만 층 버튼·계단·출입구를 보인다.
+  const hasFloors = routeMap.hasFloors && index.stairs.length > 0;
   const [floorAuto, setFloorAuto] = useState(() => {
     try {
       return parseFloorAuto(storage()?.getItem(FLOOR_AUTO_KEY) ?? null);
@@ -248,15 +255,16 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
     map.createPane(BASE_PANE).style.zIndex = '250';
     map.createPane(LABEL_PANE).style.zIndex = '300';
     // 층이 있으면 지상 그림(층 레이어를 숨긴 그림) 위에 고른 층 그림을 겹친다.
-    groundRef.current = L.imageOverlay(hasFloors ? GROUND_SVG_URL : SHORELINE.svgUrl, BOUNDS, {
+    groundRef.current = L.imageOverlay(hasFloors ? GROUND_SVG_URL : routeMap.config.svgUrl, BOUNDS, {
       pane: BASE_PANE,
       className: 'map-base',
     }).addTo(map);
-    for (const l of SHORELINE_LABELS) {
-      nameLabel(l.text, `is-${l.kind}`, latLng(gameToSvg(SHORELINE, l.x, l.z))).addTo(map);
+    for (const l of routeMap.labels) {
+      nameLabel(l.text, `is-${l.kind}`, latLng(gameToSvg(routeMap.config, l.x, l.z))).addTo(map);
     }
     L.control.attribution({ prefix: false, position: 'bottomright' }).addAttribution(ATTRIBUTION).addTo(map);
-    map.fitBounds(BOUNDS);
+    // 지도 칸 크기가 바뀌면(창 크기, 세로 ↔ 가로, 경고 띠) 다시 맞춘다. 사용자가 직접 확대·이동한 뒤에는 그대로 둔다.
+    const stopFit = keepFitted(map, () => map.fitBounds(BOUNDS, { animate: false }));
     // 지도 빈 곳 클릭은 고정을 푼다(마커 클릭은 지도로 올라오지 않는다).
     map.on('click', () => cardActions.current.close());
     map.on('move zoom resize', () => setViewTick((t) => t + 1));
@@ -271,6 +279,7 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
     ro.observe(hostRef.current!);
     return () => {
       ro.disconnect();
+      stopFit();
       map.remove();
       layerRef.current = null;
       mapRef.current = null;
@@ -278,8 +287,8 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
       floorOverlayRef.current = null;
       setMapObj(null);
     };
-    // hasFloors는 데이터가 정해지면 바뀌지 않으므로 지도는 한 번만 만든다.
-  }, [hasFloors]);
+    // hasFloors와 맵 값(routeMap)은 데이터가 정해지면 바뀌지 않으므로 지도는 한 번만 만든다.
+  }, [hasFloors, routeMap, BOUNDS, latLng]);
 
   const { route, spawnPoiId, doneObjectiveIds, selectedTaskIds, completedTaskIds } = state;
   const floor: FloorKey = hasFloors ? shownFloor(floorAuto, floorChoice, route, nextIdx) : '1';
@@ -325,7 +334,7 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
     groundRef.current?.setOpacity(floor === '1' ? 1 : GROUND_DIM);
     if (floorOverlayRef.current) floorOverlayRef.current.setUrl(floorSvgUrl(floor));
     else floorOverlayRef.current = L.imageOverlay(floorSvgUrl(floor), BOUNDS, { pane: BASE_PANE, className: 'map-floor' }).addTo(map);
-  }, [floor, hasFloors]);
+  }, [floor, hasFloors, BOUNDS]);
   // 레이드 중에 완료로 기록한 퀘스트의 정류장도 완료로 그린다.
   const doneIds = useMemo(
     () => [
@@ -386,7 +395,7 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
 
     // 랜드마크를 합치는 줌에서는 리조트가 작아 계단·잠긴 문·출입구·계단 표시가 합친 마커를 가리므로 그리지 않는다.
     // 1층의 리조트 출입구(툴팁만, 누르는 동작 없음). 계단·잠긴 문보다 아래에 깔린다.
-    for (const e of entrancesToShow(index.entrances, floor, merging)) {
+    for (const e of hasFloors ? entrancesToShow(index.entrances, floor, merging) : []) {
       add(e, pin('pin-entrance', 14, ENTRANCE_HTML), [entranceTip(e)], ENTRANCE_Z, floor);
     }
     if (hasFloors && !merging) {
@@ -401,7 +410,7 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
     // 맵 이동은 루트와 상관없이 늘 보인다. 루트 후보가 아니다.
     for (const t of data.transits) {
       add(t, pin('pin-transit', 20, TRANSIT_HTML), transitTipLines(t), markerZ('transit', hasRoute));
-      const cls = SHORELINE_TRANSIT_LABEL_LEFT.has(t.id) ? 'is-transit is-left' : 'is-transit';
+      const cls = routeMap.transitLabelLeft.has(t.id) ? 'is-transit is-left' : 'is-transit';
       nameLabel(transitLabel(t), cls, latLng(t), tip(transitTipLines(t))).setOpacity(dim('1')).addTo(layer);
     }
 
@@ -476,7 +485,7 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
       );
     }
     flushMissions();
-  }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, doneIds, nextIdx, showAllExits, floor, hasFloors, merging]);
+  }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, doneIds, nextIdx, showAllExits, floor, hasFloors, merging, routeMap, latLng, LANDMARKS]);
 
   const content = useMemo(
     () => (card ? cardContent(card.objectiveId, guides, index, route, card.poiId) : null),
@@ -496,7 +505,7 @@ export function MapView({ data, guides, index, state, nextIdx, error, onPickSpaw
     setCardPos(
       cardPlacement({ x: pt.x, y: pt.y }, { w: stage.clientWidth, h: stage.clientHeight }, { w: el.offsetWidth, h: el.offsetHeight }),
     );
-  }, [card, content, index, viewTick]);
+  }, [card, content, index, viewTick, latLng]);
   // 사진을 바꾸거나 "더 보기"를 누르거나 사진이 늦게 뜨면 카드 크기가 바뀐다. 그때도 지도 칸 안으로 다시 맞춘다.
   useEffect(() => {
     const el = cardRef.current;
