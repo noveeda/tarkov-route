@@ -279,6 +279,14 @@ export function curatedTableMismatches(raw: RawBundle, route: RouteMap = SHORELI
     const target = raw.maps.data.maps[t.map]?.normalizedName ?? t.map;
     if (!route.transitConditions[target]) problems.push(`조건 표에 없는 맵 이동: ${t.id} → ${target}`);
   }
+  for (const name of Object.keys(route.exitNotes ?? {})) {
+    if (!route.exitUnconditional.has(name)) problems.push(`안내 문구가 조건 없는 탈출구가 아닌 곳에 있음: ${name}`);
+  }
+  const objectiveIds = new Set(Object.values(raw.tasks.data.tasks).flatMap((t) => t.objectives.map((o) => o.id)));
+  for (const [id, items] of Object.entries(route.objectiveCarry ?? {})) {
+    if (!objectiveIds.has(id)) problems.push(`소지품 표에 있는 목표가 원본에 없음: ${id}`);
+    for (const item of items) if (!raw.items.data.items[item]) problems.push(`소지품 표에 있는 아이템이 원본에 없음: ${item}`);
+  }
   const taskNames = new Set(Object.values(raw.tasks.data.tasks).map((t) => t.normalizedName));
   for (const name of route.questExcluded) {
     if (!taskNames.has(name)) problems.push(`제외 표에 있는 퀘스트가 원본에 없음: ${name}`);
@@ -397,6 +405,8 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
       };
     }
     if (o.type === 'extract' && o.exitName) objective.exitKey = o.exitName;
+    const carry = route.objectiveCarry?.[o.id];
+    if (carry) objective.carryItems = carry.map((id) => itemRef(id, 1));
     return objective;
   };
 
@@ -427,10 +437,12 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
     if (e.faction !== 'pmc' && e.faction !== 'shared') continue;
     if (route.exitExcluded.has(e.name)) continue;
     const reasons = exitConditionReasons(e, itemName, route);
+    const note = route.exitNotes?.[e.name];
     addPoi('exit', e.position, tMap(e.name), {
       conditional: reasons.length > 0,
       exitKey: e.name,
       ...(reasons.length > 0 && { conditionReason: reasons.join(' · ') }),
+      ...(note && { note }),
     });
   }
 

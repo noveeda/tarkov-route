@@ -140,3 +140,16 @@ describe.skipIf(!existsSync(CUSTOMS_RAW) || !existsSync(MAPS_JSON))('커스텀 �
     expect(near(sx, sy, 10, inLargest)).toBe(true);
   });
 });
+
+// 규칙의 paths: 평면 좌표(m)의 선을 strokeWidth 굵기로 칠한다(SVG에 없는 길, 등대 지뢰밭 사이 길).
+test('paths 규칙은 평면 좌표의 선을 strokeWidth 굵기로 덮어 칠한다', () => {
+  const half = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><g id="L"><rect x="0" y="0" width="10" height="5"/></g></svg>';
+  const g = buildCostGrid(half, { width: 20, height: 20 }, [
+    { ids: ['L'], cost: 0 },
+    { ids: [], cost: 10, strokeWidth: 2, paths: ['M 0 10 L 20 10'] },
+  ], 1);
+  expect(costAt(g, 5, 9)).toBe(10);
+  expect(costAt(g, 5, 10)).toBe(10);
+  expect(costAt(g, 5, 7)).toBe(0);
+  expect(costAt(g, 5, 12)).toBe(0);
+});

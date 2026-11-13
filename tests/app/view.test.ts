@@ -6,9 +6,11 @@ import {
   areasToShow,
   buildIndex,
   candidateObjectives,
+  carryText,
   conditionalOnlyExits,
   currentLegIndex,
   exitMarkerStyle,
+  exitNoteText,
   exitPoisToShow,
   floorText,
   kitQuestLine,
@@ -455,10 +457,13 @@ describe('kitSections', () => {
           { items: [{ id: 'g1', name: 'Gas' }, { id: 'g2', name: 'Gas 2' }], count: 1, taskIds: ['t1'] },
         ],
         shootRules: [{ taskId: 't1', text: '스캐브 5명' }],
+        carry: [{ id: 'dsp', name: 'DSP', count: 1, taskIds: ['t1'] }],
       },
       (id) => names[id] ?? id,
     );
     expect(sections).toEqual([
+      // 소지품은 없으면 갈 수 없는 곳이 있으므로 맨 위.
+      { title: '소지품', rows: [{ id: 'carry:dsp', text: 'DSP', quests: '사냥꾼' }] },
       {
         title: '열쇠',
         rows: [
@@ -600,4 +605,23 @@ describe('카드 닫기', () => {
     expect(keepCard({ objectiveId: 'a' }, new Set(['a']))).toBe(true);
     expect(keepCard({ objectiveId: 'a' }, new Set(['c']))).toBe(false);
   });
+});
+
+test('carryText: 소지품이 있는 미션 카드 문구', () => {
+  expect(carryText(obj('a', 't', 'route'))).toBeNull();
+  expect(carryText(undefined)).toBeNull();
+  expect(carryText(obj('a', 't', 'route', { carryItems: [{ id: 'd', name: 'Digital secure DSP radio transmitter', count: 1 }] }))).toBe(
+    'Digital secure DSP radio transmitter 소지 필요',
+  );
+  expect(carryText(obj('a', 't', 'route', { carryItems: [{ id: 'a', name: 'A', count: 1 }, { id: 'b', name: 'B', count: 2 }] }))).toBe(
+    'A, B ×2 소지 필요',
+  );
+});
+
+test('exitNoteText: 조건부는 탈출 조건, 조건 없는 탈출구는 안내 문구', () => {
+  const exit = (over: Partial<Poi>): Poi => ({ id: 1, kind: 'exit', sx: 0, sy: 0, floor: '지상', label: 'X', ...over });
+  expect(exitNoteText(exit({ conditional: true, conditionReason: '열쇠' }))).toBe('탈출 조건: 열쇠');
+  expect(exitNoteText(exit({ note: '열차가 서 있을 때 탑승' }))).toBe('탈출 안내: 열차가 서 있을 때 탑승');
+  expect(exitNoteText(exit({}))).toBeNull();
+  expect(exitNoteText(undefined)).toBeNull();
 });

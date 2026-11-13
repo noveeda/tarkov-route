@@ -1,6 +1,7 @@
 import type { Floor } from '../data/types.ts';
 import type { MapProjection } from '../engine/coords.ts';
 import { CUSTOMS } from './customs.ts';
+import { LIGHTHOUSE } from './lighthouse.ts';
 import { RESERVE } from './reserve.ts';
 import type { Landmark } from './shoreline-resort.ts';
 import { SHORELINE_ROUTE_MAP } from './shoreline.ts';
@@ -16,7 +17,8 @@ export type MapConfig = MapProjection & {
 };
 
 // cost: 0 = 통과 불가, 10 = 보통, 15 = 숲, 20 = 건물. outside: 레이어 안이 아니라 레이어가 덮지 않은 칸을 칠한다.
-export type LayerRule = { ids: string[]; cost: 0 | 10 | 15 | 20; strokeWidth?: number; outside?: boolean };
+// paths: SVG에 없는 길을 평면 좌표(m)의 SVG path d로 그려 strokeWidth(기본 1) 굵기로 칠한다(등대 지뢰밭 사이 길).
+export type LayerRule = { ids: string[]; cost: 0 | 10 | 15 | 20; strokeWidth?: number; outside?: boolean; paths?: string[] };
 
 // 걸어서 못 가는 곳. rect는 평면(viewBox) 좌표(m)이고 x1·y1은 포함하지 않는다. 비용 격자에서 막고(build-cost-grid),
 // 후보 지점이 모두 그 안인 목표에는 "<name>: <note>"를 붙여 루트 후보에서 뺀다(build-quest-data).
@@ -37,6 +39,8 @@ export type RouteMap = {
   exitRequirements: Record<string, string>;
   // 원본이 모든 탈출구에 붙여 둔 스위치 id처럼 조건으로 보지 않을 스위치.
   exitIgnoredSwitches: ReadonlySet<string>;
+  // 조건 없는 탈출구의 안내 문구. 키는 exitUnconditional의 이름. 없으면 안내 없음.
+  exitNotes?: Record<string, string>;
   // 맵 이동 조건. 키는 이동할 맵의 normalizedName.
   transitConditions: Record<string, string>;
   // 맵 이동 이름을 겹화살표 왼쪽에 둘 트랜짓 id.
@@ -45,6 +49,8 @@ export type RouteMap = {
   questExcluded: ReadonlySet<string>;
   // 걸어서 못 가는 곳. 없으면 없음(쇼어라인·커스텀 설정 해시가 그대로이도록 선택 항목으로 둔다).
   noWalkAreas?: NoWalkArea[];
+  // 목표 id → 그 목표를 하려면 지니고 들어갈 아이템 id. 없으면 없음.
+  objectiveCarry?: Record<string, string[]>;
   labels: MapLabel[];
   // 줌을 줄이면 미션 마커를 합치는 랜드마크. 없으면 합치지 않는다.
   landmarks: Landmark[];
@@ -59,6 +65,7 @@ export const ROUTE_MAPS: Record<string, RouteMap> = {
   customs: CUSTOMS,
   woods: WOODS,
   reserve: RESERVE,
+  lighthouse: LIGHTHOUSE,
 };
 
 // 맵 데이터 폴더. 앱은 BASE_URL을, 스크립트는 'public/'을 앞에 붙인다.

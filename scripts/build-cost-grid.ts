@@ -218,6 +218,11 @@ function layerSvg(
   // 원본 viewBox가 평면 크기와 다르면(커스텀) 지도 그림처럼 가로·세로를 따로 늘여 평면을 채운다.
   const stretch = stretchTransform(attrsOf(root)['@_viewBox'], viewBox);
   if (stretch) layers = [element('g', { '@_transform': stretch }, layers)];
+  // 평면 좌표로 그린 길(규칙 paths). 늘이기 바깥에 둔다.
+  for (const d of rule.paths ?? []) {
+    const style = `fill:none;stroke:#000;stroke-width:${rule.strokeWidth ?? 1};stroke-linecap:round;stroke-linejoin:round`;
+    layers.push(element('path', { '@_d': d, '@_style': style }, []));
+  }
 
   const svgAttrs = {
     ...attrsOf(root),

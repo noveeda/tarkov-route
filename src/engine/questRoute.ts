@@ -38,6 +38,7 @@ export type Kit = {
   plants: KitGroup[];
   firItems: KitGroup[];
   shootRules: Array<{ taskId: string; text: string }>;
+  carry: KitItem[]; // 지니고 들어갈 아이템(목표 carryItems). 아이템별 한 행
 };
 
 const APPROX_SNAP_M = 10;
@@ -150,6 +151,14 @@ function addItem(into: Map<string, KitItem>, item: ItemRef, taskId: string): voi
   into.set(item.id, { id: item.id, name: item.name, count: (prev?.count ?? 0) + item.count, taskIds });
 }
 
+// 소지품은 쓰고 없어지지 않으므로 더하지 않고 가장 큰 수만 남긴다.
+function addCarry(into: Map<string, KitItem>, item: ItemRef, taskId: string): void {
+  const prev = into.get(item.id);
+  const taskIds = prev?.taskIds ?? [];
+  addTask(taskIds, taskId);
+  into.set(item.id, { id: item.id, name: item.name, count: Math.max(prev?.count ?? 0, item.count), taskIds });
+}
+
 // 같은 아이템 묶음(순서 무관)이면 같은 키.
 const groupKey = (items: ItemRef[]) => JSON.stringify(items.map((i) => i.id).sort());
 
@@ -184,6 +193,7 @@ export function buildKit(data: MapData, taskIds: string[], doneObjectiveIds: str
   const plants = new Map<string, KitGroup>(); // 묶음 키 → 묶음
   const firItems = new Map<string, KitGroup>();
   const shootRules: Kit['shootRules'] = [];
+  const carry = new Map<string, KitItem>();
 
   for (const q of selectedQuests(data, taskIds)) {
     // 한 퀘스트의 "찾기"와 "건네기"는 같은 아이템 묶음을 가리키므로, 퀘스트 안에서는 묶음별 가장 큰 수만 센다.
@@ -203,6 +213,7 @@ export function buildKit(data: MapData, taskIds: string[], doneObjectiveIds: str
         keys.set(key, row);
       }
       if (o.markerItem) addItem(markers, o.markerItem, q.id);
+      for (const item of o.carryItems ?? []) addCarry(carry, item, q.id);
       if (o.plantItems?.length) addGroup(plants, groupKey(o.plantItems), toGroup(o.plantItems), q.id);
       const fir = (o.findItems ?? []).filter((item) => item.fir);
       if (fir.length > 0) {
@@ -217,7 +228,7 @@ export function buildKit(data: MapData, taskIds: string[], doneObjectiveIds: str
 
   // 퀘스트는 데이터 순서로 돌았으므로, 행의 퀘스트를 고른 순서로 다시 놓는다.
   const rank = (taskId: string) => taskIds.indexOf(taskId);
-  for (const row of [...keys.values(), ...markers.values(), ...plants.values(), ...firItems.values()]) {
+  for (const row of [...keys.values(), ...markers.values(), ...plants.values(), ...firItems.values(), ...carry.values()]) {
     row.taskIds.sort((a, b) => rank(a) - rank(b));
   }
   return {
@@ -226,5 +237,6 @@ export function buildKit(data: MapData, taskIds: string[], doneObjectiveIds: str
     plants: [...plants.values()],
     firItems: [...firItems.values()],
     shootRules,
+    carry: [...carry.values()],
   };
 }

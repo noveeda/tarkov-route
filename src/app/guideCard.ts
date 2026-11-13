@@ -1,6 +1,6 @@
 import type { GuideData, GuideImage } from '../data/types.ts';
 import type { QuestRoute } from '../engine/questRoute.ts';
-import { floorText, type DataIndex } from './view.ts';
+import { carryText, floorText, type DataIndex } from './view.ts';
 
 // 미션 카드(지도 마커 호버)에 보여 줄 값을 정하는 순수 함수들.
 
@@ -8,6 +8,7 @@ export type CardContent = {
   title: string; missionKo: string; floor: string; stopNo: number | null; images: GuideImage[]; exact: boolean; text: string;
   pageUrl: string | null;
   noWalk?: string; // 걸어서 못 가는 곳의 미션이면 그 사유(루트에서 빠짐)
+  carry: string | null; // "<아이템> 소지 필요"(등대 섬 미션). 소지품이 없으면 null
 };
 
 // poiId: 마우스를 올린 마커의 지점. 루트 정류장이 아닌 후보 지점이면 그 지점의 층을 보여 준다.
@@ -37,6 +38,7 @@ export function cardContent(
     text: guide?.text ?? '',
     pageUrl: guide?.pageUrl ? guide.pageUrl : null,
     ...(o?.noWalk && { noWalk: o.noWalk }),
+    carry: carryText(o),
   };
 }
 

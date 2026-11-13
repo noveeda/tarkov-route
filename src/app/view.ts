@@ -58,6 +58,20 @@ export function floorText(floor: string, approx: boolean, rough = false): string
   return parts.join(' · ');
 }
 
+// 미션 카드의 소지품 줄: "Digital secure DSP radio transmitter 소지 필요". 소지품이 없으면 null.
+export function carryText(o: Pick<Objective, 'carryItems'> | undefined): string | null {
+  const items = o?.carryItems ?? [];
+  if (items.length === 0) return null;
+  return `${items.map((i) => countText(i.name, i.count)).join(', ')} 소지 필요`;
+}
+
+// 탈출구 줄의 덧붙임: 조건부면 "탈출 조건: …", 조건 없는 탈출구에 안내 문구가 있으면 "탈출 안내: …". 없으면 null.
+export function exitNoteText(exit: Pick<Poi, 'conditional' | 'conditionReason' | 'note'> | undefined): string | null {
+  if (exit?.conditional && exit.conditionReason) return `탈출 조건: ${exit.conditionReason}`;
+  if (exit?.note) return `탈출 안내: ${exit.note}`;
+  return null;
+}
+
 // 정류장 행·다음 미션 띠의 위치 글자. 영역 미션은 경계 진입점이므로 층 대신 "영역 진입".
 export function stopPlaceText(o: Pick<Objective, 'area'> | undefined, poi: Pick<Poi, 'floor'>, approx: boolean, rough = false): string {
   return o?.area ? '영역 진입' : floorText(poi.floor, approx, rough);
@@ -301,6 +315,11 @@ export function kitSections(kit: Kit, questName: (taskId: string) => string): Ki
     return { id: row.id, text: row.text, quests: line.text, ...(detail && { detail }) };
   };
   const sections: KitSection[] = [
+    // 소지품이 없으면 갈 수 없는 곳이 있으므로 맨 위에 둔다.
+    {
+      title: '소지품',
+      rows: kit.carry.map((c) => withQuests({ id: `carry:${c.id}`, text: countText(c.name, c.count) }, c.taskIds)),
+    },
     {
       title: '열쇠',
       rows: kit.keys.map((k) => withQuests({ id: `key:${k.names.join('|')}`, text: k.names.join(' 또는 ') }, k.taskIds)),
