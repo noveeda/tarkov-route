@@ -33,6 +33,6 @@ export function saveMapId(storage: Storage | null, id: string): void {
 // 브라우저 탭 제목. 맵 이름은 맵 선택 목록과 같은 이름(registry label)이다.
 export function pageTitle(mapId: string): string {
   const map = findMap(mapId);
-  if (!map) return '타르코프 루트';
-  return `${map.label} ${ROUTE_MAPS[map.id] ? '루트' : '지도'}`;
+  if (!map) return 'Quest Route';
+  return `${map.name} ${ROUTE_MAPS[map.id] ? 'Quest Route' : 'Map'}`;
 }

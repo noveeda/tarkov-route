@@ -57,7 +57,7 @@ export const CUSTOMS_EXIT_EXCLUDED: ReadonlySet<string> = new Set(['RUAF Roadblo
 export const CUSTOMS_EXIT_REQUIREMENTS: Record<string, string> = {
   ex_customs_coop_boiler: '협동 탈출 (스캐브 + PMC)',
   ex_customs_pmc_flare: '신호탄 구역 안에서 초록 신호탄을 하늘로 발사 (RSP-30 또는 26x75mm 초록) · 그룹은 한 명만 쏘면 됨',
-  ex_customs_pmc_zb1013: 'Warehouse 4 레버를 당겨 탈출구 문을 열어야 함',
+  ex_customs_pmc_zb1013: 'ZB-1013 열쇠 필요 · Warehouse 4 전원 스위치를 올려야 열림',
   ex_customs_pmc_auto: '1인당 20,000루블 (최대 4명, 스캐브 카르마에 따라 변동) · 1회용',
   ex_customs_pmc_gasstation: '확률 개방 (초록 신호탄 = 열림)',
   ex_customs_secret_voron_boat: 'Voron 암호 쪽지 필요',

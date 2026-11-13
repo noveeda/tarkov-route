@@ -43,8 +43,8 @@ test('저장소가 예외를 던져도 멈추지 않는다', () => {
   expect(() => saveMapId(throwing, 'woods')).not.toThrow();
 });
 
-test('브라우저 탭 제목은 고른 맵 이름을 따른다. 루트 맵은 "루트", 나머지는 "지도"', () => {
-  expect(pageTitle('customs')).toBe('커스텀 루트');
-  expect(pageTitle('shoreline')).toBe('쇼라 루트');
-  expect(pageTitle('woods')).toBe('우드 지도');
+test('브라우저 탭 제목은 고른 맵의 영어 이름을 따른다. 루트 맵은 "Quest Route", 나머지는 "Map"', () => {
+  expect(pageTitle('customs')).toBe('Customs Quest Route');
+  expect(pageTitle('shoreline')).toBe('Shoreline Quest Route');
+  expect(pageTitle('woods')).toBe('Woods Map');
 });
