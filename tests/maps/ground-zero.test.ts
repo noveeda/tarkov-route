@@ -101,6 +101,18 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('�
     expect(largest / open).toBeGreaterThanOrEqual(0.9);
   });
 
+  // 위 비율 시험은 경계 안만 보므로, 경계·담장에 틈이 생겨 경계 밖 도로가 큰 덩어리에 붙어도 통과한다(검토 I-2).
+  // 큰 덩어리가 경계 밖 칸을 하나도 갖지 않는지 따로 본다. 루트는 큰 덩어리로만 다닌다.
+  test('가장 큰 연결 지역은 지도 경계(Ground 도형) 밖으로 나가지 않는다', () => {
+    const svg = readFileSync(RAW_SVG, 'utf8');
+    const inside = buildCostGrid(svg, GROUND_ZERO.config.viewBox, [{ ids: ['Ground'], cost: 10 }], 1);
+    let outside = 0;
+    for (let i = 0; i < grid.costs.length; i++) {
+      if (!inside.costs[i] && grid.costs[i] && comp.labels[i] === comp.largest) outside++;
+    }
+    expect(outside).toBe(0);
+  });
+
   test('건물 덩어리(Buildings)는 막히고, 1층 실내(Floor-1)는 20', () => {
     const at = (x: number, z: number) => {
       const { sx, sy } = gameToSvg(GROUND_ZERO.config, x, z);
