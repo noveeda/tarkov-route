@@ -17,6 +17,9 @@ export const LIGHTHOUSE_CONFIG: MapConfig = {
   viewBox: planeSize(ENTRY),
 };
 
+// 섬 가는 길(평면 좌표 m): 도로 끝(동쪽) → 섬 땅(서쪽).
+export const LIGHTKEEPER_PATH = 'M 325 1522 L 260 1516 L 195 1508';
+
 // 뒤에 오는 규칙이 앞의 규칙을 덮어쓴다. 어떤 규칙에도 칠해지지 않은 칸은 0(통과 불가).
 // 레이어는 Lighthouse.svg의 Ground_Level 안. 숲 레이어(trees)가 없어서 바탕 땅(land, islands)을 숲(15)으로 본다(우드와 같은 판정).
 // 물(water 바다, lakes 호수)은 막힘, 바위산(mountains)은 막힘, 지뢰밭(mines, .danger)은 막힘.
@@ -29,38 +32,54 @@ export const LIGHTHOUSE_PAINT_ORDER: LayerRule[] = [
   { ids: ['mountains'], cost: 0 },
   { ids: ['buildings'], cost: 20 },
   { ids: ['mines'], cost: 0 },
+  // 사용자 판정(2026-11-14): Lightkeeper Island로 가는 지뢰밭 사이 길을 연다(섬에는 DSP 송신기를 지녀야 감).
+  // SVG에 길이 없어서, 남쪽 해안 도로 끝에서 섬 땅까지 지뢰밭을 가로지르는 폭 4 m 길을 평면 좌표로 그렸다(위치는 대략).
+  { ids: [], cost: 10, strokeWidth: 4, paths: [LIGHTKEEPER_PATH] },
   { ids: ['fences', 'limit'], cost: 0, strokeWidth: 1.5 },
 ];
 
 // 탈출구·맵 이동 조건 표. 키는 탈출구 원본 name(이름은 tarkov.dev 영어).
 // 위치는 tarkov.dev 원본 그대로다. 원본의 PMC·공용 탈출구·트랜짓은 모두 아래 표 중 하나에 있어야 한다(build:quests가 확인).
-// EFT Library 페이지를 이번에 읽지 못해서(스크립트로 그리는 페이지), 원본(tarkov.dev)에 없는 조건 문구에는 "조건 확인 필요"를 붙였다.
+// 조건 문구는 사용자 판정(2026-11-14)을 따른다. Passage by the Lake와 쇄빙선 조건은 원본(tarkov.dev) 그대로다.
 
-// 조건 없는 탈출구. Coastal_South_Road = Southern Road, Nothern_Checkpoint = Northern Checkpoint, Shorl_free = Path to Shoreline.
+// 조건 없는 탈출구. Coastal_South_Road = Southern Road, Nothern_Checkpoint = Northern Checkpoint, Shorl_free = Path to Shoreline,
+// EXFIL_Train = Armored Train(사용자 판정 2026-11-14: 조건 없는 탈출구로 두고 안내 문구를 붙인다).
 export const LIGHTHOUSE_EXIT_UNCONDITIONAL: ReadonlySet<string> = new Set([
   'Coastal_South_Road',
+  'EXFIL_Train',
   'Nothern_Checkpoint',
   'Shorl_free',
 ]);
 
 export const LIGHTHOUSE_EXIT_EXCLUDED: ReadonlySet<string> = new Set();
 
-// 조건부 탈출구. EXFIL_Train = Armored Train, Alpinist_light = Mountain Pass, lighthouse_secret_minefield = Passage by the Lake,
+// 조건 없는 탈출구의 안내 문구(사용자 판정 2026-11-14).
+export const LIGHTHOUSE_EXIT_NOTES: Record<string, string> = {
+  EXFIL_Train: '레이드 남은 시간 20~15분에 도착 · 열차가 서 있을 때 탑승',
+};
+
+// 조건부 탈출구. Alpinist_light = Mountain Pass, lighthouse_secret_minefield = Passage by the Lake,
 // tunnel_shared = Side Tunnel (Co-Op).
 export const LIGHTHOUSE_EXIT_REQUIREMENTS: Record<string, string> = {
-  EXFIL_Train: '장갑 열차가 도착해 서 있는 동안만 (도착 시각은 레이드마다 다름) · 조건 확인 필요',
-  Alpinist_light: 'Paracord와 Red Rebel 얼음도끼 필요 · 방탄복 착용 불가 · 조건 확인 필요',
+  Alpinist_light: 'Red Rebel 얼음도끼(RR)와 Paracord 필요 · 방탄조끼 미착용',
   lighthouse_secret_minefield: 'Minefield map (Lighthouse) 1장 필요 (원본 tarkov.dev)',
   tunnel_shared: '협동 탈출 (스캐브 + PMC)',
 };
 
 // 맵 이동(트랜짓) 조건. 키는 이동할 맵의 tarkov.dev normalizedName.
-// icebreaker 조건은 원본(tarkov.dev maps_en tr_lighthouse_icebreaker_cond) 그대로다.
+// 해안선·리저브·우드는 조건 없음(사용자 판정 2026-11-14). icebreaker 조건은 원본(tarkov.dev maps_en tr_lighthouse_icebreaker_cond) 그대로다.
 export const LIGHTHOUSE_TRANSIT_CONDITIONS: Record<string, string> = {
-  shoreline: '조건 확인 필요',
-  reserve: '조건 확인 필요',
-  woods: '조건 확인 필요',
+  shoreline: '조건 없음',
+  reserve: '조건 없음',
+  woods: '조건 없음',
   icebreaker: '"Sudak-Tudak" 공구 세트 1개 필요 (원본 tarkov.dev)',
+};
+
+// 섬 미션(일급 비밀: 레이더기지 사령관실 찾기, 군용 HDD 입수)은 Digital secure DSP radio transmitter를 지녀야 섬에 갈 수 있다(사용자 판정 2026-11-14).
+const DSP_TRANSMITTER = '62e910aaf957f2915e0a5e36';
+export const LIGHTHOUSE_OBJECTIVE_CARRY: Record<string, string[]> = {
+  '63ac19f9de609574d97adf78': [DSP_TRANSMITTER],
+  '62863b9ae5b4f5010e0d30c8': [DSP_TRANSMITTER],
 };
 
 // 지도 지명 라벨. 위치(게임 x, z)와 이름은 registry 등대 labels(tarkov-dev maps.json, MIT) 그대로다.
@@ -80,10 +99,12 @@ export const LIGHTHOUSE: RouteMap = {
   exitUnconditional: LIGHTHOUSE_EXIT_UNCONDITIONAL,
   exitExcluded: LIGHTHOUSE_EXIT_EXCLUDED,
   exitRequirements: LIGHTHOUSE_EXIT_REQUIREMENTS,
+  exitNotes: LIGHTHOUSE_EXIT_NOTES,
   exitIgnoredSwitches: new Set(),
   transitConditions: LIGHTHOUSE_TRANSIT_CONDITIONS,
   transitLabelLeft: new Set(),
   questExcluded: new Set(),
+  objectiveCarry: LIGHTHOUSE_OBJECTIVE_CARRY,
   labels: LIGHTHOUSE_LABELS,
   landmarks: [],
   floorOf: () => '지상',

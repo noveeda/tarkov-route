@@ -1,7 +1,7 @@
 import type { Kit } from '../engine/questRoute.ts';
 import type { AppState } from './state.ts';
 import { roughLegText, stopStairText } from './floorView.ts';
-import { kitSections, nextLegMeters, questCompletion, stopNumber, stopPlaceText, type DataIndex } from './view.ts';
+import { carryText, exitNoteText, kitSections, nextLegMeters, questCompletion, stopNumber, stopPlaceText, type DataIndex } from './view.ts';
 
 type Props = {
   index: DataIndex;
@@ -58,8 +58,8 @@ export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
   const meters = nextLegMeters(route, nextIdx);
   const distance = meters === null ? null : `다음 정류장까지 ${Math.round(meters)} m`;
   const exit = route.exitPoiId !== null ? index.pois.get(route.exitPoiId) : undefined;
-  // 퀘스트가 지정해서 고른 조건부 탈출구라면 그 조건을 알려 준다.
-  const exitNote = exit?.conditional && exit.conditionReason ? `탈출 조건: ${exit.conditionReason}` : null;
+  // 퀘스트가 지정해서 고른 조건부 탈출구라면 그 조건을, 조건 없는 탈출구에 안내 문구가 있으면 그 문구를 알려 준다.
+  const exitNote = exitNoteText(exit);
 
   if (nextIdx === null) {
     return (
@@ -78,6 +78,7 @@ export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
   const poi = index.pois.get(stop.poiId);
   const stair = stopStairText(route, nextIdx, index.stairs);
   const rough = roughLegText(route.legs[nextIdx] ?? [], index.wallStatus);
+  const carry = carryText(o);
   return (
     <section className="next">
       <h4>다음 미션</h4>
@@ -90,6 +91,7 @@ export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
       </div>
       {stair && <div className="next-sub next-stair">{stair}</div>}
       {rough && <div className="next-sub next-rough">{rough}</div>}
+      {carry && <div className="next-sub next-carry">{carry}</div>}
       {distance && <div className="next-dist">{distance}</div>}
       <button type="button" className="done-btn" onClick={() => onToggleDone(stop.objectiveId)}>
         [ 완료 ]

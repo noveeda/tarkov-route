@@ -15,7 +15,8 @@ export type MapConfig = MapProjection & {
 };
 
 // cost: 0 = 통과 불가, 10 = 보통, 15 = 숲, 20 = 건물
-export type LayerRule = { ids: string[]; cost: 0 | 10 | 15 | 20; strokeWidth?: number };
+// paths: SVG에 없는 길을 평면 좌표(m)의 SVG path d로 그려 strokeWidth(기본 1) 굵기로 칠한다(등대 지뢰밭 사이 길).
+export type LayerRule = { ids: string[]; cost: 0 | 10 | 15 | 20; strokeWidth?: number; paths?: string[] };
 
 // 지도 지명 라벨. 위치는 게임 x, z. kind: major = 큰 지역, area = 일반 지역, sub = 건물.
 export type MapLabel = { x: number; z: number; text: string; kind: 'major' | 'area' | 'sub' };
@@ -32,12 +33,16 @@ export type RouteMap = {
   exitRequirements: Record<string, string>;
   // 원본이 모든 탈출구에 붙여 둔 스위치 id처럼 조건으로 보지 않을 스위치.
   exitIgnoredSwitches: ReadonlySet<string>;
+  // 조건 없는 탈출구의 안내 문구. 키는 exitUnconditional의 이름. 없으면 안내 없음.
+  exitNotes?: Record<string, string>;
   // 맵 이동 조건. 키는 이동할 맵의 normalizedName.
   transitConditions: Record<string, string>;
   // 맵 이동 이름을 겹화살표 왼쪽에 둘 트랜짓 id.
   transitLabelLeft: ReadonlySet<string>;
   // 퀘스트 목록에서 뺄 퀘스트(task normalizedName).
   questExcluded: ReadonlySet<string>;
+  // 목표 id → 그 목표를 하려면 지니고 들어갈 아이템 id. 없으면 없음.
+  objectiveCarry?: Record<string, string[]>;
   labels: MapLabel[];
   // 줌을 줄이면 미션 마커를 합치는 랜드마크. 없으면 합치지 않는다.
   landmarks: Landmark[];

@@ -52,7 +52,7 @@ test('지명 라벨은 registry 등대 라벨 22개와 위치·이름이 같고 
 
 test('등대 설정(칠하기 순서, 탈출구·맵 이동 표, 지명, 스폰 묶음 반경)은 기준 그대로', () => {
   // 일부러 바꿨다면 생성물을 확인하고 이 해시를 고친다.
-  expect(sha(JSON.stringify(canon(LIGHTHOUSE)))).toBe('3429029ffef21246');
+  expect(sha(JSON.stringify(canon(LIGHTHOUSE)))).toBe('37c32d9918abcec2');
 });
 
 // 실데이터(data/raw는 저장소에 없다. 없으면 건너뛴다).
@@ -70,14 +70,38 @@ describe.skipIf(!existsSync(`${RAW_DIR}/maps.json`) || !existsSync(RAW_SVG))('�
     expect(curatedTableMismatches(raw, LIGHTHOUSE)).toEqual([]);
   });
 
-  test('조건 없는 탈출구는 Southern Road, Northern Checkpoint, Path to Shoreline', () => {
+  // 사용자 판정(2026-11-14): Armored Train은 조건 없는 탈출구로 두고 안내 문구를 붙인다.
+  test('조건 없는 탈출구는 Southern Road, Northern Checkpoint, Path to Shoreline, Armored Train(안내 문구)', () => {
     const exits = data.pois.filter((p) => p.kind === 'exit');
     expect(exits.filter((p) => !p.conditional).map((p) => p.exitKey).sort()).toEqual([
       'Coastal_South_Road',
+      'EXFIL_Train',
       'Nothern_Checkpoint',
       'Shorl_free',
     ]);
+    expect(exits.find((p) => p.exitKey === 'EXFIL_Train')?.note).toBe('레이드 남은 시간 20~15분에 도착 · 열차가 서 있을 때 탑승');
+    expect(exits.filter((p) => p.note).map((p) => p.exitKey)).toEqual(['EXFIL_Train']);
+    expect(exits.find((p) => p.exitKey === 'Alpinist_light')?.conditionReason).toBe(
+      'Red Rebel 얼음도끼(RR)와 Paracord 필요 · 방탄조끼 미착용',
+    );
     expect(exits.find((p) => p.exitKey === 'lighthouse_secret_minefield')?.conditionReason).toContain('Minefield map');
+  });
+
+  test('맵 이동: 해안선·리저브·우드는 조건 없음, 쇄빙선은 Sudak-Tudak', () => {
+    const byTarget = Object.fromEntries(data.transits.map((t) => [t.id, t.condition]));
+    expect(data.transits).toHaveLength(4);
+    expect(Object.values(byTarget).filter((c) => c === '조건 없음')).toHaveLength(3);
+    expect(Object.values(byTarget).filter((c) => c?.includes('Sudak-Tudak'))).toHaveLength(1);
+  });
+
+  // 사용자 판정(2026-11-14): 섬 미션에는 Digital secure DSP radio transmitter 소지가 필요하다.
+  test('Lightkeeper Island 미션 2개에만 DSP 송신기 소지품이 붙는다', () => {
+    const carry = data.quests.flatMap((q) => q.objectives.filter((o) => o.carryItems).map((o) => [o.id, o.carryItems]));
+    const dsp = [{ id: '62e910aaf957f2915e0a5e36', name: 'Digital secure DSP radio transmitter', count: 1 }];
+    expect(carry.sort()).toEqual([
+      ['62863b9ae5b4f5010e0d30c8', dsp],
+      ['63ac19f9de609574d97adf78', dsp],
+    ]);
   });
 
   test('가장 큰 연결 지역이 통과 칸의 90% 이상', () => {
@@ -116,32 +140,30 @@ describe.skipIf(!existsSync(`${RAW_DIR}/maps.json`) || !existsSync(RAW_SVG))('�
   });
 
   // 루트 미션은 후보 지점 중 하나라도 닿으면 된다(영역 미션 진입점 일부는 바다 위에 생긴다: 인구과잉 3/16).
-  // 예외: Lightkeeper Island(지뢰밭 너머 섬) 미션. 지뢰밭을 막힘으로 두면 섬에 갈 수 없다(사용자 확인 항목).
-  test('루트 미션마다 후보 지점 하나 이상이 30 m 안에서 큰 연결 지역에 닿는다(Lightkeeper Island 미션만 예외)', () => {
+  // Lightkeeper Island 미션도 지뢰밭 사이 길(사용자 판정 2026-11-14)로 닿는다.
+  test('루트 미션마다 후보 지점 하나 이상이 30 m 안에서 큰 연결 지역에 닿는다(섬 미션 포함)', () => {
     const unreachable = data.quests.flatMap((q) =>
       q.objectives
         .filter((o) => o.kind === 'route' && !o.candidates.some((id) => nearLargest(data.pois[id].sx, data.pois[id].sy)))
         .map((o) => o.id),
     );
-    const island = data.quests.flatMap((q) =>
-      q.objectives
-        .filter((o) => o.kind === 'route' && o.candidates.every((id) => data.pois[id].sx < 250 && data.pois[id].sy > 1350))
-        .map((o) => o.id),
-    );
-    expect(island.length).toBe(2);
-    expect(unreachable).toEqual(island);
+    expect(unreachable).toEqual([]);
   });
 
-  test('지뢰밭(mines) 칸은 모두 0', () => {
+  // 섬으로 가는 지뢰밭 사이 길(사용자 판정 2026-11-14)만 열고, 나머지 지뢰밭 칸은 모두 0.
+  test('지뢰밭(mines) 칸은 섬 가는 길을 빼고 모두 0', () => {
     const mines = buildCostGrid(svg, vb, [{ ids: ['mines'], cost: 10 }], 1);
     let count = 0;
-    const open: number[] = [];
+    const open: Array<[number, number]> = [];
     for (let i = 0; i < mines.costs.length; i++) {
       if (mines.costs[i] === 0) continue;
       count++;
-      if (grid.costs[i] !== 0) open.push(i);
+      if (grid.costs[i] !== 0) open.push([i % grid.width, Math.floor(i / grid.width)]);
     }
     expect(count).toBeGreaterThan(1000);
-    expect(open).toEqual([]);
+    expect(open.length).toBeGreaterThan(100);
+    // 열린 칸은 모두 섬 앞 지뢰밭(SVG x 190~330, y 1495~1535) 안의 길이고 폭은 좁다.
+    expect(open.filter(([x, y]) => x < 190 || x > 330 || y < 1495 || y > 1535)).toEqual([]);
+    expect(open.length).toBeLessThan(1000);
   });
 });

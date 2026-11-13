@@ -153,7 +153,7 @@ function tip(lines: string[]): HTMLElement {
 }
 
 function exitTip(p: Poi): HTMLElement {
-  return tip(p.conditionReason ? [p.label, p.conditionReason] : [p.label]);
+  return tip([p.label, p.conditionReason ?? p.note].filter((line): line is string => Boolean(line)));
 }
 
 // 지명 글자. 데이터 문자열(탈출구 이름)도 들어오므로 textContent로만 넣는다. 클릭은 지도로 통과한다.
