@@ -10,7 +10,8 @@ import { MAPS, type MapEntry, type MapLayer, type PlaceLabel } from '../src/maps
 
 const MAPS_JSON_URL = 'https://raw.githubusercontent.com/the-hideout/tarkov-dev/main/src/data/maps.json';
 const MAPS_JSON_PATH = 'data/raw/tarkov-dev/maps.json';
-const SKIP_IDS: ReadonlySet<string> = new Set(['shoreline']);
+// 지도 그림을 build:grid가 원본 그대로 복사하는 맵. build:maps는 건너뛴다.
+export const GRID_OWNS_SVG: ReadonlySet<string> = new Set(['shoreline']);
 const ASPECT_TOLERANCE = 0.02; // 지도 그림 가로세로 비와 평면 크기 비의 허용 차이
 
 type Upstream = Record<string, unknown> & { key: string; projection?: string };
@@ -123,7 +124,7 @@ async function main(): Promise<void> {
   }
 
   for (const map of MAPS) {
-    if (!map.svgSource || !map.svgUrl || SKIP_IDS.has(map.id)) continue;
+    if (!map.svgSource || !map.svgUrl || GRID_OWNS_SVG.has(map.id)) continue;
     const raw = await cached(map.svgSource, `data/raw/${map.svgSource.split('/').pop()}`);
     const mismatch = aspectMismatch(raw, map);
     if (mismatch > ASPECT_TOLERANCE) {

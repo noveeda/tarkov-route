@@ -1,13 +1,7 @@
-export type MapConfig = {
-  id: string;
-  svgUrl: string;
-  bounds: [[number, number], [number, number]];
-  rotation: 180;
-  viewBox: { width: number; height: number };
-};
+import type { LayerRule, MapConfig, MapLabel, RouteMap } from './route-maps.ts';
+import { SHORELINE_LANDMARKS } from './shoreline-resort.ts';
 
-// cost: 0 = 통과 불가, 10 = 보통, 15 = 숲, 20 = 건물
-export type LayerRule = { ids: string[]; cost: 0 | 10 | 15 | 20; strokeWidth?: number };
+export type { LayerRule, MapConfig, MapLabel } from './route-maps.ts';
 
 // 출처: tarkov-dev maps.json (Shoreline)
 export const SHORELINE: MapConfig = {
@@ -89,7 +83,6 @@ export const SHORELINE_PAINT_ORDER: LayerRule[] = [
 
 // 지도 지명 라벨. 위치(게임 x, z)는 tarkov-dev maps.json(MIT)의 Shoreline labels, 한국어 이름은 커뮤니티 통칭.
 // kind: major = 큰 지역, area = 일반 지역, sub = 리조트 안 건물.
-export type MapLabel = { x: number; z: number; text: string; kind: 'major' | 'area' | 'sub' };
 
 export const SHORELINE_LABELS: MapLabel[] = [
   { x: -258.2, z: -71.2, text: '리조트', kind: 'major' },
@@ -113,3 +106,21 @@ export const SHORELINE_LABELS: MapLabel[] = [
   { x: -329, z: -83, text: '동관', kind: 'sub' },
   { x: -252, z: -146, text: '본관', kind: 'sub' },
 ];
+
+// 쇼어라인의 PMC 스폰은 한 장소에 5개씩 몰려 있다(무리 지름 최대 19m). 20m 안끼리 이어 한 지점으로 합친다.
+export const SHORELINE_ROUTE_MAP: RouteMap = {
+  id: 'shoreline',
+  config: SHORELINE,
+  rawSvg: 'data/raw/Shoreline.svg',
+  paintOrder: SHORELINE_PAINT_ORDER,
+  exitUnconditional: SHORELINE_EXIT_UNCONDITIONAL,
+  exitExcluded: SHORELINE_EXIT_EXCLUDED,
+  exitRequirements: SHORELINE_EXIT_REQUIREMENTS,
+  transitConditions: SHORELINE_TRANSIT_CONDITIONS,
+  transitLabelLeft: SHORELINE_TRANSIT_LABEL_LEFT,
+  questExcluded: SHORELINE_QUEST_EXCLUDED,
+  labels: SHORELINE_LABELS,
+  landmarks: SHORELINE_LANDMARKS,
+  spawnClusterMeters: 20,
+  hasFloors: true,
+};

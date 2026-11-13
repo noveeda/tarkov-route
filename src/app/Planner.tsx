@@ -3,6 +3,7 @@ import type { GuideData, MapData } from '../data/types.ts';
 import type { FloorsMeta } from '../engine/layered.ts';
 import { buildKit } from '../engine/questRoute.ts';
 import type { WorkerResponse } from '../engine/questWorkerCore.ts';
+import type { RouteMap } from '../maps/route-maps.ts';
 import { effectiveTab, panelTabs, PORTRAIT_QUERY, toggleInSet, useMediaQuery, type Tab } from './layout.ts';
 import { MapView } from './MapView.tsx';
 import { MissionBar } from './MissionBar.tsx';
@@ -20,9 +21,9 @@ function getStorage(): Storage | null {
   }
 }
 
-type Props = { data: MapData; guides: GuideData | null; floors: FloorsMeta | null; worker: Worker; mapSelect: ReactNode };
+type Props = { routeMap: RouteMap; data: MapData; guides: GuideData | null; floors: FloorsMeta | null; worker: Worker; mapSelect: ReactNode };
 
-export function Planner({ data, guides, floors, worker, mapSelect }: Props) {
+export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: Props) {
   const index = useMemo(() => buildIndex(data, floors), [data, floors]);
   const storage = useMemo(() => getStorage(), []);
   const [state, dispatch] = useReducer(reducer, undefined, () =>
@@ -137,6 +138,7 @@ export function Planner({ data, guides, floors, worker, mapSelect }: Props) {
         onToggleDone={toggleDone}
       />
       <MapView
+        routeMap={routeMap}
         data={data}
         guides={guides}
         index={index}

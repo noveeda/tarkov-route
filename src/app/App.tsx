@@ -1,14 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { GuideData, MapData } from '../data/types.ts';
 import type { FloorsMeta } from '../engine/layered.ts';
-import type { WorkerResponse } from '../engine/questWorkerCore.ts';
+import type { InitRequest, WorkerResponse } from '../engine/questWorkerCore.ts';
+import type { RouteMap } from '../maps/route-maps.ts';
 import { Planner } from './Planner.tsx';
 import './app.css';
 
 type Loaded = { worker: Worker; data: MapData; guides: GuideData | null; floors: FloorsMeta | null };
 
 // Worker를 띄우고 데이터가 오기를 기다린다. 데이터가 오면 Planner가 저장된 상태를 복원한다.
-export function App({ mapSelect }: { mapSelect: ReactNode }) {
+export function App({ routeMap, mapSelect }: { routeMap: RouteMap; mapSelect: ReactNode }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -28,11 +29,12 @@ export function App({ mapSelect }: { mapSelect: ReactNode }) {
     worker.addEventListener('error', (e) => {
       if (!ready) setLoadError(e.message || 'Worker를 시작하지 못했습니다');
     });
+    worker.postMessage({ type: 'init', mapId: routeMap.id } satisfies InitRequest);
     return () => {
       worker.terminate();
       setLoaded(null);
     };
-  }, []);
+  }, [routeMap.id]);
 
   if (loadError) {
     return (
@@ -43,7 +45,7 @@ export function App({ mapSelect }: { mapSelect: ReactNode }) {
         {!loadError.includes('npm run build:data') && (
           <div className="screen-msg-detail">데이터 파일이 없거나 서로 맞지 않으면 npm run build:data로 다시 만드세요.</div>
         )}
-        {/* 쇼어라인 데이터가 없어도 다른 맵 지도는 볼 수 있게 한다. */}
+        {/* 이 맵의 데이터가 없어도 다른 맵 지도는 볼 수 있게 한다. */}
         <div className="screen-msg-detail">{mapSelect}</div>
       </div>
     );
@@ -56,5 +58,5 @@ export function App({ mapSelect }: { mapSelect: ReactNode }) {
       </div>
     );
   }
-  return <Planner data={loaded.data} guides={loaded.guides} floors={loaded.floors} worker={loaded.worker} mapSelect={mapSelect} />;
+  return <Planner routeMap={routeMap} data={loaded.data} guides={loaded.guides} floors={loaded.floors} worker={loaded.worker} mapSelect={mapSelect} />;
 }

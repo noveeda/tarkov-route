@@ -49,3 +49,12 @@ describe('<use>로 다시 쓴 도형', () => {
     expect(cells(['Use_XY_Test'])).toEqual([[10, 15], [11, 15], [28, 15], [29, 15], [10, 16], [11, 16], [28, 16], [29, 16]]);
   });
 });
+
+// 지도 그림은 평면(bounds)에 늘여 놓는다. SVG viewBox와 평면 크기가 다르면(커스텀) 격자도 같은 비율로 늘인다.
+test('SVG viewBox와 다른 크기면 가로·세로 따로 늘여 칠한다', () => {
+  const half = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><g id="L"><rect x="0" y="0" width="5" height="5"/></g></svg>';
+  const g = buildCostGrid(half, { width: 20, height: 20 }, [{ ids: ['L'], cost: 10 }], 1);
+  expect([g.width, g.height]).toEqual([20, 20]);
+  expect(costAt(g, 9, 19)).toBe(10);
+  expect(costAt(g, 10, 0)).toBe(0);
+});

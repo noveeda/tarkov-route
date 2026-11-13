@@ -6,6 +6,9 @@ import { planQuestRoute, type QuestRoute } from './questRoute.ts';
 // quest.worker.ts가 쓰는 부수 효과 없는 부분. 테스트는 이 모듈만 불러온다.
 
 export type PlanRequest = { type: 'plan'; requestId: number; spawnPoiId: number; taskIds: string[]; doneObjectiveIds: string[] };
+// 워커를 띄운 뒤 처음 보내는 메시지. 이 맵의 데이터 폴더를 읽는다.
+export type InitRequest = { type: 'init'; mapId: string };
+export type WorkerRequest = InitRequest | PlanRequest;
 export type WorkerResponse =
   | { type: 'ready'; data: MapData; guides: GuideData | null; floors: FloorsMeta | null }
   | { type: 'result'; requestId: number; route: QuestRoute; ms: number }

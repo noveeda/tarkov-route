@@ -5,6 +5,7 @@ import { walkableComponents } from '../src/engine/components.ts';
 import { cellToSvg, svgToCell } from '../src/engine/coords.ts';
 import { distancesFrom, snapToWalkable } from '../src/engine/dijkstra.ts';
 import { parseCostGrid, type CostGrid, type CostGridMeta } from '../src/engine/grid.ts';
+import { mapFromArgs, outDir } from './map-arg.ts';
 import {
   isLayered,
   layeredSpace,
@@ -126,10 +127,9 @@ export function buildDistanceMatrix(
   return { meta: { n, builtAt: new Date().toISOString(), questsBuiltAt, snapped, snapMeters }, dist, floorFallbacks };
 }
 
-const OUT_DIR = 'public/data/shoreline';
-
 function main(): void {
   const start = performance.now();
+  const OUT_DIR = outDir(mapFromArgs(process.argv));
   const gridMeta = JSON.parse(readFileSync(`${OUT_DIR}/cost-grid.json`, 'utf8')) as CostGridMeta;
   const bin = readFileSync(`${OUT_DIR}/cost-grid.bin`);
   const grid = parseCostGrid(gridMeta, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength));

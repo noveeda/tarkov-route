@@ -21,6 +21,7 @@ import {
 } from '../src/maps/shoreline-resort.ts';
 import { buildCostGrid } from './build-cost-grid.ts';
 import { hiddenGroupIds, withHiddenGroups } from './build-maps.ts';
+import { mapFromArgs } from './map-arg.ts';
 
 export type FloorBuildConfig = {
   layers: Array<{ key: FloorKey; rules: LayerRule[] | null }>; // rules가 null인 층은 지상 격자
@@ -206,6 +207,12 @@ const OUT_DIR = 'public/data/shoreline';
 
 async function main(): Promise<void> {
   const start = performance.now();
+  // 층 격자는 쇼어라인 리조트에만 있다. 다른 맵은 아무것도 쓰지 않는다.
+  const map = mapFromArgs(process.argv);
+  if (!map.hasFloors) {
+    console.log(`${map.id}: 층 격자 없음, 건너뜀`);
+    return;
+  }
   const meta = JSON.parse(readFileSync(`${OUT_DIR}/cost-grid.json`, 'utf8')) as CostGridMeta;
   const groundBuf = readFileSync(`${OUT_DIR}/cost-grid.bin`);
   const ground = parseCostGrid(meta, groundBuf.buffer.slice(groundBuf.byteOffset, groundBuf.byteOffset + groundBuf.byteLength));

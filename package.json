@@ -18,7 +18,7 @@
     "build:maps": "tsx scripts/build-maps.ts",
     "draft:walls": "tsx scripts/draft-resort-walls.ts",
     "build:walls": "npm run build:grid && npm run build:floors && npm run build:matrix",
-    "build:data": "npm run build:grid && npm run build:floors && npm run build:quests && npm run build:regions && npm run build:matrix && npm run build:guides && npm run build:maps"
+    "build:data": "tsx scripts/build-all.ts"
   },
   "dependencies": {
     "leaflet": "1.9.4",
