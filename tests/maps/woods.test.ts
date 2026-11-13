@@ -36,7 +36,7 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('�
   let comp: Components;
   beforeAll(() => {
     svg = readFileSync(RAW_SVG, 'utf8');
-    grid = buildMapCostGrid(svg, WOODS, 1); // 빌드(build:grid)와 같은 함수: 칠하기 + 걸어서 못 가는 곳 막기
+    grid = buildMapCostGrid(svg, WOODS); // 빌드(build:grid)와 같은 함수: 칠하기 + 걸어서 못 가는 곳 막기
     comp = walkableComponents(grid);
   }, 120_000);
   // 막힌 칸의 번호(-1)와 덩어리가 없을 때의 largest(-1)가 같으므로 통과 칸인지도 본다.

@@ -116,5 +116,6 @@ export const GROUND_ZERO: RouteMap = {
   // PMC 스폰은 5개씩 몰려 있다(무리 지름 최대 12 m). 15 m면 가까운 두 무리가 이어져 10개(지름 22.5 m)가 되고,
   // 8~12 m는 모두 20무리·5개씩이다. 맵이 작고 무리 사이가 가까워 계획 범위(15~20 m)보다 작은 10 m로 둔다.
   spawnClusterMeters: 10,
+  undergroundSpawnNote: true, // 지하 스폰 표기(사용자 결정 2026-11-14)
   hasFloors: false,
 };

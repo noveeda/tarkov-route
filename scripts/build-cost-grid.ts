@@ -312,8 +312,8 @@ export function blockNoWalkAreas(grid: CostGrid, areas: NoWalkArea[]): CostGrid 
 
 // 맵 하나의 지상 비용 격자: 칠하기 순서대로 칠한 뒤 걸어서 못 가는 곳을 막는다. 빌드(main)와 시험이 같은 함수를 쓴다.
 // 칸 크기·잘게 렌더하기는 맵 설정(cellSize, supersample)을 따른다.
-export function buildMapCostGrid(svgText: string, map: RouteMap, cellSize = map.cellSize ?? CELL_SIZE): CostGrid {
-  const grid = buildCostGrid(svgText, map.config.viewBox, map.paintOrder, cellSize, map.supersample ?? 1);
+export function buildMapCostGrid(svgText: string, map: RouteMap): CostGrid {
+  const grid = buildCostGrid(svgText, map.config.viewBox, map.paintOrder, map.cellSize ?? CELL_SIZE, map.supersample ?? 1);
   return blockNoWalkAreas(grid, map.noWalkAreas ?? []);
 }
 

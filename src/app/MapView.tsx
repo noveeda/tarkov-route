@@ -154,9 +154,9 @@ function tip(lines: string[]): HTMLElement {
 }
 
 // 스폰 툴팁: 이름, 그 밑에 지하면 작은 "지하".
-function spawnTip(name: string, p: Poi): HTMLElement {
+function spawnTip(name: string, p: Poi, floorNote: boolean): HTMLElement {
   const el = tip([name]);
-  const note = spawnFloorNote(p);
+  const note = spawnFloorNote(p, floorNote);
   if (note) {
     const sub = document.createElement('div');
     sub.className = 'tip-sub';
@@ -438,11 +438,11 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
     if (spawnPoiId === null) {
       for (const p of data.pois) {
         if (p.kind !== 'spawn') continue;
-        add(p, pin('pin-spawn', 16), spawnTip(p.label, p), markerZ('spawn', false)).on('click', () => pickRef.current(p.id));
+        add(p, pin('pin-spawn', 16), spawnTip(p.label, p, routeMap.undergroundSpawnNote === true), markerZ('spawn', false)).on('click', () => pickRef.current(p.id));
       }
     } else {
       const spawn = index.pois.get(spawnPoiId);
-      if (spawn) add(spawn, pin('pin-start', 22, 'S'), spawnTip(`스폰 · ${spawn.label}`, spawn), markerZ('spawn', hasRoute));
+      if (spawn) add(spawn, pin('pin-start', 22, 'S'), spawnTip(`스폰 · ${spawn.label}`, spawn, routeMap.undergroundSpawnNote === true), markerZ('spawn', hasRoute));
     }
 
     if (!route) {

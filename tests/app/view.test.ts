@@ -386,9 +386,12 @@ describe('exitMarkerStyle', () => {
 
 describe('spawnFloorNote', () => {
   it('marks only underground spawns with 지하 (user ruling 2026-11-14)', () => {
-    expect(spawnFloorNote({ floor: '지하' })).toBe('지하');
-    expect(spawnFloorNote({ floor: '지상' })).toBeNull();
-    expect(spawnFloorNote({ floor: '2층' })).toBeNull();
+    expect(spawnFloorNote({ floor: '지하' }, true)).toBe('지하');
+    expect(spawnFloorNote({ floor: '지상' }, true)).toBeNull();
+    expect(spawnFloorNote({ floor: '2층' }, true)).toBeNull();
+  });
+  it('is off on maps whose spawn floors the user has not confirmed (integration review I1)', () => {
+    expect(spawnFloorNote({ floor: '지하' }, false)).toBeNull();
   });
 });
 

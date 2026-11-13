@@ -31,8 +31,9 @@ test('그라운드 제로는 루트 맵 표에 있다', () => {
 });
 
 // 일부러 바꿨다면 생성물을 확인하고 해시를 고친다.
+// 166722687a5ba0b5 → b813a05bc5dd18c4: undergroundSpawnNote 추가(통합 검토 I1, 화면 표시 전용, 생성물 그대로).
 test('그라운드 제로 설정(칠하기 순서, 탈출구·맵 이동 표, 지명, 층 판정, 스폰 묶음 반경)은 기준 그대로', () => {
-  expect(sha(JSON.stringify(canon(GROUND_ZERO)))).toBe('166722687a5ba0b5');
+  expect(sha(JSON.stringify(canon(GROUND_ZERO)))).toBe('b813a05bc5dd18c4');
 });
 
 test('층은 tarkov.dev 그라운드 제로 층 범위(높이·사각형)로 정한다. 위층부터 본다', () => {

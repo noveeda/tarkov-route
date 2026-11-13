@@ -250,8 +250,9 @@ export function exitMarkerStyle(p: Pick<Poi, 'id' | 'conditional'>, chosenExitId
 }
 
 // 스폰 툴팁에서 이름 밑에 작게 붙이는 층 표기. 지하 스폰만 표시한다(사용자 결정 2026-11-14, 그라운드 제로).
-export function spawnFloorNote(p: Pick<Poi, 'floor'>): string | null {
-  return p.floor === '지하' ? '지하' : null;
+// on: 맵 설정 undergroundSpawnNote(스폰 층 판정을 사용자가 확인한 맵만 켠다).
+export function spawnFloorNote(p: Pick<Poi, 'floor'>, on: boolean): string | null {
+  return on && p.floor === '지하' ? '지하' : null;
 }
 
 // 맵 이동 마커의 이름 글자와 툴팁. 툴팁 첫 줄은 "<맵>으로 이동", 둘째 줄은 조건.
