@@ -41,7 +41,7 @@ export const SHORELINE_EXIT_REQUIREMENTS: Record<string, string> = {
   RedRebel_alp: 'Red Rebel 아이스 픽 + 파라코드 · 방탄조끼 미장착',
   Smugglers_Trail_coop: '협동 탈출 (스캐브 + PMC)',
   'Pier Boat': '확률 개방 (초록 신호탄 = 열림)',
-  'Shorl_V-Ex': '1인당 5,000루블 (최대 5명, 스캐브 카르마에 따라 변동) · 1회용',
+  'Shorl_V-Ex': '1인당 20,000루블 (최대 5명, 스캐브 카르마에 따라 변동) · 1회용',
   shoreline_secret_heartbeat: 'Heartbeat 암호 쪽지 필요',
 };
 

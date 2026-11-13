@@ -52,7 +52,7 @@ describe.skipIf(!existsSync(`${RAW_DIR}/maps.json`))('커스텀 탈출구·맵 �
       'ex_customs_pmc_zb1011',
     ]);
     expect(exits.map((p) => p.exitKey)).not.toContain('RUAF Roadblock');
-    expect(exits.find((p) => p.exitKey === 'ex_customs_pmc_auto')?.conditionReason).toContain('5,000루블');
+    expect(exits.find((p) => p.exitKey === 'ex_customs_pmc_auto')?.conditionReason).toContain('20,000루블');
     for (const p of exits.filter((x) => x.conditional)) expect(p.conditionReason).not.toContain('스위치 필요');
     expect(data.transits.every((t) => t.condition?.startsWith('레이드 시작 1분 후'))).toBe(true);
   });

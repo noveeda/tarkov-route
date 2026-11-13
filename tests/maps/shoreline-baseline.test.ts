@@ -28,7 +28,7 @@ function canon(v: unknown): unknown {
 }
 
 test('쇼어라인 설정(칠하기 순서, 탈출구·맵 이동 표, 지명, 랜드마크, 층 판정, 스폰 묶음 반경)은 기준 그대로', () => {
-  expect(sha(JSON.stringify(canon(ROUTE_MAPS.shoreline)))).toBe('a8358d935bb782c8');
+  expect(sha(JSON.stringify(canon(ROUTE_MAPS.shoreline)))).toBe('208af4c322bc7e77');
 });
 
 // 생성물 바이트 비교. 원본(data/raw)과 층 격자 범위(public/data/shoreline/floors.json)는 저장소에 없어서, 없으면 건너뛴다.
@@ -53,7 +53,7 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_JSON}/maps.json`) || 
       const cs = floors.cellSize;
       const resortBounds = { x0: l.originCol * cs, y0: l.originRow * cs, x1: (l.originCol + l.width) * cs, y1: (l.originRow + l.height) * cs };
       const { builtAt: _builtAt, ...data } = buildMapData(readBundle(RAW_JSON), { resortBounds, map: route });
-      expect(sha(JSON.stringify(data))).toBe('7135a01c619e7905');
+      expect(sha(JSON.stringify(data))).toBe('e8ed837f64ae5f9d');
     }, 60_000);
   },
 );

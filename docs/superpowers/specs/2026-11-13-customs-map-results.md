@@ -27,7 +27,7 @@
 | ZB-1013 | 조건부 | Warehouse 4 레버를 당겨 탈출구 문을 열어야 함 |
 | Boiler Room Basement (Co-op) | 조건부 | 협동 탈출(스캐브 + PMC) |
 | Railroad Passage (Flare) | 조건부 | 신호탄 구역 안에서 초록 신호탄 · 그룹은 한 명만 |
-| Dorms V-Ex | 조건부 | 1인당 5,000루블 · 1회용 |
+| Dorms V-Ex | 조건부 | 1인당 20,000루블 · 1회용 |
 | Old Gas Station | 조건부 | 확률 개방 |
 | Smugglers' Boat | 조건부 | Voron 암호 쪽지 |
 | Smugglers' Bunker (ZB-1012) | 조건부 | Voron 암호 쪽지 |
@@ -90,7 +90,7 @@
 - **스폰 쪽 제한 없음**: EFT Library 커스텀 탈출구 자료에 스폰 쪽 제한 표시가 없어, 모든 스폰에서 모든 탈출구를 쓸 수 있다고 두었다(`exitSides` 표를 만들지 않음). 실제로 스폰 쪽에 따라 못 쓰는 탈출구가 있으면 반대편 탈출구를 루트 끝으로 고를 수 있다.
 - **Railroad Passage 지도 밖**: tarkov.dev 원본 위치(z -322.8)가 지도 범위(-307) 밖이라 거리 행렬에서 보정하지 못한다. 루트 끝 탈출구로 고르지 않는다(조건부이기도 하다). "모든 탈출구"에서는 지도 위쪽 바깥에 표시된다.
 - **모든 탈출구의 레버 스위치**: tarkov.dev가 Warehouse 4 레버를 커스텀의 모든 탈출구에 붙여 둔 것을 원본 오류로 보고 뺐다. 정말 모든 탈출구에 레버가 필요하면 조건 없는 탈출구 3개(Crossroads, Trailer Park, ZB-1011)도 조건부여야 한다.
-- **Dorms V-Ex 요금**: EFT Library는 1인당 5,000루블, tarkov.dev 원본은 20,000루블이다. 손으로 쓴 표(EFT Library)를 따랐다. 조건부라 루트 끝으로 고르지 않는다.
+- **Dorms V-Ex 요금(확인됨, 2026-11-13)**: 공식 공지(Escape from Tarkov X, 2025-09 밸런스 변경 "Reduced the paid vehicle extraction price to 20,000 RUB")에 따라 1인당 20,000루블로 고쳤다(스캐브 카르마에 따라 달라짐). EFT Library의 5,000루블은 그 전 값이다. 쇼어라인 Road to North V-Ex도 같은 값으로 고쳤다.
 - **건물 층**: 2층 이상과 지하 목표는 지상으로 계산한다(6-B에서 층 격자를 붙인다). 표시만 "건물 층은 대략"이다.
 
 ## 계획과 다르게 정한 것
