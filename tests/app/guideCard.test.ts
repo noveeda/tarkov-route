@@ -85,6 +85,18 @@ describe('cardContent', () => {
     }
   });
 
+  test('걸어서 못 가는 곳의 미션이면 카드에 그 사유(noWalk)를 싣는다', () => {
+    const walled = buildIndex({
+      ...data,
+      quests: data.quests.map((q) => ({
+        ...q,
+        objectives: q.objectives.map((o) => (o.id === 'b1' ? { ...o, noWalk: 'Train Depot: 걸어서 못 감(BTR로만 접근)' } : o)),
+      })),
+    });
+    expect(cardContent('b1', null, walled, null).noWalk).toBe('Train Depot: 걸어서 못 감(BTR로만 접근)');
+    expect(cardContent('a1', null, walled, null).noWalk).toBeUndefined();
+  });
+
   test('위키 페이지 없이 직접 찍은 사진만 있으면 사진은 보이고 pageUrl은 null', () => {
     const local: GuideImage = { source: 'local', file: 'b1-1.png', thumb: '/guides/shoreline/b1-1.png', width: 0, height: 0, caption: '', isOverview: false };
     const g: GuideData = {

@@ -2,7 +2,7 @@
 import { areaEntryPoints, buildMapData, clusterPoints, curatedTableMismatches, isAreaOutline, readBundle } from '../../scripts/build-quest-data';
 import type { Objective, Poi } from '../../src/data/types';
 import { gameToSvg } from '../../src/engine/coords';
-import { SHORELINE } from '../../src/maps/shoreline';
+import { SHORELINE, SHORELINE_ROUTE_MAP } from '../../src/maps/shoreline';
 
 const loadFixtureBundle = () => readBundle('tests/fixtures/tarkovdev');
 const data = buildMapData(loadFixtureBundle());
@@ -355,3 +355,32 @@ describe('잠긴 문(리조트)', () => {
   });
 });
 const round = (v: number) => Math.round(v * 100) / 100;
+
+// 걸어서 못 가는 곳(우드 Train Depot 사용자 판정). 원본 없이 fixture로 규칙을 확인한다.
+// 사각형 x 490–510, y 405–430: oA1(504,415) 모두 안, oB1(494,425 / 684,335) 일부만 안, oC1(524,445) 밖.
+describe('noWalkAreas', () => {
+  const area = { name: 'Depot', note: '걸어서 못 감', rect: { x0: 490, y0: 405, x1: 510, y1: 430 } };
+  const walled = buildMapData(loadFixtureBundle(), { map: { ...SHORELINE_ROUTE_MAP, noWalkAreas: [area] } });
+  const obj = (id: string) => walled.quests.flatMap((q) => q.objectives).find((o) => o.id === id)!;
+  const at = (ids: number[]) => ids.map((i) => [walled.pois[i].sx, walled.pois[i].sy]);
+
+  test('후보가 모두 안이면 사유를 붙이고 후보 지점은 남긴다(지도 마커·카드)', () => {
+    expect(obj('oA1').noWalk).toBe('Depot: 걸어서 못 감');
+    expect(at(obj('oA1').candidates)).toEqual([[504, 415]]);
+  });
+
+  test('후보 일부만 안이면 사유 없이 안쪽 후보를 뺀다(역 밖 칸으로 보정돼 루트에 들어가지 않게)', () => {
+    expect(obj('oB1').noWalk).toBeUndefined();
+    expect(at(obj('oB1').candidates)).toEqual([[684, 335]]);
+  });
+
+  test('밖이거나 x1·y1 경계 위면 그대로다', () => {
+    expect(obj('oC1').noWalk).toBeUndefined();
+    const edge = buildMapData(loadFixtureBundle(), {
+      map: { ...SHORELINE_ROUTE_MAP, noWalkAreas: [{ ...area, rect: { x0: 400, y0: 400, x1: 504, y1: 415 } }] },
+    });
+    const a1 = edge.quests.flatMap((q) => q.objectives).find((o) => o.id === 'oA1')!;
+    expect(a1.noWalk).toBeUndefined();
+    expect(a1.candidates).toHaveLength(1);
+  });
+});

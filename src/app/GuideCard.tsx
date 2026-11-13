@@ -67,6 +67,7 @@ function CardBody({ c, pinned, onClose, onPin }: { c: CardContent; pinned: boole
         )}
       </div>
       <div className="gc-mission">{c.missionKo}</div>
+      {c.noWalk && <div className="gc-nowalk">{c.noWalk} · 루트에서 뺌</div>}
       {c.floor && (
         <div className="gc-floor" translate="no">
           {c.floor}

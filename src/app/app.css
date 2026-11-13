@@ -275,6 +275,13 @@ h4.warn {
   text-decoration: line-through;
 }
 
+/* 걸어서 못 가는 곳의 미션(우드 Train Depot): 퀘스트 목록·도달 불가 목록 */
+.nowalk {
+  display: block;
+  color: var(--warn);
+  font-size: 12px;
+}
+
 /* ---- 루트 목록 ---- */
 .stop button,
 .stop-static {
@@ -1125,6 +1132,12 @@ input:focus-visible {
   color: var(--bright);
   font-size: 13px;
   font-weight: 600;
+}
+
+.gc-nowalk {
+  margin-top: 2px;
+  color: var(--warn);
+  font-size: 12px;
 }
 
 .gc-floor {

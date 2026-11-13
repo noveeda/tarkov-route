@@ -3,6 +3,7 @@ import type { MapProjection } from '../engine/coords.ts';
 import { CUSTOMS } from './customs.ts';
 import type { Landmark } from './shoreline-resort.ts';
 import { SHORELINE_ROUTE_MAP } from './shoreline.ts';
+import { WOODS } from './woods.ts';
 
 // 퀘스트 루트를 짤 수 있는 맵의 설정. 빌드 스크립트(--map <id>)와 앱이 같은 표를 쓴다.
 
@@ -13,8 +14,12 @@ export type MapConfig = MapProjection & {
   viewBox: { width: number; height: number };
 };
 
-// cost: 0 = 통과 불가, 10 = 보통, 15 = 숲, 20 = 건물
-export type LayerRule = { ids: string[]; cost: 0 | 10 | 15 | 20; strokeWidth?: number };
+// cost: 0 = 통과 불가, 10 = 보통, 15 = 숲, 20 = 건물. outside: 레이어 안이 아니라 레이어가 덮지 않은 칸을 칠한다.
+export type LayerRule = { ids: string[]; cost: 0 | 10 | 15 | 20; strokeWidth?: number; outside?: boolean };
+
+// 걸어서 못 가는 곳. rect는 평면(viewBox) 좌표(m)이고 x1·y1은 포함하지 않는다. 비용 격자에서 막고(build-cost-grid),
+// 후보 지점이 모두 그 안인 목표에는 "<name>: <note>"를 붙여 루트 후보에서 뺀다(build-quest-data).
+export type NoWalkArea = { name: string; note: string; rect: { x0: number; y0: number; x1: number; y1: number } };
 
 // 지도 지명 라벨. 위치는 게임 x, z. kind: major = 큰 지역, area = 일반 지역, sub = 건물.
 export type MapLabel = { x: number; z: number; text: string; kind: 'major' | 'area' | 'sub' };
@@ -37,6 +42,8 @@ export type RouteMap = {
   transitLabelLeft: ReadonlySet<string>;
   // 퀘스트 목록에서 뺄 퀘스트(task normalizedName).
   questExcluded: ReadonlySet<string>;
+  // 걸어서 못 가는 곳. 없으면 없음(쇼어라인·커스텀 설정 해시가 그대로이도록 선택 항목으로 둔다).
+  noWalkAreas?: NoWalkArea[];
   labels: MapLabel[];
   // 줌을 줄이면 미션 마커를 합치는 랜드마크. 없으면 합치지 않는다.
   landmarks: Landmark[];
@@ -49,6 +56,7 @@ export type RouteMap = {
 export const ROUTE_MAPS: Record<string, RouteMap> = {
   shoreline: SHORELINE_ROUTE_MAP,
   customs: CUSTOMS,
+  woods: WOODS,
 };
 
 // 맵 데이터 폴더. 앱은 BASE_URL을, 스크립트는 'public/'을 앞에 붙인다.

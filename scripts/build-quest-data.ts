@@ -359,6 +359,15 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
       }
     }
     const kind = candidates.length > 0 ? 'route' : ON_THE_WAY_TYPES.has(o.type) ? 'onTheWay' : 'offRaid';
+    // 걸어서 못 가는 곳: 후보가 모두 그 안이면 사유를 붙인다(루트 후보에서 빠지고, 지도 마커·카드·목록에는 남는다).
+    // 일부만 안이면 안쪽 후보를 뺀다(보정이 역 밖 칸으로 옮겨 루트에 들어가지 않게).
+    const noWalkOf = (id: number) =>
+      (route.noWalkAreas ?? []).find(({ rect }) => {
+        const { sx, sy } = pois[id];
+        return sx >= rect.x0 && sx < rect.x1 && sy >= rect.y0 && sy < rect.y1;
+      });
+    const walkable = candidates.filter((id) => !noWalkOf(id));
+    const noWalk = candidates.length > 0 && walkable.length === 0 ? noWalkOf(candidates[0]) : undefined;
     const count = o.count ?? 1;
     const objective: Objective = {
       id: o.id,
@@ -367,10 +376,11 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
       kind,
       description,
       optional: o.optional,
-      candidates,
+      candidates: noWalk ? candidates : walkable,
       keys: (o.requiredKeys ?? []).map((group) => group.map(itemName)),
     };
     if (area) objective.area = area;
+    if (noWalk) objective.noWalk = `${noWalk.name}: ${noWalk.note}`;
     if (o.type === 'mark' && o.markerItem) objective.markerItem = itemRef(o.markerItem, count);
     if (o.type === 'plantItem' && o.items) objective.plantItems = o.items.map((id) => itemRef(id, count));
     if ((o.type === 'giveItem' || o.type === 'findItem') && o.items) {

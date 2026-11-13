@@ -1,6 +1,6 @@
 // tests/scripts/build-cost-grid.test.ts
 import { existsSync, readFileSync } from 'node:fs';
-import { buildCostGrid } from '../../scripts/build-cost-grid';
+import { blockNoWalkAreas, buildCostGrid } from '../../scripts/build-cost-grid';
 import { walkableComponents, type Components } from '../../src/engine/components';
 import { gameToSvg } from '../../src/engine/coords';
 import { costAt, type CostGrid } from '../../src/engine/grid';
@@ -61,6 +61,28 @@ test('SVG viewBox와 다른 크기면 가로·세로 따로 늘여 칠한다', (
   expect([g.width, g.height]).toEqual([20, 20]);
   expect(costAt(g, 9, 19)).toBe(10);
   expect(costAt(g, 10, 0)).toBe(0);
+});
+
+// outside 규칙은 레이어 밖 칸을 칠한다(우드: 지도 바탕 밖으로 나간 길을 막는다).
+test('outside 규칙은 레이어가 덮지 않은 칸만 칠한다', () => {
+  const svg2 = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g id="Base"><rect x="0" y="0" width="6" height="10"/></g><g id="Road"><rect x="0" y="4" width="10" height="2"/></g></svg>';
+  const g = buildCostGrid(svg2, { width: 10, height: 10 }, [
+    { ids: ['Base'], cost: 15 },
+    { ids: ['Road'], cost: 10 },
+    { ids: ['Base'], cost: 0, outside: true },
+  ], 1);
+  expect(costAt(g, 2, 2)).toBe(15);
+  expect(costAt(g, 2, 4)).toBe(10); // 바탕 안의 길
+  expect(costAt(g, 8, 4)).toBe(0); // 바탕 밖으로 나간 길
+});
+
+// 걸어서 못 가는 곳(우드 Train Depot)은 칸 중심이 사각형 안인 칸만 막는다(x1·y1은 포함하지 않음).
+test('blockNoWalkAreas는 사각형 안 칸만 0으로 막는다', () => {
+  const g = buildCostGrid(svg, { width: 10, height: 10 }, [{ ids: ['Ground'], cost: 10 }], 1);
+  g.costs.fill(10);
+  blockNoWalkAreas(g, [{ name: 'A', note: 'n', rect: { x0: 2, y0: 3, x1: 5, y1: 4 } }]);
+  expect([costAt(g, 2, 3), costAt(g, 4, 3)]).toEqual([0, 0]);
+  expect([costAt(g, 1, 3), costAt(g, 5, 3), costAt(g, 2, 2), costAt(g, 2, 4)]).toEqual([10, 10, 10, 10]);
 });
 
 // 커스텀 실데이터(data/raw는 저장소에 없다. 없으면 건너뛴다).

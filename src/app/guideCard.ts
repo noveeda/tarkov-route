@@ -7,6 +7,7 @@ import { floorText, type DataIndex } from './view.ts';
 export type CardContent = {
   title: string; missionKo: string; floor: string; stopNo: number | null; images: GuideImage[]; exact: boolean; text: string;
   pageUrl: string | null;
+  noWalk?: string; // 걸어서 못 가는 곳의 미션이면 그 사유(루트에서 빠짐)
 };
 
 // poiId: 마우스를 올린 마커의 지점. 루트 정류장이 아닌 후보 지점이면 그 지점의 층을 보여 준다.
@@ -35,6 +36,7 @@ export function cardContent(
     exact: images.length === 0 || (match?.exact ?? true),
     text: guide?.text ?? '',
     pageUrl: guide?.pageUrl ? guide.pageUrl : null,
+    ...(o?.noWalk && { noWalk: o.noWalk }),
   };
 }
 
