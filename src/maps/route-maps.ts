@@ -1,6 +1,7 @@
 import type { Floor } from '../data/types.ts';
 import type { MapProjection } from '../engine/coords.ts';
 import { CUSTOMS } from './customs.ts';
+import { FACTORY } from './factory.ts';
 import { INTERCHANGE } from './interchange.ts';
 import { LIGHTHOUSE } from './lighthouse.ts';
 import { RESERVE } from './reserve.ts';
@@ -19,7 +20,11 @@ export type MapConfig = MapProjection & {
 
 // cost: 0 = 통과 불가, 10 = 보통, 15 = 숲, 20 = 건물. outside: 레이어 안이 아니라 레이어가 덮지 않은 칸을 칠한다.
 // paths: SVG에 없는 길을 평면 좌표(m)의 SVG path d로 그려 strokeWidth(기본 1) 굵기로 칠한다(등대 지뢰밭 사이 길).
-export type LayerRule = { ids: string[]; cost: 0 | 10 | 15 | 20; strokeWidth?: number; outside?: boolean; paths?: string[] };
+// rects: 원본 SVG 좌표의 사각형 [x, y, 너비, 높이]도 같은 비용으로 칠한다(그림에 없는 통로를 잇는 데 쓴다).
+export type LayerRule = {
+  ids: string[]; cost: 0 | 10 | 15 | 20; strokeWidth?: number; outside?: boolean; paths?: string[];
+  rects?: Array<[number, number, number, number]>;
+};
 
 // 걸어서 못 가는 곳. rect는 평면(viewBox) 좌표(m)이고 x1·y1은 포함하지 않는다. 비용 격자에서 막고(build-cost-grid),
 // 후보 지점이 모두 그 안인 목표에는 "<name>: <note>"를 붙여 루트 후보에서 뺀다(build-quest-data).
@@ -34,6 +39,8 @@ export type RouteMap = {
   rawSvg: string; // 비용 격자를 만드는 원본 SVG(data/raw/…)
   // 뒤에 오는 규칙이 앞의 규칙을 덮어쓴다. 어떤 규칙에도 칠해지지 않은 칸은 0(통과 불가).
   paintOrder: LayerRule[];
+  cellSize?: number; // 비용 격자 칸 크기(m). 없으면 1
+  supersample?: number; // 칸 하나를 n×n 화소로 잘게 렌더해 칠한다(buildCostGrid). 없으면 1
   // 탈출구 조건 표. 키는 탈출구 원본 name. 원본의 PMC 탈출구는 셋 중 하나에 있어야 한다(build:quests가 확인).
   exitUnconditional: ReadonlySet<string>;
   exitExcluded: ReadonlySet<string>;
@@ -68,6 +75,7 @@ export const ROUTE_MAPS: Record<string, RouteMap> = {
   reserve: RESERVE,
   lighthouse: LIGHTHOUSE,
   interchange: INTERCHANGE,
+  factory: FACTORY,
 };
 
 // 맵 데이터 폴더. 앱은 BASE_URL을, 스크립트는 'public/'을 앞에 붙인다.

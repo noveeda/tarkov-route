@@ -215,6 +215,9 @@ function layerSvg(
     }
     return wrapped;
   });
+  for (const [x, y, w, h] of rule.rects ?? []) {
+    layers.push(element('rect', { '@_x': String(x), '@_y': String(y), '@_width': String(w), '@_height': String(h), '@_style': 'fill:#000' }, []));
+  }
   // 원본 viewBox가 평면 크기와 다르면(커스텀) 지도 그림처럼 가로·세로를 따로 늘여 평면을 채운다.
   const stretch = stretchTransform(attrsOf(root)['@_viewBox'], viewBox);
   if (stretch) layers = [element('g', { '@_transform': stretch }, layers)];
@@ -233,11 +236,15 @@ function layerSvg(
   return new XMLBuilder(XML_OPTIONS).build([element('svg', svgAttrs, layers)]);
 }
 
+// supersample: 칸 하나를 supersample×supersample 화소로 잘게 렌더해 칠할지 정한다. 통과 규칙(cost > 0)은 칸의 화소가
+// 모두 덮여야, 막힘 규칙(cost 0)은 하나만 덮여도 칠한다. 칸보다 얇은 벽 틈·장애물이 칸 정렬에 따라 사라지지 않게 한다.
+// 1이면 화소 하나 = 칸 하나라 지금까지와 같다.
 export function buildCostGrid(
   svgText: string,
   viewBox: { width: number; height: number },
   rules: LayerRule[],
   cellSize: number,
+  supersample = 1,
 ): CostGrid {
   const parsed = new XMLParser(XML_OPTIONS).parse(svgText) as XmlNode[];
   const doc = expandUses(parsed, collectIds(parsed, new Map()));
@@ -248,19 +255,41 @@ export function buildCostGrid(
   const width = Math.ceil(viewBox.width / cellSize);
   const height = Math.ceil(viewBox.height / cellSize);
   const costs = new Uint8Array(width * height); // 칠해지지 않은 칸은 0
+  const k = supersample;
 
   // 칠하기 순서대로 덮어쓴다.
   for (const rule of rules) {
     const image = new Resvg(layerSvg(root, sheet, viewBox, rule), {
-      fitTo: { mode: 'width', value: width },
+      fitTo: { mode: 'width', value: width * k },
       font: { loadSystemFonts: false },
     }).render();
-    if (image.width !== width || image.height !== height) {
-      throw new Error(`렌더링 크기 ${image.width}×${image.height}, 기대값 ${width}×${height}`);
+    // 높이는 resvg가 비율로 반올림한다. 잘게 렌더하면 칸 경계와 화소 줄이 한두 줄 어긋날 수 있어 모자란 줄만 막는다.
+    if (image.width !== width * k || (k === 1 ? image.height !== height : image.height < height * k - k)) {
+      throw new Error(`렌더링 크기 ${image.width}×${image.height}, 기대값 ${width * k}×${height * k}`);
     }
     const pixels = image.pixels;
-    for (let i = 0; i < costs.length; i++) {
-      if (pixels[i * 4 + 3] >= 128 !== Boolean(rule.outside)) costs[i] = rule.cost;
+    // outside 규칙은 레이어가 덮지 않은 화소를 칠할 화소로 본다.
+    const hit = (i: number) => pixels[i * 4 + 3] >= 128 !== Boolean(rule.outside);
+    if (k === 1) {
+      for (let i = 0; i < costs.length; i++) {
+        if (hit(i)) costs[i] = rule.cost;
+      }
+      continue;
+    }
+    const passable = rule.cost > 0;
+    for (let r = 0; r < height; r++) {
+      const y1 = Math.min((r + 1) * k, image.height);
+      for (let c = 0; c < width; c++) {
+        let covered = 0;
+        let total = 0;
+        for (let y = r * k; y < y1; y++) {
+          for (let x = c * k; x < (c + 1) * k; x++) {
+            total++;
+            if (hit(y * image.width + x)) covered++;
+          }
+        }
+        if (passable ? total > 0 && covered === total : covered > 0) costs[r * width + c] = rule.cost;
+      }
     }
   }
   return { width, height, cellSize, costs };
@@ -282,8 +311,10 @@ export function blockNoWalkAreas(grid: CostGrid, areas: NoWalkArea[]): CostGrid 
 }
 
 // 맵 하나의 지상 비용 격자: 칠하기 순서대로 칠한 뒤 걸어서 못 가는 곳을 막는다. 빌드(main)와 시험이 같은 함수를 쓴다.
-export function buildMapCostGrid(svgText: string, map: RouteMap, cellSize: number): CostGrid {
-  return blockNoWalkAreas(buildCostGrid(svgText, map.config.viewBox, map.paintOrder, cellSize), map.noWalkAreas ?? []);
+// 칸 크기·잘게 렌더하기는 맵 설정(cellSize, supersample)을 따른다.
+export function buildMapCostGrid(svgText: string, map: RouteMap, cellSize = map.cellSize ?? CELL_SIZE): CostGrid {
+  const grid = buildCostGrid(svgText, map.config.viewBox, map.paintOrder, cellSize, map.supersample ?? 1);
+  return blockNoWalkAreas(grid, map.noWalkAreas ?? []);
 }
 
 export const CELL_SIZE = 1;
@@ -303,7 +334,7 @@ async function main(): Promise<void> {
     writeFileSync(RAW_PATH, await res.text());
   }
 
-  const ground = buildMapCostGrid(readFileSync(RAW_PATH, 'utf8'), map, CELL_SIZE);
+  const ground = buildMapCostGrid(readFileSync(RAW_PATH, 'utf8'), map);
   // 리조트 1층 벽·문은 지상 격자에 굽는다(자동 반영했거나 사용자가 확인한 경우만).
   const grid = map.hasFloors ? bakeApplied(ground, 0, 0, parseWalls(readFileSync(RESORT_WALLS_PATH, 'utf8')), '1') : ground;
   const meta: CostGridMeta = {
