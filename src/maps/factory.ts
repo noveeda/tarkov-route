@@ -27,11 +27,13 @@ export const FACTORY_CELL_SIZE = 0.25;
 // 계산만 느려지므로 10으로 둔다. Building(사일로 원통)·Obstacles(기계·컨테이너)는 막힘.
 // Wall(0.2 m 선)은 칸 두 개 폭(0.5 m)으로 굵게 칠해 막는다.
 export const FACTORY_PAINT_ORDER: LayerRule[] = [
-  // 마당(Courtyard Gate·Woods 이동·스폰 5개)은 그림에서 바닥이 끊겨 있다. 마당 계단(stair-135)과 아래 방 계단(stair-96)이
-  // 계단통(바닥 없는 흰 칸)으로 만나므로, 두 계단을 덮는 사각형을 바닥으로 칠해 잇는다.
-  { ids: ['Floor', 'Ledge', 'Stairs'], cost: 10, rects: [[12.0, 65.0, 4.9, 10.3]] },
+  { ids: ['Floor', 'Ledge', 'Stairs'], cost: 10 },
   { ids: ['Obstacles', 'Building'], cost: 0 },
   { ids: ['Wall'], cost: 0, strokeWidth: 0.5 },
+  // 마당(Courtyard Gate·Woods 이동·스폰 5개)은 Tagilla 사무실(스폰 8 방) 1층 창문으로만 드나든다(사용자 판정 2026-11-14).
+  // 마당 계단과 아래 방 계단 사이 계단통은 실제로 막혀 있어 잇지 않는다. 창문은 사무실 서쪽 벽(원본 x≈23)의 스폰 8 높이(y≈61.3),
+  // 폭 1 m. 벽 선을 덮어써야 하므로 Wall 뒤에 둔다. 2층 락커룸 창문은 층 격자가 없어 칠하지 않는다.
+  { ids: [], cost: 10, rects: [[22.3, 60.8, 1.4, 1.0]] },
 ];
 
 // 탈출구·맵 이동 조건 표. 출처: EFT Library(eftlibrary.com/map-of-tarkov/factory), 2026-11-13 확인. 문구는 사실만 옮겨 다시 썼다.

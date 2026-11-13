@@ -33,7 +33,7 @@ test('팩토리는 루트를 짤 수 있는 맵이다', () => {
 
 test('팩토리 설정(칠하기 순서, 칸 크기, 탈출구·맵 이동 표, 지명, 층 판정, 스폰 묶음 반경)은 기준 그대로', () => {
   // 일부러 바꿨다면 생성물을 확인하고 이 해시를 고친다.
-  expect(sha(JSON.stringify(canon(FACTORY)))).toBe('f331899dd6b1bf02');
+  expect(sha(JSON.stringify(canon(FACTORY)))).toBe('2f37ba2c4bafeee8');
 });
 
 test('층은 tarkov.dev 팩토리 층 높이로 정한다(사각형 없음)', () => {
@@ -148,15 +148,20 @@ describe.skipIf(!existsSync(`${RAW_DIR}/maps.json`) || !existsSync(RAW_SVG))('�
   const plane = (x: number, y: number): [number, number] => [(x * 131.9) / 130.81831, (y * 142.5) / 141.23242];
 
   test('방 사이 벽(바닥 그림의 좁은 틈)이 격자에 남는다: 마당 동쪽 벽 너머 방은 곧장 못 가고 돌아간다', () => {
-    // 원본 (21, 64)는 마당, (25, 64)는 벽(x≈23) 너머 방. 직선 4 m. 1 m 칸이면 틈이 사라져 4 m 남짓으로 붙는다.
-    expect(walk(plane(21, 64), plane(25, 64))).toBeGreaterThan(20);
+    // 원본 (21, 64)는 마당, (25, 64)는 벽(x≈23) 너머 사무실. 직선 4 m. 1 m 칸이면 틈이 사라져 4 m 남짓으로 붙는다.
+    // 벽은 막혀 있고 2.7 m 위 창문(y≈61.3)으로 돌아가 6.5 m 남짓.
+    expect(walk(plane(21, 64), plane(25, 64))).toBeGreaterThan(6);
   });
 
-  test('마당은 계단통(마당 계단 → 아래 방 계단)으로 이어진다', () => {
-    // 원본 (8, 66)은 마당, (8, 71)은 마당 아래 방. 사이 벽(y≈69.3)은 계단통(x 12~17)에서만 건넌다.
-    const d = walk(plane(8, 66), plane(8, 71));
-    expect(d).toBeGreaterThan(5);
-    expect(d).toBeLessThan(20);
+  // 사용자 판정(2026-11-14): 계단통(마당 계단 ↔ 아래 방 계단)은 실제로 막혀 있다. 마당은 Tagilla 사무실(S8 방) 1층 창문으로만 드나든다.
+  test('마당 ↔ 아래 방은 계단통으로 건너지 못하고 돌아간다', () => {
+    // 원본 (8, 66)은 마당, (8, 71)은 마당 아래 방. 사이 벽(y≈69.3). 계단통이 열려 있으면 5~20 m.
+    expect(walk(plane(8, 66), plane(8, 71))).toBeGreaterThan(40);
+  });
+
+  test('마당 ↔ 사무실(S8 방)은 서쪽 벽(x≈23)의 창문(y≈61.3, 폭 1 m)으로 곧장 건넌다', () => {
+    // 원본 (21, 61.3)은 마당, (25, 61.3)은 사무실. 직선 4 m.
+    expect(walk(plane(21, 61.3), plane(25, 61.3))).toBeLessThan(5);
   });
 
   test('PMC 스폰 85개는 모두 30 m 안에서 큰 연결 지역에 닿는다', () => {
