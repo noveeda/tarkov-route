@@ -4,7 +4,7 @@ import type { FloorKey } from './layered.ts';
 // 리조트 층 안의 벽·문(src/maps/shoreline-resort-walls.json). 좌표는 SVG(1단위 = 1m).
 // status: 'draft'는 격자에 넣지 않는다. 'auto'는 지도 파일에서 자동으로 정한 벽·문(draft:walls), 'reviewed'는 편집 도구로 확인한 층.
 // 문의 source: 'gap' = 초안 벽이 끊긴 자리, 'auto' = 닫힌 영역을 열려고 뚫은 칸. 없으면 편집 도구로 그린 문.
-// exterior: 건물 외곽선(외벽, 1층만). entrances: 사용자가 편집 도구로 찍은 출입구. 출입구가 하나도 없으면 외벽은 굽지 않는다
+// exterior: 외벽(1층만, 건물 외곽선 ∪ 1층 바닥의 바로 바깥 한 칸 고리 — draft-resort-walls.ts exteriorRing). entrances: 사용자가 편집 도구로 찍은 출입구. 출입구가 하나도 없으면 외벽은 굽지 않는다
 // (건물이 통째로 닫히는 것을 막음, 사용자 결정 2026-11-13).
 export type Seg = { a: { sx: number; sy: number }; b: { sx: number; sy: number } };
 export type Door = Seg & { source?: 'gap' | 'auto' };
