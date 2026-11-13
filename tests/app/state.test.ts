@@ -1,8 +1,20 @@
 // tests/app/state.test.ts
-import { doneInRaid, loadState, nextStopIndex, reducer, saveState, type AppState } from '../../src/app/state';
+import {
+  doneInRaid,
+  hasSavedRaid,
+  loadState,
+  migrateLegacyState,
+  nextStopIndex,
+  reducer,
+  saveState,
+  type AppState,
+} from '../../src/app/state';
 import type { QuestRoute } from '../../src/engine/questRoute';
 
-const KEY = 'tarkov-route.v1.state';
+// 저장 키는 맵별이다. 기존 테스트는 쇼어라인 키로 본다.
+const KEY = 'tarkov-route.v1.shoreline.state';
+const LEGACY_KEY = 'tarkov-route.v1.state';
+const CUSTOMS_KEY = 'tarkov-route.v1.customs.state';
 
 function state(over: Partial<AppState> = {}): AppState {
   return {
@@ -53,13 +65,15 @@ function memStorage(initial?: string) {
     data,
     getItem: (k: string) => data.get(k) ?? null,
     setItem: (k: string, v: string) => void data.set(k, v),
+    removeItem: (k: string) => void data.delete(k),
   };
 }
 
 const validTasks = new Set(['t1', 't2', 't3']);
 const validObjectives = new Set(['o1', 'o2', 'o3']);
 const validSpawns = new Set([3, 4]);
-const load = (storage: Pick<Storage, 'getItem'> | null) => loadState(storage, validTasks, validObjectives, validSpawns);
+const load = (storage: Pick<Storage, 'getItem'> | null, mapId = 'shoreline') =>
+  loadState(storage, mapId, validTasks, validObjectives, validSpawns);
 
 describe('reducer', () => {
   test('toggleTask: 선택을 켜고 끈다', () => {
@@ -263,7 +277,7 @@ describe('doneInRaid', () => {
 describe('saveState / loadState', () => {
   test('저장: 선택·스폰·완료 목표·완료 퀘스트·계산 기준만 정해진 키에 JSON으로 저장한다', () => {
     const storage = memStorage();
-    saveState(storage, { ...inRaid, completedTaskIds: ['t3'], pendingRequestId: 5, search: '해안' });
+    saveState(storage, 'shoreline', { ...inRaid, completedTaskIds: ['t3'], pendingRequestId: 5, search: '해안' });
     expect([...storage.data.keys()]).toEqual([KEY]);
     expect(JSON.parse(storage.data.get(KEY)!)).toEqual({
       selectedTaskIds: ['t1'],
@@ -276,18 +290,18 @@ describe('saveState / loadState', () => {
   });
 
   test('저장: 저장소가 없거나 예외를 던져도 조용히 넘어간다', () => {
-    expect(() => saveState(null, inRaid)).not.toThrow();
+    expect(() => saveState(null, 'shoreline', inRaid)).not.toThrow();
     const full = {
       setItem: () => {
         throw new DOMException('quota', 'QuotaExceededError');
       },
     };
-    expect(() => saveState(full, inRaid)).not.toThrow();
+    expect(() => saveState(full, 'shoreline', inRaid)).not.toThrow();
   });
 
   test('새로고침: 저장한 선택·스폰·완료 목표가 그대로 복원되고 루트는 다시 계산할 몫으로 남는다', () => {
     const storage = memStorage();
-    saveState(storage, { ...inRaid, completedTaskIds: ['t3'], pendingRequestId: 5, search: '해안' });
+    saveState(storage, 'shoreline', { ...inRaid, completedTaskIds: ['t3'], pendingRequestId: 5, search: '해안' });
     expect(load(storage)).toEqual(
       state({
         selectedTaskIds: ['t1'],
@@ -310,7 +324,7 @@ describe('saveState / loadState', () => {
       plannedDoneIds: ['o3'],
     });
     s = reducer(s, { type: 'toggleObjectiveDone', objectiveId: 'o1' });
-    saveState(storage, s);
+    saveState(storage, 'shoreline', s);
     const restored = load(storage);
     expect(restored.spawnPoiId).toBe(4);
     expect(restored.plannedTaskIds).toEqual(['t1', 't2']);
@@ -392,5 +406,73 @@ describe('saveState / loadState', () => {
       },
     };
     expect(load(blocked)).toEqual(empty);
+  });
+});
+
+describe('맵별 저장', () => {
+  const restoredRaid = state({
+    selectedTaskIds: ['t1'],
+    spawnPoiId: 3,
+    doneObjectiveIds: ['o1'],
+    plannedTaskIds: ['t1'],
+    plannedDoneIds: [],
+  });
+
+  test('맵마다 다른 키에 저장하고, 쇼어라인 상태는 커스텀에서 보이지 않는다', () => {
+    const storage = memStorage();
+    saveState(storage, 'shoreline', inRaid);
+    expect([...storage.data.keys()]).toEqual([KEY]);
+    expect(load(storage, 'customs')).toEqual(empty);
+    saveState(storage, 'customs', state({ selectedTaskIds: ['t2'] }));
+    expect([...storage.data.keys()].sort()).toEqual([CUSTOMS_KEY, KEY]);
+    expect(load(storage, 'shoreline')).toEqual(restoredRaid);
+    expect(load(storage, 'customs')).toEqual(state({ selectedTaskIds: ['t2'] }));
+  });
+
+  test('옛 키(맵 없음)는 쇼어라인 키로 한 번만 옮기고 지운다', () => {
+    const storage = memStorage();
+    storage.data.set(LEGACY_KEY, JSON.stringify({ selectedTaskIds: ['t1'], spawnPoiId: null, doneObjectiveIds: [], completedTaskIds: [] }));
+    migrateLegacyState(storage);
+    expect([...storage.data.keys()]).toEqual([KEY]);
+    expect(load(storage, 'shoreline')).toEqual(state({ selectedTaskIds: ['t1'] }));
+    expect(load(storage, 'customs')).toEqual(empty);
+    // 옮긴 뒤에 쇼어라인 상태가 바뀌면 다시 옮겨도 덮어쓰지 않는다.
+    saveState(storage, 'shoreline', state({ selectedTaskIds: ['t3'] }));
+    migrateLegacyState(storage);
+    expect(load(storage, 'shoreline')).toEqual(state({ selectedTaskIds: ['t3'] }));
+  });
+
+  test('옛 키와 새 쇼어라인 키가 둘 다 있으면 새 키를 두고 옛 키만 지운다', () => {
+    const storage = memStorage();
+    saveState(storage, 'shoreline', state({ selectedTaskIds: ['t2'] }));
+    storage.data.set(LEGACY_KEY, JSON.stringify({ selectedTaskIds: ['t1'], spawnPoiId: null, doneObjectiveIds: [], completedTaskIds: [] }));
+    migrateLegacyState(storage);
+    expect([...storage.data.keys()]).toEqual([KEY]);
+    expect(load(storage, 'shoreline')).toEqual(state({ selectedTaskIds: ['t2'] }));
+  });
+
+  test('옮기기: 저장소가 없거나 예외를 던져도 조용히 넘어간다', () => {
+    expect(() => migrateLegacyState(null)).not.toThrow();
+    const blocked = {
+      getItem: () => {
+        throw new DOMException('denied', 'SecurityError');
+      },
+      setItem: () => {},
+      removeItem: () => {},
+    };
+    expect(() => migrateLegacyState(blocked)).not.toThrow();
+  });
+
+  test('레이드 중인지(스폰을 고른 저장 상태가 있는지)는 그 맵 키만 본다', () => {
+    const storage = memStorage();
+    expect(hasSavedRaid(storage, 'shoreline')).toBe(false);
+    saveState(storage, 'shoreline', inRaid);
+    expect(hasSavedRaid(storage, 'shoreline')).toBe(true);
+    expect(hasSavedRaid(storage, 'customs')).toBe(false);
+    saveState(storage, 'shoreline', state({ selectedTaskIds: ['t1'] }));
+    expect(hasSavedRaid(storage, 'shoreline')).toBe(false);
+    storage.data.set(CUSTOMS_KEY, '{broken');
+    expect(hasSavedRaid(storage, 'customs')).toBe(false);
+    expect(hasSavedRaid(null, 'customs')).toBe(false);
   });
 });

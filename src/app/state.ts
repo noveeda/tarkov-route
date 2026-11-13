@@ -25,7 +25,13 @@ export type Action =
   | { type: 'markTaskCompleted'; taskId: string; objectiveIds: string[] }
   | { type: 'endRaid' };
 
-const STORAGE_KEY = 'tarkov-route.v1.state';
+// 저장 키는 맵별이다(tarkov-route.v1.<mapId>.state). 맵을 바꿔도 다른 맵의 선택·스폰·진행 기록이 섞이지 않는다.
+function stateKey(mapId: string): string {
+  return `tarkov-route.v1.${mapId}.state`;
+}
+
+// 맵별 키 이전(쇼어라인만 있던 때)의 키. 처음 읽을 때 쇼어라인 키로 옮기고 지운다.
+const LEGACY_STATE_KEY = 'tarkov-route.v1.state';
 
 const EMPTY: AppState = {
   selectedTaskIds: [],
@@ -130,7 +136,7 @@ type Saved = Pick<
 >;
 
 // route는 저장하지 않는다. 복원한 뒤 스폰이 있으면 다시 계산한다.
-export function saveState(storage: Pick<Storage, 'setItem'> | null, s: AppState): void {
+export function saveState(storage: Pick<Storage, 'setItem'> | null, mapId: string, s: AppState): void {
   const saved: Saved = {
     selectedTaskIds: s.selectedTaskIds,
     spawnPoiId: s.spawnPoiId,
@@ -140,7 +146,7 @@ export function saveState(storage: Pick<Storage, 'setItem'> | null, s: AppState)
     plannedDoneIds: s.plannedDoneIds,
   };
   try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify(saved));
+    storage?.setItem(stateKey(mapId), JSON.stringify(saved));
   } catch {
     // 저장소가 꽉 찼거나 막혀 있어도 화면은 계속 동작해야 한다.
   }
@@ -179,13 +185,14 @@ function parseSaved(raw: string): Saved | null {
 // 형식이 맞더라도 지금 데이터에 없는 id는 조용히 버린다(Review Focus 5).
 export function loadState(
   storage: Pick<Storage, 'getItem'> | null,
+  mapId: string,
   validTaskIds: Set<string>,
   validObjectiveIds: Set<string>,
   validSpawnIds: Set<number>,
 ): AppState {
   let saved: Saved | null;
   try {
-    const raw = storage?.getItem(STORAGE_KEY);
+    const raw = storage?.getItem(stateKey(mapId));
     saved = raw == null ? null : parseSaved(raw);
   } catch {
     saved = null;
@@ -213,4 +220,28 @@ export function loadState(
     plannedTaskIds,
     plannedDoneIds: saved.plannedDoneIds.filter((id) => validObjectiveIds.has(id)),
   };
+}
+
+// 옛 키(맵 없음)를 쇼어라인 키로 옮긴다. 쇼어라인 키가 이미 있으면 그것을 두고 옛 키만 지운다.
+// 옮긴 뒤에는 옛 키가 없으므로 다시 불러도 아무 일도 하지 않는다.
+export function migrateLegacyState(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null): void {
+  try {
+    const legacy = storage?.getItem(LEGACY_STATE_KEY);
+    if (storage == null || legacy == null) return;
+    const target = stateKey('shoreline');
+    if (storage.getItem(target) == null) storage.setItem(target, legacy);
+    storage.removeItem(LEGACY_STATE_KEY);
+  } catch {
+    // 옮기지 못해도 화면은 빈 상태로 시작할 수 있다.
+  }
+}
+
+// 이 맵에 스폰을 고른(레이드 중인) 저장 상태가 있는지. 맵을 바꾸기 전에 확인을 받는 데 쓴다.
+export function hasSavedRaid(storage: Pick<Storage, 'getItem'> | null, mapId: string): boolean {
+  try {
+    const raw = storage?.getItem(stateKey(mapId));
+    return raw != null && (parseSaved(raw)?.spawnPoiId ?? null) !== null;
+  } catch {
+    return false;
+  }
 }

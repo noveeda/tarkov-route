@@ -29,6 +29,7 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
   const [state, dispatch] = useReducer(reducer, undefined, () =>
     loadState(
       storage,
+      routeMap.id,
       new Set(index.quests.keys()),
       new Set(index.objectives.keys()),
       new Set(data.pois.filter((p) => p.kind === 'spawn').map((p) => p.id)),
@@ -87,8 +88,8 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
   }, [state, plan]);
 
   useEffect(() => {
-    saveState(storage, state);
-  }, [storage, state]);
+    saveState(storage, routeMap.id, state);
+  }, [storage, routeMap.id, state]);
 
   // 레이드 중에는 루트를 계산한 기준의 완료 목표로 세어, 정류장을 체크해도 준비물이 바뀌지 않게 한다.
   const kitDoneIds = state.spawnPoiId !== null && state.plannedDoneIds ? state.plannedDoneIds : state.doneObjectiveIds;
