@@ -2,6 +2,7 @@
 import { buildDistanceMatrix } from '../../scripts/build-distance-matrix';
 import type { GuideData, MapData, Poi } from '../../src/data/types';
 import type { CostGridMeta } from '../../src/engine/grid';
+import type { FloorsMeta, LayeredGrid } from '../../src/engine/layered';
 import { planQuestRoute } from '../../src/engine/questRoute';
 import {
   createHandler,
@@ -67,7 +68,7 @@ function fakeFetch(served: Record<string, BodyInit>): typeof fetch {
   }) as typeof fetch;
 }
 
-const loaded = (): LoadedData => ({ data, meta, dist, grid, guides });
+const loaded = (): LoadedData => ({ data, meta, dist, grid, guides, floors: null });
 
 describe('loadData', () => {
   test('다섯 파일을 받아 MapData·행렬·격자로 만든다', async () => {
@@ -76,6 +77,36 @@ describe('loadData', () => {
     expect(state.meta).toEqual(meta);
     expect(state.dist).toEqual(dist);
     expect(state.grid).toEqual(grid);
+    expect(state.floors).toBeNull();
+  });
+
+  test('floors.json이 있으면 층 파일까지 받아 층 격자 묶음으로 만든다', async () => {
+    const floors: FloorsMeta = {
+      mapId: 'shoreline', builtAt: '', cellSize: 1, stairs: [], walls: { U: 'draft', 1: 'draft', 2: 'draft', 3: 'draft' },
+      layers: [
+        { key: '1', file: null, originCol: 0, originRow: 0, width: 9, height: 3 },
+        { key: '2', file: 'floor-2.bin', originCol: 2, originRow: 0, width: 2, height: 2 },
+      ],
+      links: [{ a: { layer: 0, col: 2, row: 0 }, b: { layer: 1, col: 0, row: 0 }, cost: 2, stair: 's' }],
+    };
+    const served = { ...files(), 'floors.json': JSON.stringify(floors), 'floor-2.bin': new Uint8Array([10, 10, 10, 10]).buffer };
+    const state = await loadData(fakeFetch(served), BASE);
+    const lg = state.grid as LayeredGrid;
+    expect(lg.layers.map((l) => l.key)).toEqual(['1', '2']);
+    expect(lg.layers[0].grid).toEqual(grid);
+    expect(lg.links).toHaveLength(1);
+    expect(state.floors).toEqual(floors); // 계단 안내용으로 화면에 넘긴다
+  });
+
+  test('층 파일이 없으면 그 파일 이름을 담아 거부한다', async () => {
+    const floors: FloorsMeta = {
+      mapId: 'shoreline', builtAt: '', cellSize: 1, stairs: [], walls: { U: 'draft', 1: 'draft', 2: 'draft', 3: 'draft' }, links: [],
+      layers: [
+        { key: '1', file: null, originCol: 0, originRow: 0, width: 9, height: 3 },
+        { key: '2', file: 'floor-2.bin', originCol: 2, originRow: 0, width: 2, height: 2 },
+      ],
+    };
+    await expect(loadData(fakeFetch({ ...files(), 'floors.json': JSON.stringify(floors) }), BASE)).rejects.toThrow(/floor-2\.bin/);
   });
 
   test('guides.json도 받아 함께 돌려준다', async () => {
@@ -186,7 +217,7 @@ describe('createHandler', () => {
     await flush();
     expect(posted.map((m) => m.type)).toEqual(['ready', 'result', 'result']);
     const [ready, r1, r2] = posted;
-    expect(ready).toEqual({ type: 'ready', data, guides });
+    expect(ready).toEqual({ type: 'ready', data, guides, floors: null });
     if (r1.type !== 'result' || r2.type !== 'result') throw new Error('unreachable');
     expect(r1.requestId).toBe(1);
     expect(r1.route.stops.map((s) => s.objectiveId)).toEqual(['o1', 'o2']);

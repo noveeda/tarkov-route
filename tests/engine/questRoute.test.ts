@@ -2,6 +2,7 @@
 import { buildDistanceMatrix } from '../../scripts/build-distance-matrix';
 import type { MapData, MatrixMeta, Objective, Poi, PoiKind, Quest } from '../../src/data/types';
 import { buildKit, planQuestRoute, type QuestRoute } from '../../src/engine/questRoute';
+import type { LayeredGrid } from '../../src/engine/layered';
 import { gridFrom } from './helpers';
 
 // 21 × 11 빈 격자(cellSize 1). 비용 10이라 환산 거리 = 실제 길이.
@@ -87,7 +88,7 @@ function plan(taskIds: string[], done: string[] = [], m = matrix(), spawn = 0): 
   return planQuestRoute(data, m.meta, m.dist, grid, spawn, taskIds, done);
 }
 
-const centre = (i: number) => ({ sx: pois[i].sx, sy: pois[i].sy });
+const centre = (i: number) => ({ sx: pois[i].sx, sy: pois[i].sy, floor: '1' });
 const polylineLength = (legs: QuestRoute['legs']) =>
   legs.reduce((sum, leg) => sum + leg.slice(1).reduce((s, p, k) => s + Math.hypot(p.sx - leg[k].sx, p.sy - leg[k].sy), 0), 0);
 
@@ -371,4 +372,50 @@ describe('buildKit', () => {
     // 글자는 데이터에서 처음 나온 순서, 퀘스트는 고른 순서.
     expect(buildKit(swapped, ['v1', 'u1'], []).keys).toEqual([{ names: ['키A', '키B'], taskIds: ['v1', 'u1'] }]);
   });
+});
+
+describe('층 격자 묶음', () => {
+  // 지상 9×3, 2층 3×3(원점 (3,0)). 계단은 지상 (4,1) ↔ 2층 (1,1). 2층 미션 지점은 2층 (2,1).
+  const lg: LayeredGrid = {
+    layers: [
+      { key: '1', grid: gridFrom(['.........', '.........', '.........']), originCol: 0, originRow: 0 },
+      { key: '2', grid: gridFrom(['...', '...', '...']), originCol: 3, originRow: 0 },
+    ],
+    links: [{ a: { layer: 0, col: 4, row: 1 }, b: { layer: 1, col: 1, row: 1 }, cost: 2, stair: 's' }],
+  };
+  const lpois: Poi[] = [poi(0, 'spawn', 0, 1), poi(1, 'objective', 5, 1, { floor: '2층' }), poi(2, 'exit', 8, 1)];
+  const ldata: MapData = { ...data, pois: lpois, quests: [quest('q', [obj('o', 'q', 'route', { candidates: [1] })])] };
+  const m = buildDistanceMatrix(lg, lpois, '');
+  const r = planQuestRoute(ldata, m.meta, m.dist, lg, 0, ['q'], []);
+
+  test('경로 점마다 층이 붙고, 계단에서 층이 바뀐다', () => {
+    expect(r.legs[0][0]).toEqual({ sx: 0.5, sy: 1.5, floor: '1' });
+    expect(r.legs[0].at(-1)).toEqual({ sx: 5.5, sy: 1.5, floor: '2' });
+    const k = r.legs[0].findIndex((p) => p.floor === '2');
+    expect(r.legs[0][k - 1]).toEqual({ sx: 4.5, sy: 1.5, floor: '1' });
+    expect(r.legs[0][k]).toEqual({ sx: 4.5, sy: 1.5, floor: '2' });
+    expect(r.legs[1][0]).toEqual(r.legs[0].at(-1));
+    expect(r.legs[1].at(-1)).toEqual({ sx: 8.5, sy: 1.5, floor: '1' });
+  });
+  test('계단을 건너는 점은 길이에 더하지 않는다', () => {
+    // 지상 (0,1)→(4,1) 4m + 2층 (1,1)→(2,1) 1m, 다시 계단으로 내려와 (4,1)→(8,1) 4m + 2층 1m
+    expect(r.totalMeters).toBeCloseTo(10, 6);
+  });
+});
+
+test('영역 미션은 루트 쪽 가장자리 진입점을 고른다', () => {
+  // 스폰은 서쪽, 탈출구는 남서쪽. 영역(8~12, 2~8)의 진입점 네 개 중 서쪽 가장자리가 가장 싸다.
+  const apois: Poi[] = [
+    poi(0, 'spawn', 0, 5),
+    poi(1, 'objective', 12, 5), // 동쪽
+    poi(2, 'objective', 10, 2), // 북쪽
+    poi(3, 'objective', 8, 5), // 서쪽
+    poi(4, 'objective', 10, 8), // 남쪽
+    poi(5, 'exit', 0, 10, { exitKey: 'SW' }),
+  ];
+  const outline = [{ sx: 8.5, sy: 2.5 }, { sx: 12.5, sy: 2.5 }, { sx: 12.5, sy: 8.5 }, { sx: 8.5, sy: 8.5 }];
+  const adata: MapData = { ...data, pois: apois, quests: [quest('qa', [obj('oa', 'qa', 'route', { candidates: [1, 2, 3, 4], area: { outline } })])] };
+  const m = buildDistanceMatrix(grid, apois, '');
+  const r = planQuestRoute(adata, m.meta, m.dist, grid, 0, ['qa'], []);
+  expect(r.stops.map((s) => s.poiId)).toEqual([3]);
 });

@@ -19,6 +19,8 @@ export type Objective = {
   markerItem?: ItemRef; plantItems?: ItemRef[]; findItems?: FindItemRef[];
   shoot?: { targets: string[]; count: number; weapons: string[]; wearing: string[][]; zoneNames: string[] };
   exitKey?: string;              // extract 목표의 exitName (번역 전 키)
+  // 영역 미션(zone 경계 폭 40m 이상): 경계 다각형(SVG 좌표). candidates는 경계 진입점이다.
+  area?: { outline: Array<{ sx: number; sy: number }> };
 };
 export type Compare = '>=' | '>' | '<=' | '<';
 export type Quest = {
@@ -31,19 +33,24 @@ export type Quest = {
 // 맵 이동(트랜짓). 지점(Poi)이 아니므로 거리 행렬과 지점 번호에 들어가지 않고, 루트 후보도 아니다.
 // target: 이동할 맵의 한국어 이름. condition: 조건 표에 없는 트랜짓이면 없음.
 export type Transit = { id: string; sx: number; sy: number; floor: Floor; target: string; condition?: string };
+// 잠긴 문(리조트 범위 안만). floor는 높이로 정한 층, keyName은 열쇠의 한국어 이름.
+export type Lock = { sx: number; sy: number; floor: Floor; keyName: string };
 export type MapData = {
   mapId: 'shoreline'; builtAt: string; source: string; quests: Quest[]; pois: Poi[]; transits: Transit[];
+  locks?: Lock[];
 };
 
 // distance-matrix.json(거리 행렬 메타). 행렬 인덱스 = Poi id.
-// snapped[i]: 지점 i를 옮긴 칸. 옮길 수 없으면 null.
+// snapped[i]: 지점 i를 옮긴 칸. 옮길 수 없으면 null. layer는 층 격자 묶음(floors.json)의 층 번호이고,
+// 0번 층(지상)이면 적지 않는다. col·row는 그 층 격자 안의 칸이다.
 // snapMeters[i]: 지점 i의 원래 SVG 위치에서 옮긴 칸 중심까지의 직선 거리(m). 옮길 수 없으면 null.
 // questsBuiltAt: 행렬을 만들 때 읽은 quests.json의 builtAt. 앱은 두 파일이 같은 빌드인지 이것으로 확인한다.
+export type SnappedCell = { layer?: number; col: number; row: number };
 export type MatrixMeta = {
   n: number;
   builtAt: string;
   questsBuiltAt: string;
-  snapped: Array<{ col: number; row: number } | null>;
+  snapped: Array<SnappedCell | null>;
   snapMeters: Array<number | null>;
 };
 

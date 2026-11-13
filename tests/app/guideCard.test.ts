@@ -150,3 +150,11 @@ describe('사진 크게 보기', () => {
     expect(fullImageUrl(local)).toBe('/guides/shoreline/scale-to-width-down/480.png');
   });
 });
+
+test('영역 미션 카드는 층 대신 "영역 안에서 수행"', () => {
+  const areaData: MapData = {
+    ...data,
+    quests: [{ ...data.quests[1], objectives: [{ ...obj('b1', 'q2', [3]), area: { outline: [{ sx: 0, sy: 0 }, { sx: 50, sy: 0 }, { sx: 50, sy: 9 }] } }] }],
+  };
+  expect(cardContent('b1', null, buildIndex(areaData), null).floor).toBe('영역 안에서 수행');
+});

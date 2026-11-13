@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { GuideData, MapData } from '../data/types.ts';
+import type { FloorsMeta } from '../engine/layered.ts';
 import { buildKit } from '../engine/questRoute.ts';
 import type { WorkerResponse } from '../engine/questWorkerCore.ts';
 import { effectiveTab, panelTabs, PORTRAIT_QUERY, toggleInSet, useMediaQuery, type Tab } from './layout.ts';
@@ -19,10 +20,10 @@ function getStorage(): Storage | null {
   }
 }
 
-type Props = { data: MapData; guides: GuideData | null; worker: Worker; mapSelect: ReactNode };
+type Props = { data: MapData; guides: GuideData | null; floors: FloorsMeta | null; worker: Worker; mapSelect: ReactNode };
 
-export function Planner({ data, guides, worker, mapSelect }: Props) {
-  const index = useMemo(() => buildIndex(data), [data]);
+export function Planner({ data, guides, floors, worker, mapSelect }: Props) {
+  const index = useMemo(() => buildIndex(data, floors), [data, floors]);
   const storage = useMemo(() => getStorage(), []);
   const [state, dispatch] = useReducer(reducer, undefined, () =>
     loadState(

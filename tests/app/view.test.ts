@@ -3,6 +3,7 @@ import type { Compare, MapData, Objective, Poi, Quest } from '../../src/data/typ
 import type { QuestRoute } from '../../src/engine/questRoute';
 import { reducer, type AppState } from '../../src/app/state';
 import {
+  areasToShow,
   buildIndex,
   candidateObjectives,
   currentLegIndex,
@@ -10,8 +11,11 @@ import {
   exitPoisToShow,
   floorText,
   kitQuestLine,
+  keepCard,
   kitSections,
   legStates,
+  markerZ,
+  mergeLandmarks,
   needsReplan,
   nextLegMeters,
   objectiveGroups,
@@ -24,8 +28,10 @@ import {
   questMetaText,
   stopMarkers,
   stopNumber,
+  stopPlaceText,
   transitLabel,
   transitTipLines,
+  visibleMissionIds,
 } from '../../src/app/view';
 
 function obj(id: string, taskId: string, kind: Objective['kind'], over: Partial<Objective> = {}): Objective {
@@ -48,9 +54,9 @@ function route(over: Partial<QuestRoute> = {}): QuestRoute {
     exitRestricted: false,
     exitRestrictionMissing: false,
     legs: [
-      [{ sx: 0, sy: 0 }, { sx: 3, sy: 0 }],
-      [{ sx: 3, sy: 0 }, { sx: 3, sy: 4 }],
-      [{ sx: 3, sy: 4 }, { sx: 6, sy: 8 }],
+      [{ sx: 0, sy: 0, floor: '1' }, { sx: 3, sy: 0, floor: '1' }],
+      [{ sx: 3, sy: 0, floor: '1' }, { sx: 3, sy: 4, floor: '1' }],
+      [{ sx: 3, sy: 4, floor: '1' }, { sx: 6, sy: 8, floor: '1' }],
     ],
     totalMeters: 12,
     onTheWay: [],
@@ -339,8 +345,8 @@ describe('exitPoisToShow', () => {
 
 describe('exitMarkerStyle', () => {
   it('fills and enlarges the chosen exit above the others, even when it is conditional', () => {
-    expect(exitMarkerStyle({ id: 5, conditional: false }, 5)).toEqual({ cls: 'pin-exit is-chosen', size: 24, z: 500 });
-    expect(exitMarkerStyle({ id: 5, conditional: true }, 5)).toEqual({ cls: 'pin-exit is-chosen', size: 24, z: 500 });
+    expect(exitMarkerStyle({ id: 5, conditional: false }, 5)).toEqual({ cls: 'pin-exit is-chosen', size: 24, z: markerZ('chosenExit', true) });
+    expect(exitMarkerStyle({ id: 5, conditional: true }, 5)).toEqual({ cls: 'pin-exit is-chosen', size: 24, z: markerZ('chosenExit', true) });
   });
 
   it('greys conditional exits and leaves plain exits outlined', () => {
@@ -478,5 +484,86 @@ describe('buildIndex', () => {
     expect(idx.quests.get('t1')?.name).toBe('A');
     expect(idx.objectives.get('a')?.taskId).toBe('t1');
     expect(idx.pois.get(4)?.label).toBe('X');
+  });
+});
+
+describe('영역 미션', () => {
+  const outline = [{ sx: 0, sy: 0 }, { sx: 50, sy: 0 }, { sx: 50, sy: 10 }];
+  const area = obj('ar', 't1', 'route', { candidates: [5, 6], area: { outline } });
+  const point = obj('pt', 't1', 'route', { candidates: [7] });
+  const other = obj('oa', 't2', 'route', { candidates: [8], area: { outline: [{ sx: 1, sy: 1 }, { sx: 60, sy: 1 }, { sx: 60, sy: 9 }] } });
+  const data = { quests: [quest('t1', 'A', [area, point]), quest('t2', 'B', [other])], pois: [] } as unknown as MapData;
+  const p = { floor: '지상', approx: false } as const;
+
+  it('영역 미션 정류장은 "영역 진입", 아니면 층 표시', () => {
+    expect(stopPlaceText(area, { floor: '지상' }, true)).toBe('영역 진입');
+    expect(stopPlaceText(point, { floor: '2층' }, p.approx)).toBe('2층');
+    expect(stopPlaceText(undefined, { floor: '2층' }, true)).toBe('2층 · 근사 위치');
+  });
+  it('루트 전에는 선택한 퀘스트의 남은 영역, 루트 뒤에는 루트에 든 영역', () => {
+    expect(areasToShow(data, null, ['t1'], []).map((a) => a.objectiveId)).toEqual(['ar']);
+    expect(areasToShow(data, null, ['t1', 't2'], ['ar']).map((a) => a.objectiveId)).toEqual(['oa']);
+    const r = route({ stops: [{ objectiveId: 'oa', taskId: 't2', poiId: 8, approx: false }, { objectiveId: 'pt', taskId: 't1', poiId: 7, approx: false }] });
+    expect(areasToShow(data, r, ['t1', 't2'], [])).toEqual([{ objectiveId: 'oa', outline: other.area!.outline }]);
+  });
+});
+
+describe('랜드마크 합치기', () => {
+  const lm = [{ name: '리조트', sx: 100, sy: 100, radius: 10 }, { name: '선착장', sx: 300, sy: 300, radius: 10 }];
+  const mark = (poiId: number, sx: number, sy: number, stopIndices?: number[]) => ({ poiId, objectiveId: `o${poiId}`, sx, sy, stopIndices });
+  const marks = [mark(1, 100, 100), mark(2, 105, 100), mark(3, 100, 108), mark(4, 300, 300), mark(5, 302, 300), mark(6, 500, 500)];
+
+  it('줌 0 미만에서 지점 3곳 이상인 랜드마크만 합친다', () => {
+    const r = mergeLandmarks(marks, lm, -1);
+    expect(r.merged.map((m) => [m.name, m.label, m.marks.map((x) => x.poiId)])).toEqual([['리조트', '리조트 ×3', [1, 2, 3]]]);
+    expect(r.singles.map((m) => m.poiId)).toEqual([4, 5, 6]);
+  });
+  it('줌 0 이상에서는 개별 마커로 풀린다', () => {
+    const r = mergeLandmarks(marks, lm, 0);
+    expect(r.merged).toEqual([]);
+    expect(r.singles).toHaveLength(6);
+  });
+  it('루트 뒤에는 정류장 번호 범위("리조트 4–9"), 정류장이 하나면 그 번호', () => {
+    const withStops = [mark(1, 100, 100, [3]), mark(2, 101, 100, [8]), mark(3, 102, 100), mark(4, 300, 300, [1]), mark(5, 301, 300), mark(7, 302, 300)];
+    const r = mergeLandmarks(withStops, lm, -0.5);
+    expect(r.merged.map((m) => m.label)).toEqual(['리조트 4–9', '선착장 2']);
+  });
+});
+
+describe('상황별 마커 순서', () => {
+  it('루트 전: 스폰 > 미션 > 랜드마크 > 탈출구·맵 이동', () => {
+    const z = (k: Parameters<typeof markerZ>[0]) => markerZ(k, false);
+    expect(z('spawn')).toBeGreaterThan(z('mission'));
+    expect(z('mission')).toBeGreaterThan(z('landmark'));
+    expect(z('landmark')).toBeGreaterThan(z('exit'));
+    expect(z('exit')).toBe(z('transit'));
+  });
+  it('루트 후: 다음 정류장 > 고른 탈출구 > 나머지 정류장 > 다른 후보 > 기타', () => {
+    const z = (k: Parameters<typeof markerZ>[0]) => markerZ(k, true);
+    expect(z('nextStop')).toBeGreaterThan(z('chosenExit'));
+    expect(z('chosenExit')).toBeGreaterThan(z('stop'));
+    expect(z('stop')).toBeGreaterThan(z('otherCandidate'));
+    expect(z('otherCandidate')).toBeGreaterThan(z('spawn'));
+    expect(z('otherCandidate')).toBeGreaterThan(z('exit'));
+  });
+  it('단계 차이는 위도 순서(픽셀 y, 최대 수천)보다 크다', () => {
+    expect(markerZ('mission', false) - markerZ('landmark', false)).toBeGreaterThanOrEqual(10000);
+  });
+});
+
+describe('카드 닫기', () => {
+  const data = {
+    quests: [quest('t1', 'A', [obj('a', 't1', 'route', { candidates: [5] }), obj('b', 't1', 'onTheWay')]), quest('t2', 'B', [obj('c', 't2', 'route', { candidates: [6] })])],
+    pois: [],
+  } as unknown as MapData;
+  it('지도에 남은 미션: 루트 전에는 선택한 퀘스트의 남은 루트 미션, 루트 뒤에는 정류장', () => {
+    expect([...visibleMissionIds(data, null, ['t1'], [])]).toEqual(['a']);
+    expect([...visibleMissionIds(data, null, ['t1', 't2'], ['a'])]).toEqual(['c']);
+    const r = route({ stops: [{ objectiveId: 'c', taskId: 't2', poiId: 6, approx: false }] });
+    expect([...visibleMissionIds(data, r, ['t1', 't2'], [])]).toEqual(['c']);
+  });
+  it('고정 카드는 미션이 지도에서 빠졌을 때만 닫는다(마커 모양이 바뀌는 것으로는 닫지 않음)', () => {
+    expect(keepCard({ objectiveId: 'a' }, new Set(['a']))).toBe(true);
+    expect(keepCard({ objectiveId: 'a' }, new Set(['c']))).toBe(false);
   });
 });
