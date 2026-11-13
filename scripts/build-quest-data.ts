@@ -192,6 +192,42 @@ function areaZones(o: RawObjective, mapId: string): RawZone[] {
   return zones.filter((z, i) => zones.findIndex((y) => y.id === z.id) === i);
 }
 
+// 영역 zone이 여럿이고 모두 서로 이어져 있으면(경계 사각형이 10m 안으로 붙음) 모두를 감싸는 사각형 하나로 합친다.
+// 인터체인지 몰 안 사격 미션은 몰을 덮는 사각형 3개로 되어 있다. 떨어진 zone이 있으면 그대로 돌려준다.
+const AREA_MERGE_GAP_M = 10;
+export function mergeAreaZones(zones: RawZone[]): RawZone[] {
+  if (zones.length <= 1) return zones;
+  const boxes = zones.map((z) => {
+    const xs = z.outline!.map((p) => p.x);
+    const zs = z.outline!.map((p) => p.z);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  });
+  const touches = (a: (typeof boxes)[number], b: (typeof boxes)[number]) =>
+    a.x0 <= b.x1 + AREA_MERGE_GAP_M && b.x0 <= a.x1 + AREA_MERGE_GAP_M && a.z0 <= b.z1 + AREA_MERGE_GAP_M && b.z0 <= a.z1 + AREA_MERGE_GAP_M;
+  const reached = new Set([0]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (let i = 0; i < boxes.length; i++) {
+      if (!reached.has(i) && [...reached].some((j) => touches(boxes[i], boxes[j]))) {
+        reached.add(i);
+        grew = true;
+      }
+    }
+  }
+  if (reached.size < zones.length) return zones;
+  const x0 = Math.min(...boxes.map((b) => b.x0));
+  const x1 = Math.max(...boxes.map((b) => b.x1));
+  const z0 = Math.min(...boxes.map((b) => b.z0));
+  const z1 = Math.max(...boxes.map((b) => b.z1));
+  const y = zones[0].outline![0].y;
+  return [{
+    id: zones.map((z) => z.id).join('+'),
+    map: zones[0].map,
+    position: { x: (x0 + x1) / 2, y: zones[0].position.y, z: (z0 + z1) / 2 },
+    outline: [{ x: x0, y, z: z0 }, { x: x1, y, z: z0 }, { x: x1, y, z: z1 }, { x: x0, y, z: z1 }],
+  }];
+}
+
 // 쇼어라인 좌표만 모으고, 같은 zone id나 1m 안의 중복은 하나로 합친다. 영역 미션 경계인 zone은 뺀다(진입점을 따로 넣는다).
 function candidatePositions(o: RawObjective, mapId: string): { zoneId?: string; position: Vec3 }[] {
   const out: { zoneId?: string; position: Vec3 }[] = [];
@@ -342,7 +378,7 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
     const label = `${questName} · ${description}`;
     const candidates = candidatePositions(o, map.id).map((c) => addPoi('objective', c.position, label));
     // 영역 미션: 경계 진입점을 후보로 넣는다. 진입점은 실외이므로 높이와 상관없이 지상이다. 지도 밖 점은 뺀다.
-    const areas = areaZones(o, map.id);
+    const areas = mergeAreaZones(areaZones(o, map.id));
     if (areas.length > 1) throw new Error(`목표 ${o.id}에 영역 zone이 ${areas.length}개: 영역 미션은 zone 하나만 처리합니다`);
     let area: Objective['area'];
     if (areas.length === 1) {
