@@ -1,6 +1,6 @@
 // quests.json(MapData)의 형식. 빌드 스크립트와 앱이 함께 쓴다.
 
-export type Floor = '지상' | '2층' | '3층' | '지하';
+export type Floor = '지상' | '2층' | '3층' | '4층' | '지하'; // 4층은 커스텀(층 격자 없음)에만 있다
 export type PoiKind = 'spawn' | 'objective' | 'exit';
 export type Poi = {
   id: number; kind: PoiKind; sx: number; sy: number; floor: Floor; label: string; conditional?: boolean; exitKey?: string;

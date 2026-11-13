@@ -24,7 +24,7 @@ function getStorage(): Storage | null {
 type Props = { routeMap: RouteMap; data: MapData; guides: GuideData | null; floors: FloorsMeta | null; worker: Worker; mapSelect: ReactNode };
 
 export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: Props) {
-  const index = useMemo(() => buildIndex(data, floors), [data, floors]);
+  const index = useMemo(() => buildIndex(data, floors, !routeMap.hasFloors), [data, floors, routeMap.hasFloors]);
   const storage = useMemo(() => getStorage(), []);
   const [state, dispatch] = useReducer(reducer, undefined, () =>
     loadState(

@@ -23,8 +23,8 @@ const SNAP_RADIUS_M = 10;
 // 목표 지점은 담으로 막힌 건물 안에 있는 일이 많아서, 10m 안에서 못 옮기면 30m까지 넓혀 다시 찾는다.
 const OBJECTIVE_SNAP_RADIUS_M = 30;
 
-// Poi.floor → 층 키.
-const FLOOR_KEY: Record<Poi['floor'], FloorKey> = { 지상: '1', 지하: 'U', '2층': '2', '3층': '3' };
+// Poi.floor → 층 키. 4층은 층 격자가 없는 커스텀에만 있다.
+const FLOOR_KEY: Record<Poi['floor'], FloorKey> = { 지상: '1', 지하: 'U', '2층': '2', '3층': '3', '4층': '3' };
 // 지상이 아닌 지점은 그 층 바닥에서 이 거리 안에서만 옮긴다. 더 멀면 실외(높이 때문에 층이 잘못 잡힌 점)로 보고 지상에 둔다.
 // 잠긴 방(통과 불가) 안의 지점과 지도에 바닥이 덜 그려진 지하 지점이 3.5~6 m 떨어져 있어 지상 보정 반경과 같은 10 m로 둔다.
 export const FLOOR_SNAP_RADIUS_M = 10;

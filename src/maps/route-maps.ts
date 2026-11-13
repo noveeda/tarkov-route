@@ -1,3 +1,4 @@
+import type { Floor } from '../data/types.ts';
 import type { MapProjection } from '../engine/coords.ts';
 import { CUSTOMS } from './customs.ts';
 import type { Landmark } from './shoreline-resort.ts';
@@ -28,6 +29,8 @@ export type RouteMap = {
   exitUnconditional: ReadonlySet<string>;
   exitExcluded: ReadonlySet<string>;
   exitRequirements: Record<string, string>;
+  // 원본이 모든 탈출구에 붙여 둔 스위치 id처럼 조건으로 보지 않을 스위치.
+  exitIgnoredSwitches: ReadonlySet<string>;
   // 맵 이동 조건. 키는 이동할 맵의 normalizedName.
   transitConditions: Record<string, string>;
   // 맵 이동 이름을 겹화살표 왼쪽에 둘 트랜짓 id.
@@ -37,6 +40,8 @@ export type RouteMap = {
   labels: MapLabel[];
   // 줌을 줄이면 미션 마커를 합치는 랜드마크. 없으면 합치지 않는다.
   landmarks: Landmark[];
+  // 게임 좌표(높이 y 포함)의 층.
+  floorOf: (p: { x: number; y: number; z: number }) => Floor;
   spawnClusterMeters: number; // PMC 스폰을 이 거리 안끼리 한 지점으로 묶는다
   hasFloors: boolean; // 층 격자(쇼어라인 리조트)가 있는가
 };

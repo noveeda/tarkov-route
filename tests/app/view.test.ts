@@ -500,6 +500,15 @@ describe('영역 미션', () => {
     expect(stopPlaceText(point, { floor: '2층' }, p.approx)).toBe('2층');
     expect(stopPlaceText(undefined, { floor: '2층' }, true)).toBe('2층 · 근사 위치');
   });
+
+  it('층 격자가 없는 맵(커스텀)은 지상이 아닌 정류장에 "건물 층은 대략"을 붙인다', () => {
+    expect(stopPlaceText(point, { floor: '2층' }, false, true)).toBe('2층 · 건물 층은 대략');
+    expect(stopPlaceText(point, { floor: '지하' }, true, true)).toBe('지하 · 건물 층은 대략 · 근사 위치');
+    expect(stopPlaceText(point, { floor: '지상' }, false, true)).toBe('지상');
+    expect(stopPlaceText(area, { floor: '2층' }, false, true)).toBe('영역 진입');
+    expect(buildIndex(data, null, true).roughFloors).toBe(true);
+    expect(buildIndex(data).roughFloors).toBe(false);
+  });
   it('루트 전에는 선택한 퀘스트의 남은 영역, 루트 뒤에는 루트에 든 영역', () => {
     expect(areasToShow(data, null, ['t1'], []).map((a) => a.objectiveId)).toEqual(['ar']);
     expect(areasToShow(data, null, ['t1', 't2'], ['ar']).map((a) => a.objectiveId)).toEqual(['oa']);

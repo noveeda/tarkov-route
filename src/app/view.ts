@@ -14,10 +14,12 @@ export type DataIndex = {
   stairs: StairInfo[]; // 층 격자가 있는 맵(floors.json)의 계단. 없으면 빈 배열
   entrances: EntranceInfo[]; // 리조트 1층 출입구(floors.json). 없으면 빈 배열
   wallStatus: FloorsMeta['walls'] | null; // 층별 벽 확인 상태. 층 격자가 없으면 null
+  roughFloors: boolean; // 건물 층을 지상으로 계산하는 맵(층 격자 없음, 커스텀). 정류장에 "건물 층은 대략"을 붙인다
 };
 
-export function buildIndex(data: MapData, floors: FloorsMeta | null = null): DataIndex {
+export function buildIndex(data: MapData, floors: FloorsMeta | null = null, roughFloors = false): DataIndex {
   return {
+    roughFloors,
     stairs: floors ? stairInfos(floors) : [],
     entrances: floors?.entrances ?? [],
     wallStatus: floors?.walls ?? null,
@@ -48,13 +50,17 @@ export function questMetaText(q: Quest): string {
 
 export const stopNumber = (i: number) => String(i + 1).padStart(2, '0');
 
-export function floorText(floor: string, approx: boolean): string {
-  return approx ? `${floor} · 근사 위치` : floor;
+// rough: 건물 층을 지상으로 계산하는 맵. 지상이 아닌 층에 "건물 층은 대략"을 붙인다.
+export function floorText(floor: string, approx: boolean, rough = false): string {
+  const parts = [floor];
+  if (rough && floor !== '지상') parts.push('건물 층은 대략');
+  if (approx) parts.push('근사 위치');
+  return parts.join(' · ');
 }
 
 // 정류장 행·다음 미션 띠의 위치 글자. 영역 미션은 경계 진입점이므로 층 대신 "영역 진입".
-export function stopPlaceText(o: Pick<Objective, 'area'> | undefined, poi: Pick<Poi, 'floor'>, approx: boolean): string {
-  return o?.area ? '영역 진입' : floorText(poi.floor, approx);
+export function stopPlaceText(o: Pick<Objective, 'area'> | undefined, poi: Pick<Poi, 'floor'>, approx: boolean, rough = false): string {
+  return o?.area ? '영역 진입' : floorText(poi.floor, approx, rough);
 }
 
 // 지도에 그릴 영역 미션 경계. 루트 전에는 선택한 퀘스트의 아직 안 한 영역 미션, 루트 뒤에는 루트 정류장에 든 영역 미션.

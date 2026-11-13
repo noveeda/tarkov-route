@@ -5,7 +5,8 @@ import { FLOOR_LABEL, FLOOR_ORDER } from '../maps/shoreline-resort.ts';
 
 // 지도 층 전환(층 버튼·자동 전환)의 순수 도우미.
 
-export const FLOOR_OF: Record<Floor, FloorKey> = { 지상: '1', 지하: 'U', '2층': '2', '3층': '3' };
+// 4층은 층 격자가 없는 커스텀에만 있어 층 버튼에 쓰이지 않는다. 가장 높은 층 키로 둔다.
+export const FLOOR_OF: Record<Floor, FloorKey> = { 지상: '1', 지하: 'U', '2층': '2', '3층': '3', '4층': '3' };
 
 // 다른 층 마커의 불투명도.
 export const DIM_OPACITY = 0.35;

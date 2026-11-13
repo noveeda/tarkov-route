@@ -116,25 +116,6 @@ export function translator(ko: Dict, en: Dict) {
 // 통행료로 내는 화폐. 금액으로 적는다("20,000 루블").
 const CURRENCY_IDS = new Set(['5449016a4bdc2d6f028b456f', '5696686a4bdc2da3298b456a', '569668774bdc2da2298b4568']);
 
-// tarkov-dev src/data/maps.json의 쇼어라인 Underground 레이어 bounds. 두 모서리 [x, z]로 정한 축 정렬 사각형이다.
-const UNDERGROUND_BOUNDS: [[number, number], [number, number]][] = [
-  [[-137, -68], [-237, -104]], // 리조트 서관
-  [[-234, -134], [-268, -163]], // 관리동
-];
-
-function inUnderground(x: number, z: number): boolean {
-  return UNDERGROUND_BOUNDS.some(([[x1, z1], [x2, z2]]) =>
-    x >= Math.min(x1, x2) && x <= Math.max(x1, x2) && z >= Math.min(z1, z2) && z <= Math.max(z1, z2));
-}
-
-// tarkov-dev maps.json의 쇼어라인 층 레이어 높이값과 범위.
-function floorOf({ x, y, z }: Vec3): Floor {
-  if (y >= 2) return '3층';
-  if (y >= -1) return '2층';
-  if (y <= -5 && inUnderground(x, z)) return '지하';
-  return '지상';
-}
-
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
@@ -164,7 +145,7 @@ export function clusterPoints(points: Vec3[], meters: number): number[][] {
 }
 
 // 가장 많은 층. 같으면 먼저 나온 멤버의 층.
-function majorityFloor(positions: Vec3[]): Floor {
+function majorityFloor(positions: Vec3[], floorOf: (p: Vec3) => Floor): Floor {
   const counts = new Map<Floor, number>();
   for (const p of positions) counts.set(floorOf(p), (counts.get(floorOf(p)) ?? 0) + 1);
   let best = floorOf(positions[0]);
@@ -228,13 +209,19 @@ function candidatePositions(o: RawObjective, mapId: string): { zoneId?: string; 
   return out;
 }
 
+// 조건으로 볼 스위치. 맵 설정의 exitIgnoredSwitches(원본이 모든 탈출구에 붙여 둔 스위치)는 뺀다.
+// 원본의 switches 항목은 스위치 id 문자열이다.
+function realSwitches(e: RawExtract, route: RouteMap): unknown[] {
+  return e.switches.filter((s) => !(typeof s === 'string' && route.exitIgnoredSwitches.has(s)));
+}
+
 // 기본 후보로 쓸 수 없는 탈출구의 이유들. 빈 배열이면 조건 없는 탈출구다.
 // 조건 표(exitRequirements)에 있는 탈출구는 표의 문구만 쓴다.
-function exitConditionReasons(e: RawExtract, itemName: (id: string) => string, requirements: Record<string, string>): string[] {
-  const curated = requirements[e.name];
+function exitConditionReasons(e: RawExtract, itemName: (id: string) => string, route: RouteMap): string[] {
+  const curated = route.exitRequirements[e.name];
   if (curated) return [curated];
   const reasons: string[] = [];
-  if (e.switches.length > 0) reasons.push('스위치 필요');
+  if (realSwitches(e, route).length > 0) reasons.push('스위치 필요');
   if (e.transferItem) {
     const { item, count } = e.transferItem;
     const name = itemName(item);
@@ -284,7 +271,7 @@ export function curatedTableMismatches(raw: RawBundle, route: RouteMap = SHORELI
   for (const e of map.extracts) {
     if (e.faction !== 'pmc' && e.faction !== 'shared') continue;
     if (!tables.some((table) => table.has(e.name))) problems.push(`표에 없는 탈출구: ${e.name}`);
-    if (route.exitUnconditional.has(e.name) && (e.switches.length > 0 || e.transferItem)) {
+    if (route.exitUnconditional.has(e.name) && (realSwitches(e, route).length > 0 || e.transferItem)) {
       problems.push(`조건 없는 탈출구에 원본 조건(스위치·통행료)이 생김: ${e.name}`);
     }
   }
@@ -307,6 +294,7 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
   const route = options.map ?? SHORELINE_ROUTE_MAP;
   const cfg = route.config;
   const map = findMap(raw, route.id);
+  const floorOf = route.floorOf;
 
   const tTask = translator(raw.tasks_ko, raw.tasks_en);
   const tMap = translator(raw.maps_ko, raw.maps_en);
@@ -340,7 +328,7 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
     .sort((a, b) => a.svg.sy - b.svg.sy || a.svg.sx - b.svg.sx)
     .forEach(({ positions, centroid }, i) =>
       addPoi('spawn', centroid, `스폰 ${i + 1}`, {
-        floor: majorityFloor(positions),
+        floor: majorityFloor(positions, floorOf),
         members: positions.length,
         memberPoints: positions.map((p) => {
           const { sx, sy } = gameToSvg(cfg, p.x, p.z);
@@ -428,7 +416,7 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
   for (const e of map.extracts) {
     if (e.faction !== 'pmc' && e.faction !== 'shared') continue;
     if (route.exitExcluded.has(e.name)) continue;
-    const reasons = exitConditionReasons(e, itemName, route.exitRequirements);
+    const reasons = exitConditionReasons(e, itemName, route);
     addPoi('exit', e.position, tMap(e.name), {
       conditional: reasons.length > 0,
       exitKey: e.name,

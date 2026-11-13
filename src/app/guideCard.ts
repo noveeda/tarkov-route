@@ -29,7 +29,7 @@ export function cardContent(
   return {
     title: (o && index.quests.get(o.taskId)?.name) ?? '',
     missionKo: o?.description ?? '',
-    floor: o?.area ? '영역 안에서 수행' : poi ? floorText(poi.floor, atStop && stop.approx) : '',
+    floor: o?.area ? '영역 안에서 수행' : poi ? floorText(poi.floor, atStop && stop.approx, index.roughFloors) : '',
     stopNo: atStop ? stopIdx + 1 : null,
     images,
     exact: images.length === 0 || (match?.exact ?? true),

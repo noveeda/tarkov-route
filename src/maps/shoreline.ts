@@ -1,3 +1,4 @@
+import type { Floor } from '../data/types.ts';
 import type { LayerRule, MapConfig, MapLabel, RouteMap } from './route-maps.ts';
 import { SHORELINE_LANDMARKS } from './shoreline-resort.ts';
 
@@ -107,6 +108,25 @@ export const SHORELINE_LABELS: MapLabel[] = [
   { x: -252, z: -146, text: '본관', kind: 'sub' },
 ];
 
+// tarkov-dev src/data/maps.json의 쇼어라인 Underground 레이어 bounds. 두 모서리 [x, z]로 정한 축 정렬 사각형이다.
+const UNDERGROUND_BOUNDS: [[number, number], [number, number]][] = [
+  [[-137, -68], [-237, -104]], // 리조트 서관
+  [[-234, -134], [-268, -163]], // 관리동
+];
+
+function inUnderground(x: number, z: number): boolean {
+  return UNDERGROUND_BOUNDS.some(([[x1, z1], [x2, z2]]) =>
+    x >= Math.min(x1, x2) && x <= Math.max(x1, x2) && z >= Math.min(z1, z2) && z <= Math.max(z1, z2));
+}
+
+// tarkov-dev maps.json의 쇼어라인 층 레이어 높이값과 범위.
+export function shorelineFloorOf({ x, y, z }: { x: number; y: number; z: number }): Floor {
+  if (y >= 2) return '3층';
+  if (y >= -1) return '2층';
+  if (y <= -5 && inUnderground(x, z)) return '지하';
+  return '지상';
+}
+
 // 쇼어라인의 PMC 스폰은 한 장소에 5개씩 몰려 있다(무리 지름 최대 19m). 20m 안끼리 이어 한 지점으로 합친다.
 export const SHORELINE_ROUTE_MAP: RouteMap = {
   id: 'shoreline',
@@ -116,11 +136,13 @@ export const SHORELINE_ROUTE_MAP: RouteMap = {
   exitUnconditional: SHORELINE_EXIT_UNCONDITIONAL,
   exitExcluded: SHORELINE_EXIT_EXCLUDED,
   exitRequirements: SHORELINE_EXIT_REQUIREMENTS,
+  exitIgnoredSwitches: new Set(),
   transitConditions: SHORELINE_TRANSIT_CONDITIONS,
   transitLabelLeft: SHORELINE_TRANSIT_LABEL_LEFT,
   questExcluded: SHORELINE_QUEST_EXCLUDED,
   labels: SHORELINE_LABELS,
   landmarks: SHORELINE_LANDMARKS,
+  floorOf: shorelineFloorOf,
   spawnClusterMeters: 20,
   hasFloors: true,
 };
