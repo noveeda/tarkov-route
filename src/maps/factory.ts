@@ -20,6 +20,9 @@ export const FACTORY_CONFIG: MapConfig = {
 
 // 칸 크기(m). 방 사이 벽은 0.2 m 선과 바닥 그림의 좁은 틈이라 1 m 칸에서는 사라져 실내가 모두 이어진다.
 export const FACTORY_CELL_SIZE = 0.25;
+// 0.15~0.25 m 바닥 틈 벽은 0.25 m 칸 경계에 걸치면 그래도 사라진다(검토 I1). 칸을 4×4(0.0625 m)로 잘게 렌더해,
+// 바닥은 칸 전체가 덮여야, 벽·장애물은 일부만 걸쳐도 칠한다.
+export const FACTORY_SUPERSAMPLE = 4;
 
 // 뒤에 오는 규칙이 앞의 규칙을 덮어쓴다. 어떤 규칙에도 칠해지지 않은 칸은 0(통과 불가).
 // 레이어는 Factory.svg의 Ground_Floor 안. 바닥(Floor) 밖과 바닥 그림의 틈(방 사이 벽)은 칠하지 않아 0이다.
@@ -88,6 +91,7 @@ export const FACTORY: RouteMap = {
   rawSvg: 'data/raw/Factory.svg',
   paintOrder: FACTORY_PAINT_ORDER,
   cellSize: FACTORY_CELL_SIZE,
+  supersample: FACTORY_SUPERSAMPLE,
   exitUnconditional: FACTORY_EXIT_UNCONDITIONAL,
   exitExcluded: FACTORY_EXIT_EXCLUDED,
   exitRequirements: FACTORY_EXIT_REQUIREMENTS,

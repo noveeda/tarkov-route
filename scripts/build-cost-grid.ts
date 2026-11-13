@@ -231,11 +231,15 @@ function layerSvg(
   return new XMLBuilder(XML_OPTIONS).build([element('svg', svgAttrs, layers)]);
 }
 
+// supersample: 칸 하나를 supersample×supersample 화소로 잘게 렌더해 칠할지 정한다. 통과 규칙(cost > 0)은 칸의 화소가
+// 모두 덮여야, 막힘 규칙(cost 0)은 하나만 덮여도 칠한다. 칸보다 얇은 벽 틈·장애물이 칸 정렬에 따라 사라지지 않게 한다.
+// 1이면 화소 하나 = 칸 하나라 지금까지와 같다.
 export function buildCostGrid(
   svgText: string,
   viewBox: { width: number; height: number },
   rules: LayerRule[],
   cellSize: number,
+  supersample = 1,
 ): CostGrid {
   const parsed = new XMLParser(XML_OPTIONS).parse(svgText) as XmlNode[];
   const doc = expandUses(parsed, collectIds(parsed, new Map()));
@@ -246,19 +250,39 @@ export function buildCostGrid(
   const width = Math.ceil(viewBox.width / cellSize);
   const height = Math.ceil(viewBox.height / cellSize);
   const costs = new Uint8Array(width * height); // 칠해지지 않은 칸은 0
+  const k = supersample;
 
   // 칠하기 순서대로 덮어쓴다.
   for (const rule of rules) {
     const image = new Resvg(layerSvg(root, sheet, viewBox, rule), {
-      fitTo: { mode: 'width', value: width },
+      fitTo: { mode: 'width', value: width * k },
       font: { loadSystemFonts: false },
     }).render();
-    if (image.width !== width || image.height !== height) {
-      throw new Error(`렌더링 크기 ${image.width}×${image.height}, 기대값 ${width}×${height}`);
+    // 높이는 resvg가 비율로 반올림한다. 잘게 렌더하면 칸 경계와 화소 줄이 한두 줄 어긋날 수 있어 모자란 줄만 막는다.
+    if (image.width !== width * k || (k === 1 ? image.height !== height : image.height < height * k - k)) {
+      throw new Error(`렌더링 크기 ${image.width}×${image.height}, 기대값 ${width * k}×${height * k}`);
     }
     const pixels = image.pixels;
-    for (let i = 0; i < costs.length; i++) {
-      if (pixels[i * 4 + 3] >= 128) costs[i] = rule.cost;
+    if (k === 1) {
+      for (let i = 0; i < costs.length; i++) {
+        if (pixels[i * 4 + 3] >= 128) costs[i] = rule.cost;
+      }
+      continue;
+    }
+    const passable = rule.cost > 0;
+    for (let r = 0; r < height; r++) {
+      const y1 = Math.min((r + 1) * k, image.height);
+      for (let c = 0; c < width; c++) {
+        let covered = 0;
+        let total = 0;
+        for (let y = r * k; y < y1; y++) {
+          for (let x = c * k; x < (c + 1) * k; x++) {
+            total++;
+            if (pixels[(y * image.width + x) * 4 + 3] >= 128) covered++;
+          }
+        }
+        if (passable ? total > 0 && covered === total : covered > 0) costs[r * width + c] = rule.cost;
+      }
     }
   }
   return { width, height, cellSize, costs };
@@ -281,7 +305,7 @@ async function main(): Promise<void> {
     writeFileSync(RAW_PATH, await res.text());
   }
 
-  const ground = buildCostGrid(readFileSync(RAW_PATH, 'utf8'), map.config.viewBox, map.paintOrder, map.cellSize ?? CELL_SIZE);
+  const ground = buildCostGrid(readFileSync(RAW_PATH, 'utf8'), map.config.viewBox, map.paintOrder, map.cellSize ?? CELL_SIZE, map.supersample ?? 1);
   // 리조트 1층 벽·문은 지상 격자에 굽는다(자동 반영했거나 사용자가 확인한 경우만).
   const grid = map.hasFloors ? bakeApplied(ground, 0, 0, parseWalls(readFileSync(RESORT_WALLS_PATH, 'utf8')), '1') : ground;
   const meta: CostGridMeta = {

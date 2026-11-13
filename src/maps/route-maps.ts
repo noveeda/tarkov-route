@@ -28,6 +28,7 @@ export type RouteMap = {
   // 뒤에 오는 규칙이 앞의 규칙을 덮어쓴다. 어떤 규칙에도 칠해지지 않은 칸은 0(통과 불가).
   paintOrder: LayerRule[];
   cellSize?: number; // 비용 격자 칸 크기(m). 없으면 1
+  supersample?: number; // 칸 하나를 n×n 화소로 잘게 렌더해 칠한다(buildCostGrid). 없으면 1
   // 탈출구 조건 표. 키는 탈출구 원본 name. 원본의 PMC 탈출구는 셋 중 하나에 있어야 한다(build:quests가 확인).
   exitUnconditional: ReadonlySet<string>;
   exitExcluded: ReadonlySet<string>;

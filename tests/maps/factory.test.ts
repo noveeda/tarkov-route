@@ -33,7 +33,7 @@ test('팩토리는 루트를 짤 수 있는 맵이다', () => {
 
 test('팩토리 설정(칠하기 순서, 칸 크기, 탈출구·맵 이동 표, 지명, 층 판정, 스폰 묶음 반경)은 기준 그대로', () => {
   // 일부러 바꿨다면 생성물을 확인하고 이 해시를 고친다.
-  expect(sha(JSON.stringify(canon(FACTORY)))).toBe('2f37ba2c4bafeee8');
+  expect(sha(JSON.stringify(canon(FACTORY)))).toBe('64b3ff28378e58ae');
 });
 
 test('층은 tarkov.dev 팩토리 층 높이로 정한다(사각형 없음)', () => {
@@ -83,7 +83,7 @@ describe.skipIf(!existsSync(`${RAW_DIR}/maps.json`) || !existsSync(RAW_SVG))('�
   let comp: Components;
   const raw = existsSync(`${RAW_DIR}/maps.json`) ? readBundle(RAW_DIR) : undefined;
   beforeAll(() => {
-    grid = buildCostGrid(readFileSync(RAW_SVG, 'utf8'), FACTORY.config.viewBox, FACTORY.paintOrder, FACTORY.cellSize!);
+    grid = buildCostGrid(readFileSync(RAW_SVG, 'utf8'), FACTORY.config.viewBox, FACTORY.paintOrder, FACTORY.cellSize!, FACTORY.supersample);
     comp = walkableComponents(grid);
   }, 60_000);
   const cs = () => grid.cellSize;
@@ -162,6 +162,17 @@ describe.skipIf(!existsSync(`${RAW_DIR}/maps.json`) || !existsSync(RAW_SVG))('�
   test('마당 ↔ 사무실(S8 방)은 서쪽 벽(x≈23)의 창문(y≈61.3, 폭 1 m)으로 곧장 건넌다', () => {
     // 원본 (21, 61.3)은 마당, (25, 61.3)은 사무실. 직선 4 m.
     expect(walk(plane(21, 61.3), plane(25, 61.3))).toBeLessThan(5);
+  });
+
+  // 바닥 그림의 0.15~0.25 m 틈으로만 그린 벽. 칸 경계에 걸치면 0.25 m 칸에서도 사라졌다(검토 I1). 평면 m, 벽 양쪽 0.8 m.
+  test.each([
+    ['사무실 남쪽 벽(창문으로 들어간 방)', [30.3, 65.5], [30.3, 67.1]],
+    ['스폰 5 방 서쪽 벽', [97.5, 42.8], [99.1, 42.8]],
+    ['큰 홀 동쪽 벽', [103.6, 84], [105.2, 84]],
+  ] as const)('얇은 벽이 남는다: %s', (_name, a, b) => {
+    const d = walk([a[0], a[1]], [b[0], b[1]]);
+    expect(d).toBeGreaterThan(3);
+    expect(d).toBeLessThan(60); // 두 점 모두 바닥이고 이어져 있다
   });
 
   test('PMC 스폰 85개는 모두 30 m 안에서 큰 연결 지역에 닿는다', () => {
