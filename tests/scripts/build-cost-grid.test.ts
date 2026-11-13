@@ -63,6 +63,19 @@ test('SVG viewBox와 다른 크기면 가로·세로 따로 늘여 칠한다', (
   expect(costAt(g, 10, 0)).toBe(0);
 });
 
+// outside 규칙은 레이어 밖 칸을 칠한다(우드: 지도 바탕 밖으로 나간 길을 막는다).
+test('outside 규칙은 레이어가 덮지 않은 칸만 칠한다', () => {
+  const svg2 = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><g id="Base"><rect x="0" y="0" width="6" height="10"/></g><g id="Road"><rect x="0" y="4" width="10" height="2"/></g></svg>';
+  const g = buildCostGrid(svg2, { width: 10, height: 10 }, [
+    { ids: ['Base'], cost: 15 },
+    { ids: ['Road'], cost: 10 },
+    { ids: ['Base'], cost: 0, outside: true },
+  ], 1);
+  expect(costAt(g, 2, 2)).toBe(15);
+  expect(costAt(g, 2, 4)).toBe(10); // 바탕 안의 길
+  expect(costAt(g, 8, 4)).toBe(0); // 바탕 밖으로 나간 길
+});
+
 // 커스텀 실데이터(data/raw는 저장소에 없다. 없으면 건너뛴다).
 const CUSTOMS_RAW = 'data/raw/Customs.svg';
 const MAPS_JSON = 'data/raw/json/maps.json';

@@ -255,7 +255,7 @@ export function buildCostGrid(
     }
     const pixels = image.pixels;
     for (let i = 0; i < costs.length; i++) {
-      if (pixels[i * 4 + 3] >= 128) costs[i] = rule.cost;
+      if (pixels[i * 4 + 3] >= 128 !== Boolean(rule.outside)) costs[i] = rule.cost;
     }
   }
   return { width, height, cellSize, costs };
