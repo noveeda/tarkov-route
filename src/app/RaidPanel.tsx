@@ -1,7 +1,8 @@
 import type { Kit } from '../engine/questRoute.ts';
 import type { AppState } from './state.ts';
 import { roughLegText, stopStairText } from './floorView.ts';
-import { kitSections, nextLegMeters, questCompletion, stopNumber, stopPlaceText, type DataIndex } from './view.ts';
+import { ConditionalExitList } from './RouteList.tsx';
+import { conditionalOnlyExits, kitSections, nextLegMeters, questCompletion, stopNumber, stopPlaceText, type DataIndex } from './view.ts';
 
 type Props = {
   index: DataIndex;
@@ -60,15 +61,20 @@ export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
   const exit = route.exitPoiId !== null ? index.pois.get(route.exitPoiId) : undefined;
   // 퀘스트가 지정해서 고른 조건부 탈출구라면 그 조건을 알려 준다.
   const exitNote = exit?.conditional && exit.conditionReason ? `탈출 조건: ${exit.conditionReason}` : null;
+  // 맵의 탈출구가 모두 조건부라 탈출구를 고르지 않았으면 탈출구별 조건을 보여 준다.
+  const condExits = conditionalOnlyExits(index.pois.values(), route.exitPoiId);
 
   if (nextIdx === null) {
     return (
       <section className="next">
         <h4>다음</h4>
-        <div className="next-title">{exit ? `EX 탈출: ${exit.label}` : '탈출구 없음'}</div>
+        <div className="next-title">
+          {exit ? `EX 탈출: ${exit.label}` : condExits.length > 0 ? 'EX 조건부 탈출구만 있음' : '탈출구 없음'}
+        </div>
         {exit && <div className="next-sub">{exit.floor}</div>}
         {distance && <div className="next-dist">{distance}</div>}
         {exitNote && <div className="next-sub exit-note">{exitNote}</div>}
+        <ConditionalExitList exits={condExits} />
       </section>
     );
   }
@@ -98,6 +104,12 @@ export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
         <div className="next-sub">
           탈출: {exit.label}
           {exitNote && <span className="exit-note"> · {exitNote}</span>}
+        </div>
+      )}
+      {condExits.length > 0 && (
+        <div className="next-sub">
+          탈출: 조건부 탈출구만 있음
+          <ConditionalExitList exits={condExits} />
         </div>
       )}
     </section>
