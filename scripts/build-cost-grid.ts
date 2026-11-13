@@ -215,6 +215,9 @@ function layerSvg(
     }
     return wrapped;
   });
+  for (const [x, y, w, h] of rule.rects ?? []) {
+    layers.push(element('rect', { '@_x': String(x), '@_y': String(y), '@_width': String(w), '@_height': String(h), '@_style': 'fill:#000' }, []));
+  }
   // 원본 viewBox가 평면 크기와 다르면(커스텀) 지도 그림처럼 가로·세로를 따로 늘여 평면을 채운다.
   const stretch = stretchTransform(attrsOf(root)['@_viewBox'], viewBox);
   if (stretch) layers = [element('g', { '@_transform': stretch }, layers)];
@@ -278,7 +281,7 @@ async function main(): Promise<void> {
     writeFileSync(RAW_PATH, await res.text());
   }
 
-  const ground = buildCostGrid(readFileSync(RAW_PATH, 'utf8'), map.config.viewBox, map.paintOrder, CELL_SIZE);
+  const ground = buildCostGrid(readFileSync(RAW_PATH, 'utf8'), map.config.viewBox, map.paintOrder, map.cellSize ?? CELL_SIZE);
   // 리조트 1층 벽·문은 지상 격자에 굽는다(자동 반영했거나 사용자가 확인한 경우만).
   const grid = map.hasFloors ? bakeApplied(ground, 0, 0, parseWalls(readFileSync(RESORT_WALLS_PATH, 'utf8')), '1') : ground;
   const meta: CostGridMeta = {

@@ -1,6 +1,7 @@
 import type { Floor } from '../data/types.ts';
 import type { MapProjection } from '../engine/coords.ts';
 import { CUSTOMS } from './customs.ts';
+import { FACTORY } from './factory.ts';
 import type { Landmark } from './shoreline-resort.ts';
 import { SHORELINE_ROUTE_MAP } from './shoreline.ts';
 
@@ -14,7 +15,8 @@ export type MapConfig = MapProjection & {
 };
 
 // cost: 0 = 통과 불가, 10 = 보통, 15 = 숲, 20 = 건물
-export type LayerRule = { ids: string[]; cost: 0 | 10 | 15 | 20; strokeWidth?: number };
+// rects: 원본 SVG 좌표의 사각형 [x, y, 너비, 높이]도 같은 비용으로 칠한다(그림에 없는 통로를 잇는 데 쓴다).
+export type LayerRule = { ids: string[]; cost: 0 | 10 | 15 | 20; strokeWidth?: number; rects?: Array<[number, number, number, number]> };
 
 // 지도 지명 라벨. 위치는 게임 x, z. kind: major = 큰 지역, area = 일반 지역, sub = 건물.
 export type MapLabel = { x: number; z: number; text: string; kind: 'major' | 'area' | 'sub' };
@@ -25,6 +27,7 @@ export type RouteMap = {
   rawSvg: string; // 비용 격자를 만드는 원본 SVG(data/raw/…)
   // 뒤에 오는 규칙이 앞의 규칙을 덮어쓴다. 어떤 규칙에도 칠해지지 않은 칸은 0(통과 불가).
   paintOrder: LayerRule[];
+  cellSize?: number; // 비용 격자 칸 크기(m). 없으면 1
   // 탈출구 조건 표. 키는 탈출구 원본 name. 원본의 PMC 탈출구는 셋 중 하나에 있어야 한다(build:quests가 확인).
   exitUnconditional: ReadonlySet<string>;
   exitExcluded: ReadonlySet<string>;
@@ -49,6 +52,7 @@ export type RouteMap = {
 export const ROUTE_MAPS: Record<string, RouteMap> = {
   shoreline: SHORELINE_ROUTE_MAP,
   customs: CUSTOMS,
+  factory: FACTORY,
 };
 
 // 맵 데이터 폴더. 앱은 BASE_URL을, 스크립트는 'public/'을 앞에 붙인다.
