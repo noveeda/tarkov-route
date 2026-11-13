@@ -129,6 +129,15 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('�
     expect(largest / open).toBeGreaterThanOrEqual(0.9);
   });
 
+  test('가장 큰 연결 지역은 모두 Terrains(지도 경계) 안이다 — 경계 밖 도로·철길과 이어지지 않는다', () => {
+    const terrain = buildCostGrid(readFileSync(RAW_SVG, 'utf8'), RESERVE.config.viewBox, [{ ids: ['Terrains'], cost: 10 }], 1);
+    let outside = 0;
+    for (let i = 0; i < grid.costs.length; i++) {
+      if (grid.costs[i] > 0 && comp.labels[i] === comp.largest && terrain.costs[i] === 0) outside++;
+    }
+    expect(outside).toBe(0);
+  }, 60_000);
+
   test('PMC 스폰은 모두 30m 안에서 큰 연결 지역에 닿는다', () => {
     const spawns = rawMap.spawns.filter((s) => (s.sides.includes('pmc') || s.sides.includes('all')) && s.categories.includes('player'));
     expect(spawns.length).toBe(79);

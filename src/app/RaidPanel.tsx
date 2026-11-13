@@ -106,12 +106,8 @@ export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
           {exitNote && <span className="exit-note"> · {exitNote}</span>}
         </div>
       )}
-      {condExits.length > 0 && (
-        <div className="next-sub">
-          탈출: 조건부 탈출구만 있음
-          <ConditionalExitList exits={condExits} />
-        </div>
-      )}
+      {/* 정류장이 남은 동안은 한 줄만 둔다(세로 띠가 지도를 가리지 않게). 조건 목록은 루트 끝과 루트 목록 EX 행에서 보인다. */}
+      {condExits.length > 0 && <div className="next-sub">탈출: 조건부 탈출구만 있음</div>}
     </section>
   );
 }
