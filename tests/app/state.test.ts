@@ -15,6 +15,7 @@ import type { QuestRoute } from '../../src/engine/questRoute';
 const KEY = 'tarkov-route.v1.shoreline.state';
 const LEGACY_KEY = 'tarkov-route.v1.state';
 const CUSTOMS_KEY = 'tarkov-route.v1.customs.state';
+const PROGRESS_KEY = 'tarkov-route.v1.progress';
 
 function state(over: Partial<AppState> = {}): AppState {
   return {
@@ -275,18 +276,17 @@ describe('doneInRaid', () => {
 });
 
 describe('saveState / loadState', () => {
-  test('저장: 선택·스폰·완료 목표·완료 퀘스트·계산 기준만 정해진 키에 JSON으로 저장한다', () => {
+  test('저장: 선택·스폰·계산 기준은 맵 키에, 완료 목표·완료 퀘스트는 진행 키에 JSON으로 저장한다', () => {
     const storage = memStorage();
     saveState(storage, 'shoreline', { ...inRaid, completedTaskIds: ['t3'], pendingRequestId: 5, search: '해안' });
-    expect([...storage.data.keys()]).toEqual([KEY]);
+    expect([...storage.data.keys()]).toEqual([KEY, PROGRESS_KEY]);
     expect(JSON.parse(storage.data.get(KEY)!)).toEqual({
       selectedTaskIds: ['t1'],
       spawnPoiId: 3,
-      doneObjectiveIds: ['o1'],
-      completedTaskIds: ['t3'],
       plannedTaskIds: ['t1'],
       plannedDoneIds: [],
     });
+    expect(JSON.parse(storage.data.get(PROGRESS_KEY)!)).toEqual({ doneObjectiveIds: ['o1'], completedTaskIds: ['t3'] });
   });
 
   test('저장: 저장소가 없거나 예외를 던져도 조용히 넘어간다', () => {
@@ -332,16 +332,24 @@ describe('saveState / loadState', () => {
     expect(restored.doneObjectiveIds).toEqual(['o3', 'o1']);
   });
 
-  test('복원: 사라진 퀘스트·목표·스폰 id는 조용히 버린다', () => {
-    const saved = {
-      selectedTaskIds: ['t1', 'gone'],
-      spawnPoiId: 77,
-      doneObjectiveIds: ['o1', 'gone-obj'],
-      completedTaskIds: ['old', 't2'],
-    };
-    expect(load(memStorage(JSON.stringify(saved)))).toEqual(
-      state({ selectedTaskIds: ['t1'], spawnPoiId: null, doneObjectiveIds: ['o1'], completedTaskIds: ['t2'] }),
+  test('복원: 사라진 퀘스트·스폰 id는 조용히 버리고, 진행 기록은 그대로 둔다(다른 맵의 id일 수 있다)', () => {
+    const saved = { selectedTaskIds: ['t1', 'gone'], spawnPoiId: 77 };
+    const storage = memStorage(JSON.stringify(saved));
+    storage.data.set(PROGRESS_KEY, JSON.stringify({ doneObjectiveIds: ['o1', 'other-obj'], completedTaskIds: ['other', 't2'] }));
+    expect(load(storage)).toEqual(
+      state({ selectedTaskIds: ['t1'], spawnPoiId: null, doneObjectiveIds: ['o1', 'other-obj'], completedTaskIds: ['other', 't2'] }),
     );
+  });
+
+  test.each([
+    ['깨진 JSON', '{"doneObjectiveIds": ['],
+    ['배열', '[]'],
+    ['완료 목표 없음', JSON.stringify({ completedTaskIds: [] })],
+    ['완료 퀘스트에 숫자', JSON.stringify({ doneObjectiveIds: [], completedTaskIds: ['t1', 5] })],
+  ])('복원: 진행 기록 형식이 다르면(%s) 진행은 비우고 선택은 살린다', (_name, raw) => {
+    const storage = memStorage(JSON.stringify({ selectedTaskIds: ['t1'], spawnPoiId: null }));
+    storage.data.set(PROGRESS_KEY, raw);
+    expect(load(storage)).toEqual(state({ selectedTaskIds: ['t1'] }));
   });
 
   const saved = (over: Record<string, unknown>) =>
@@ -369,13 +377,11 @@ describe('saveState / loadState', () => {
     ['기준 퀘스트가 비어 있음', { plannedTaskIds: [] }],
     ['기준 완료 목표가 없음', { plannedDoneIds: null }],
   ])('복원: 쓸 수 있는 계산 기준이 없으면(%s) 스폰을 풀고 나머지는 살린다', (_name, over) => {
-    expect(load(memStorage(saved(over)))).toEqual(state({ selectedTaskIds: ['t1'], doneObjectiveIds: ['o1'] }));
+    expect(load(memStorage(saved(over)))).toEqual(state({ selectedTaskIds: ['t1'] }));
   });
 
   test('복원: 스폰이 사라졌으면 계산 기준도 버린다', () => {
-    expect(load(memStorage(saved({ spawnPoiId: 77 })))).toEqual(
-      state({ selectedTaskIds: ['t1'], doneObjectiveIds: ['o1'] }),
-    );
+    expect(load(memStorage(saved({ spawnPoiId: 77 })))).toEqual(state({ selectedTaskIds: ['t1'] }));
   });
 
   test('복원: 깨진 JSON이면 빈 상태', () => {
@@ -390,7 +396,7 @@ describe('saveState / loadState', () => {
     ['선택에 숫자', JSON.stringify({ selectedTaskIds: ['t1', 5], spawnPoiId: null, doneObjectiveIds: [], completedTaskIds: [] })],
     ['스폰이 문자열', JSON.stringify({ selectedTaskIds: ['t1'], spawnPoiId: '3', doneObjectiveIds: [], completedTaskIds: [] })],
     ['스폰이 정수 아님', JSON.stringify({ selectedTaskIds: ['t1'], spawnPoiId: 3.5, doneObjectiveIds: [], completedTaskIds: [] })],
-    ['완료 목표 없음', JSON.stringify({ selectedTaskIds: ['t1'], spawnPoiId: 3, completedTaskIds: [] })],
+    ['스폰 없음', JSON.stringify({ selectedTaskIds: ['t1'] })],
     ['기준 퀘스트가 문자열', saved({ plannedTaskIds: 't1' })],
     ['기준 완료 목표에 숫자', saved({ plannedDoneIds: ['o1', 5] })],
   ])('복원: 형식이 다르면(%s) 빈 상태', (_name, raw) => {
@@ -418,22 +424,55 @@ describe('맵별 저장', () => {
     plannedDoneIds: [],
   });
 
-  test('맵마다 다른 키에 저장하고, 쇼어라인 상태는 커스텀에서 보이지 않는다', () => {
+  test('맵마다 다른 키에 저장하고, 쇼어라인의 선택·스폰은 커스텀에서 보이지 않는다', () => {
     const storage = memStorage();
     saveState(storage, 'shoreline', inRaid);
-    expect([...storage.data.keys()]).toEqual([KEY]);
-    expect(load(storage, 'customs')).toEqual(empty);
-    saveState(storage, 'customs', state({ selectedTaskIds: ['t2'] }));
-    expect([...storage.data.keys()].sort()).toEqual([CUSTOMS_KEY, KEY]);
+    expect([...storage.data.keys()]).toEqual([KEY, PROGRESS_KEY]);
+    expect(load(storage, 'customs')).toEqual(state({ doneObjectiveIds: ['o1'] }));
+    saveState(storage, 'customs', state({ selectedTaskIds: ['t2'], doneObjectiveIds: ['o1'] }));
+    expect([...storage.data.keys()].sort()).toEqual([CUSTOMS_KEY, PROGRESS_KEY, KEY]);
     expect(load(storage, 'shoreline')).toEqual(restoredRaid);
-    expect(load(storage, 'customs')).toEqual(state({ selectedTaskIds: ['t2'] }));
+    expect(load(storage, 'customs')).toEqual(state({ selectedTaskIds: ['t2'], doneObjectiveIds: ['o1'] }));
+  });
+
+  // 퀘스트 진행은 맵이 아니라 계정 단위다. 두 맵에 걸친 퀘스트(New Beginning 등)는 한 맵에서 끝내면 다른 맵에서도 끝난 것이다.
+  test('진행 기록(완료 목표·완료 퀘스트)은 맵과 상관없이 하나다', () => {
+    const storage = memStorage();
+    saveState(storage, 'shoreline', { ...inRaid, completedTaskIds: ['t3'] });
+    expect(load(storage, 'customs')).toEqual(state({ doneObjectiveIds: ['o1'], completedTaskIds: ['t3'] }));
+    // 커스텀에서 바꾼 진행은 쇼어라인에도 보인다. 선택·스폰은 맵별 그대로다.
+    saveState(storage, 'customs', state({ selectedTaskIds: ['t2'], doneObjectiveIds: ['o1', 'o2'], completedTaskIds: ['t3'] }));
+    expect(load(storage, 'shoreline')).toEqual({ ...restoredRaid, doneObjectiveIds: ['o1', 'o2'], completedTaskIds: ['t3'] });
+  });
+
+  test('진행 기록: 이 맵 데이터에 없는 id(다른 맵의 목표·퀘스트)도 버리지 않는다', () => {
+    const storage = memStorage();
+    saveState(storage, 'customs', state({ doneObjectiveIds: ['c-obj'], completedTaskIds: ['c-task'] }));
+    const s = load(storage, 'shoreline');
+    expect(s.doneObjectiveIds).toEqual(['c-obj']);
+    expect(s.completedTaskIds).toEqual(['c-task']);
+    saveState(storage, 'shoreline', reducer(s, { type: 'toggleObjectiveDone', objectiveId: 'o1' }));
+    expect(load(storage, 'customs').doneObjectiveIds).toEqual(['c-obj', 'o1']);
+  });
+
+  test('옮기기: 진행 기록이 아직 없으면 옛 키와 맵별 키의 진행을 합쳐 한 번 만든다', () => {
+    const storage = memStorage();
+    storage.data.set(LEGACY_KEY, JSON.stringify({ selectedTaskIds: ['t1'], spawnPoiId: null, doneObjectiveIds: ['o1'], completedTaskIds: ['t2'] }));
+    storage.data.set(CUSTOMS_KEY, JSON.stringify({ selectedTaskIds: [], spawnPoiId: null, doneObjectiveIds: ['o3'], completedTaskIds: [] }));
+    migrateLegacyState(storage, ['shoreline', 'customs']);
+    expect(load(storage, 'customs')).toEqual(state({ doneObjectiveIds: ['o1', 'o3'], completedTaskIds: ['t2'] }));
+    expect(load(storage, 'shoreline')).toEqual(state({ selectedTaskIds: ['t1'], doneObjectiveIds: ['o1', 'o3'], completedTaskIds: ['t2'] }));
+    // 진행 기록이 생긴 뒤에는 다시 합치지 않는다(완료를 풀어도 되살아나지 않음).
+    saveState(storage, 'customs', state({ doneObjectiveIds: [] }));
+    migrateLegacyState(storage, ['shoreline', 'customs']);
+    expect(load(storage, 'shoreline').doneObjectiveIds).toEqual([]);
   });
 
   test('옛 키(맵 없음)는 쇼어라인 키로 한 번만 옮기고 지운다', () => {
     const storage = memStorage();
     storage.data.set(LEGACY_KEY, JSON.stringify({ selectedTaskIds: ['t1'], spawnPoiId: null, doneObjectiveIds: [], completedTaskIds: [] }));
     migrateLegacyState(storage);
-    expect([...storage.data.keys()]).toEqual([KEY]);
+    expect([...storage.data.keys()]).toEqual([KEY, PROGRESS_KEY]);
     expect(load(storage, 'shoreline')).toEqual(state({ selectedTaskIds: ['t1'] }));
     expect(load(storage, 'customs')).toEqual(empty);
     // 옮긴 뒤에 쇼어라인 상태가 바뀌면 다시 옮겨도 덮어쓰지 않는다.
@@ -447,7 +486,7 @@ describe('맵별 저장', () => {
     saveState(storage, 'shoreline', state({ selectedTaskIds: ['t2'] }));
     storage.data.set(LEGACY_KEY, JSON.stringify({ selectedTaskIds: ['t1'], spawnPoiId: null, doneObjectiveIds: [], completedTaskIds: [] }));
     migrateLegacyState(storage);
-    expect([...storage.data.keys()]).toEqual([KEY]);
+    expect([...storage.data.keys()]).toEqual([KEY, PROGRESS_KEY]);
     expect(load(storage, 'shoreline')).toEqual(state({ selectedTaskIds: ['t2'] }));
   });
 

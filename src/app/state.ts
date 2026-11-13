@@ -25,10 +25,14 @@ export type Action =
   | { type: 'markTaskCompleted'; taskId: string; objectiveIds: string[] }
   | { type: 'endRaid' };
 
-// 저장 키는 맵별이다(tarkov-route.v1.<mapId>.state). 맵을 바꿔도 다른 맵의 선택·스폰·진행 기록이 섞이지 않는다.
+// 선택·스폰·계산 기준은 맵별 키(tarkov-route.v1.<mapId>.state)에 둔다. 맵을 바꿔도 다른 맵의 루트가 섞이지 않는다.
 function stateKey(mapId: string): string {
   return `tarkov-route.v1.${mapId}.state`;
 }
+
+// 진행 기록(완료 목표·완료 퀘스트)은 맵이 아니라 계정 단위라 모든 맵이 키 하나를 같이 쓴다.
+// 두 맵에 걸친 퀘스트는 한 맵에서 끝내면 다른 맵에서도 끝난 것이다.
+const PROGRESS_KEY = 'tarkov-route.v1.progress';
 
 // 맵별 키 이전(쇼어라인만 있던 때)의 키. 처음 읽을 때 쇼어라인 키로 옮기고 지운다.
 const LEGACY_STATE_KEY = 'tarkov-route.v1.state';
@@ -130,23 +134,21 @@ export function nextStopIndex(s: AppState): number | null {
   return i < 0 ? null : i;
 }
 
-type Saved = Pick<
-  AppState,
-  'selectedTaskIds' | 'spawnPoiId' | 'doneObjectiveIds' | 'completedTaskIds' | 'plannedTaskIds' | 'plannedDoneIds'
->;
+type Saved = Pick<AppState, 'selectedTaskIds' | 'spawnPoiId' | 'plannedTaskIds' | 'plannedDoneIds'>;
+type Progress = Pick<AppState, 'doneObjectiveIds' | 'completedTaskIds'>;
 
 // route는 저장하지 않는다. 복원한 뒤 스폰이 있으면 다시 계산한다.
 export function saveState(storage: Pick<Storage, 'setItem'> | null, mapId: string, s: AppState): void {
   const saved: Saved = {
     selectedTaskIds: s.selectedTaskIds,
     spawnPoiId: s.spawnPoiId,
-    doneObjectiveIds: s.doneObjectiveIds,
-    completedTaskIds: s.completedTaskIds,
     plannedTaskIds: s.plannedTaskIds,
     plannedDoneIds: s.plannedDoneIds,
   };
+  const progress: Progress = { doneObjectiveIds: s.doneObjectiveIds, completedTaskIds: s.completedTaskIds };
   try {
     storage?.setItem(stateKey(mapId), JSON.stringify(saved));
+    storage?.setItem(PROGRESS_KEY, JSON.stringify(progress));
   } catch {
     // 저장소가 꽉 찼거나 막혀 있어도 화면은 계속 동작해야 한다.
   }
@@ -161,28 +163,45 @@ function isOptionalStringArray(v: unknown): v is string[] | null | undefined {
   return v === undefined || v === null || isStringArray(v);
 }
 
-function parseSaved(raw: string): Saved | null {
+function parseObject(raw: string): Record<string, unknown> | null {
   const v: unknown = JSON.parse(raw);
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
-  const { selectedTaskIds, spawnPoiId, doneObjectiveIds, completedTaskIds, plannedTaskIds, plannedDoneIds } = v as Record<
-    string,
-    unknown
-  >;
-  if (!isStringArray(selectedTaskIds) || !isStringArray(doneObjectiveIds) || !isStringArray(completedTaskIds)) return null;
+  return typeof v !== 'object' || v === null || Array.isArray(v) ? null : (v as Record<string, unknown>);
+}
+
+function parseSaved(raw: string): Saved | null {
+  const v = parseObject(raw);
+  if (!v) return null;
+  const { selectedTaskIds, spawnPoiId, plannedTaskIds, plannedDoneIds } = v;
+  if (!isStringArray(selectedTaskIds)) return null;
   if (!isOptionalStringArray(plannedTaskIds) || !isOptionalStringArray(plannedDoneIds)) return null;
   if (spawnPoiId !== null && !Number.isInteger(spawnPoiId)) return null;
   return {
     selectedTaskIds,
     spawnPoiId: spawnPoiId as number | null,
-    doneObjectiveIds,
-    completedTaskIds,
     plannedTaskIds: plannedTaskIds ?? null,
     plannedDoneIds: plannedDoneIds ?? null,
   };
 }
 
+// 진행 기록. 진행 키 이전의 맵별 값(옛 형식)도 같은 모양이라 옮기기에서 같이 읽는다.
+function parseProgress(raw: string): Progress | null {
+  const v = parseObject(raw);
+  if (!v || !isStringArray(v.doneObjectiveIds) || !isStringArray(v.completedTaskIds)) return null;
+  return { doneObjectiveIds: v.doneObjectiveIds, completedTaskIds: v.completedTaskIds };
+}
+
+function readProgress(storage: Pick<Storage, 'getItem'> | null): Progress | null {
+  try {
+    const raw = storage?.getItem(PROGRESS_KEY);
+    return raw == null ? null : parseProgress(raw);
+  } catch {
+    return null;
+  }
+}
+
 // 깨졌거나 형식이 다른 값, 없는 저장소, 읽기 예외는 모두 빈 상태로 시작한다(Review Focus 4).
-// 형식이 맞더라도 지금 데이터에 없는 id는 조용히 버린다(Review Focus 5).
+// 형식이 맞더라도 지금 데이터에 없는 선택·스폰·계산 기준 id는 조용히 버린다(Review Focus 5).
+// 진행 기록은 다른 맵의 목표·퀘스트 id도 담고 있으므로 버리지 않는다(쓰는 곳은 모두 집합 포함 검사라 남아도 무해하다).
 export function loadState(
   storage: Pick<Storage, 'getItem'> | null,
   mapId: string,
@@ -197,12 +216,12 @@ export function loadState(
   } catch {
     saved = null;
   }
-  if (!saved) return { ...EMPTY };
+  const progress = readProgress(storage) ?? { doneObjectiveIds: [], completedTaskIds: [] };
+  if (!saved) return { ...EMPTY, ...progress };
   const restored: AppState = {
     ...EMPTY,
+    ...progress,
     selectedTaskIds: saved.selectedTaskIds.filter((id) => validTaskIds.has(id)),
-    doneObjectiveIds: saved.doneObjectiveIds.filter((id) => validObjectiveIds.has(id)),
-    completedTaskIds: saved.completedTaskIds.filter((id) => validTaskIds.has(id)),
   };
   // 스폰은 계산 기준과 함께만 복원한다. 기준 없이는 같은 루트를 다시 만들 수 없다.
   const plannedTaskIds = saved.plannedTaskIds?.filter((id) => validTaskIds.has(id)) ?? [];
@@ -223,14 +242,33 @@ export function loadState(
 }
 
 // 옛 키(맵 없음)를 쇼어라인 키로 옮긴다. 쇼어라인 키가 이미 있으면 그것을 두고 옛 키만 지운다.
-// 옮긴 뒤에는 옛 키가 없으므로 다시 불러도 아무 일도 하지 않는다.
-export function migrateLegacyState(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null): void {
+// 진행 키가 아직 없으면 옛 키와 맵별 키(mapIds)에 들어 있던 진행 기록을 합쳐 한 번 만든다.
+// 옮긴 뒤에는 옛 키가 없고 진행 키가 있으므로 다시 불러도 아무 일도 하지 않는다.
+export function migrateLegacyState(
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null,
+  mapIds: readonly string[] = ['shoreline'],
+): void {
   try {
-    const legacy = storage?.getItem(LEGACY_STATE_KEY);
-    if (storage == null || legacy == null) return;
-    const target = stateKey('shoreline');
-    if (storage.getItem(target) == null) storage.setItem(target, legacy);
-    storage.removeItem(LEGACY_STATE_KEY);
+    if (storage == null) return;
+    const legacy = storage.getItem(LEGACY_STATE_KEY);
+    if (legacy != null) {
+      const target = stateKey('shoreline');
+      if (storage.getItem(target) == null) storage.setItem(target, legacy);
+      storage.removeItem(LEGACY_STATE_KEY);
+    }
+    if (storage.getItem(PROGRESS_KEY) != null) return;
+    const done = new Set<string>();
+    const completed = new Set<string>();
+    let found = false;
+    for (const id of mapIds) {
+      const raw = storage.getItem(stateKey(id));
+      const p = raw == null ? null : parseProgress(raw);
+      if (!p) continue;
+      found = true;
+      p.doneObjectiveIds.forEach((x) => done.add(x));
+      p.completedTaskIds.forEach((x) => completed.add(x));
+    }
+    if (found) storage.setItem(PROGRESS_KEY, JSON.stringify({ doneObjectiveIds: [...done], completedTaskIds: [...completed] }));
   } catch {
     // 옮기지 못해도 화면은 빈 상태로 시작할 수 있다.
   }

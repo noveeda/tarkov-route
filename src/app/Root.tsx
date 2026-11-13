@@ -12,9 +12,10 @@ const RAID_SWITCH_CONFIRM = '레이드 중인 루트가 있습니다. 다른 맵
 // 고른 맵에 따라 화면을 고른다. 퀘스트 루트는 ROUTE_MAPS에 있는 맵만 있고, 다른 맵은 지도만 본다.
 export function Root() {
   // 맵별 저장 키 이전의 쇼어라인 상태는 어느 맵 화면이 뜨기 전에 쇼어라인 키로 옮긴다(한 번만).
+  // 맵별 키에 있던 진행 기록도 이때 맵 공통 진행 키로 합친다(한 번만).
   const storage = useMemo(() => {
     const s = getMapStorage();
-    migrateLegacyState(s);
+    migrateLegacyState(s, Object.keys(ROUTE_MAPS));
     return s;
   }, []);
   const [mapId, setMapId] = useState(() => loadMapId(storage));
