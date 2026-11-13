@@ -29,6 +29,7 @@ import {
   questCompletion,
   questList,
   questMetaText,
+  spawnFloorNote,
   stopMarkers,
   stopNumber,
   stopPlaceText,
@@ -380,6 +381,14 @@ describe('exitMarkerStyle', () => {
     expect(exitMarkerStyle({ id: 5, conditional: true }, null)).toEqual({ cls: 'pin-exit is-conditional', size: 20, z: 0 });
     expect(exitMarkerStyle({ id: 5, conditional: false }, 6)).toEqual({ cls: 'pin-exit', size: 20, z: 0 });
     expect(exitMarkerStyle({ id: 5 }, null)).toEqual({ cls: 'pin-exit', size: 20, z: 0 });
+  });
+});
+
+describe('spawnFloorNote', () => {
+  it('marks only underground spawns with 지하 (user ruling 2026-11-14)', () => {
+    expect(spawnFloorNote({ floor: '지하' })).toBe('지하');
+    expect(spawnFloorNote({ floor: '지상' })).toBeNull();
+    expect(spawnFloorNote({ floor: '2층' })).toBeNull();
   });
 });
 
