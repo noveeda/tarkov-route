@@ -10,6 +10,7 @@ type RawLinks = {
   factionName: string;
   taskRequirements: Array<{ task: string; status: string[] }>;
   objectives: Array<{ maps?: string[] }>;
+  failConditions?: Array<{ type: string; task?: string; status?: string[] }>;
 };
 
 const STATUSES: readonly string[] = ['complete', 'active', 'failed'] satisfies TaskStatus[];
@@ -50,6 +51,9 @@ export function buildTaskGraph(raw: RawBundle): { graph: TaskGraph; warnings: nu
       kappa: t.kappaRequired,
       maps: [...new Set(mapIds.map((id) => mapName.get(id) ?? id))],
       requires,
+      failedBy: (links.failConditions ?? [])
+        .filter((f) => f.type === 'taskStatus' && f.task && all[f.task] && f.status?.includes('complete'))
+        .map((f) => f.task as string),
       loyalty: t.traderRequirements
         .filter((r) => r.requirementType === 'level')
         .map((r) => ({ traderId: r.trader, trader: traderName(r.trader), level: r.value })),

@@ -39,12 +39,15 @@ const zero = (): Counts => ({ active: 0, available: 0, locked: 0, completed: 0 }
 
 // 맵 퀘스트 목록: 검색 → 상태 판정(진영 숨김) → 개수 → 필터 → 상태 순서(같은 상태 안은 데이터 순서).
 // 개수는 필터를 켜기 전, 검색 결과 기준이다.
+// pinned(루트에 고른 퀘스트)는 필터와 상관없이 보인다. 체크를 풀거나 미션을 다룰 행이 사라지면 안 되기 때문이다
+// (예: 진행 상황 창에서 고른 퀘스트를 완료로 표시함).
 export function questRows<Q extends { id: string; name: string }>(
   quests: Q[],
   search: string,
   filter: readonly QuestStateKind[],
   g: TaskGraph,
   p: ProgressInput,
+  pinned: ReadonlySet<string> = new Set(),
 ): Rows<Q> {
   const q = search.trim().toLowerCase();
   const hits = q ? quests.filter((x) => x.name.toLowerCase().includes(q)) : quests;
@@ -56,7 +59,7 @@ export function questRows<Q extends { id: string; name: string }>(
     const { status, lockedReasons } = evaluate(quest.id, g, p, completed, accepted);
     if (hiddenByFaction(status)) continue;
     counts[status.state]++;
-    if (filter.includes(status.state)) rows.push({ quest, status, lockedReasons });
+    if (filter.includes(status.state) || pinned.has(quest.id)) rows.push({ quest, status, lockedReasons });
   }
   const rank = (r: Row<Q>) => STATE_ORDER.indexOf(r.status.state);
   return { rows: rows.map((r, i) => [r, i] as const).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([r]) => r), counts };

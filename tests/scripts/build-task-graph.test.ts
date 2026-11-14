@@ -41,7 +41,15 @@ const raw = {
             { task: 'Z', status: ['complete'] },
           ],
         }),
-        E: task('E', { factionName: 'BEAR' }),
+        E: task('E', {
+          factionName: 'BEAR',
+          failConditions: [
+            { type: 'taskStatus', task: 'A', status: ['complete'] },
+            { type: 'taskStatus', task: 'Z', status: ['complete'] },
+            { type: 'taskStatus', task: 'B', status: ['failed'] },
+            { type: 'plantItem' },
+          ],
+        }),
       },
     },
   },
@@ -98,4 +106,9 @@ test('이름은 한국어 → 영어 → 키, 상인은 한국어 이름', () =>
 test('맵은 task.map과 목표 맵의 normalizedName(중복 없이), 없으면 빈 배열', () => {
   expect(t.A.maps).toEqual(['shoreline', 'customs']);
   expect(t.B.maps).toEqual([]);
+});
+
+test('failedBy: 실패 조건 중 다른 퀘스트 complete만(없는 id·다른 종류는 뺀다)', () => {
+  expect(t.E.failedBy).toEqual(['A']);
+  expect(t.A.failedBy).toEqual([]);
 });

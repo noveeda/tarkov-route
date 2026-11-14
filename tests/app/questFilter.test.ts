@@ -15,7 +15,7 @@ import type { TaskGraph, TaskNode } from '../../src/data/types';
 
 const node = (id: string, extra: Partial<TaskNode> = {}): TaskNode => ({
   id, name: id, trader: '프라퍼', traderId: 'P', minPlayerLevel: 1, faction: 'Any', kappa: false, maps: [],
-  requires: [], loyalty: [], ...extra,
+  requires: [], failedBy: [], loyalty: [], ...extra,
 });
 const g: TaskGraph = {
   builtAt: '',
@@ -48,6 +48,11 @@ describe('questRows: 상태 필터', () => {
     const r = questRows(quests, '', ['completed', 'locked', 'available', 'active'], g, progress);
     expect(ids(r)).toEqual(['Acc', 'Forced', 'Open', 'Lock', 'Done']);
     expect(r.rows.map((x) => x.status.state)).toEqual(['active', 'active', 'available', 'locked', 'completed']);
+  });
+
+  test('루트에 고른 퀘스트(pinned)는 필터에 없는 상태여도 보인다', () => {
+    expect(ids(questRows(quests, '', DEFAULT_FILTER, g, progress, new Set(['Done', 'Lock'])))).toEqual(['Acc', 'Forced', 'Open', 'Lock', 'Done']);
+    expect(ids(questRows(quests, '', ['locked'], g, progress, new Set(['Done'])))).toEqual(['Lock', 'Done']);
   });
 
   test('잠김만, 완료만', () => {

@@ -4,7 +4,7 @@ import type { TaskGraph, TaskNode } from '../../src/data/types';
 
 const node = (id: string, extra: Partial<TaskNode> = {}): TaskNode => ({
   id, name: `퀘스트 ${id}`, trader: '프라퍼', traderId: 'P', minPlayerLevel: 1, faction: 'Any', kappa: false, maps: [],
-  requires: [], loyalty: [], ...extra,
+  requires: [], failedBy: [], loyalty: [], ...extra,
 });
 const graph = (...nodes: TaskNode[]): TaskGraph => ({ builtAt: '', tasks: Object.fromEntries(nodes.map((n) => [n.id, n])) });
 const set = (...ids: string[]) => new Set(ids);
@@ -49,6 +49,23 @@ describe('questState', () => {
     // D는 A·X 둘 다 complete|failed를 요구한다. A만 끝내면 X 조건만 남는다.
     expect(questState('D', g, set('A'), none, noProfile).reasons.map((r) => r.kind === 'quest' && r.taskId)).toEqual(['X']);
     expect(questState('D', g, set('A', 'X'), none, noProfile).state).toBe('available');
+  });
+
+  test('분기 실데이터 모양: 다른 쪽(W)을 끝내 선행(Y)이 실패하면 complete|failed·failed 조건 모두 충족', () => {
+    // 위험한 길 ← 보급 계획(complete|failed), 보급 계획은 일종의 방해 공작을 끝내면 실패한다.
+    const b = graph(
+      node('W'),
+      node('Y', { failedBy: ['W'] }),
+      node('G', { requires: [{ taskId: 'Y', status: ['complete', 'failed'] }] }),
+      node('H', { requires: [{ taskId: 'Y', status: ['failed'] }] }),
+    );
+    expect(questState('G', b, none, none, noProfile).state).toBe('locked');
+    expect(questState('H', b, none, none, noProfile).state).toBe('locked');
+    expect(questState('G', b, set('W'), none, noProfile).state).toBe('available');
+    expect(questState('H', b, set('W'), none, noProfile).state).toBe('available');
+    // Y를 끝냈으면 실패가 아니다: G는 complete로 열리고 H는 잠긴다.
+    expect(questState('G', b, set('W', 'Y'), none, noProfile).state).toBe('available');
+    expect(questState('H', b, set('W', 'Y'), none, noProfile).state).toBe('locked');
   });
 
   test('failed만 요구하면 잠김, 이유 "선행 퀘스트 실패 시 열림"', () => {

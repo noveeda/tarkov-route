@@ -72,7 +72,7 @@ function QuestList(props: Props) {
   const { data, state, graph, filter, onFilter, onOpenProgress, onSearch, onToggleTask, onToggleDone } = props;
   const selected = new Set(state.selectedTaskIds);
   const done = new Set(state.doneObjectiveIds);
-  const { rows, counts } = questRows(data.quests, state.search, filter, graph, state);
+  const { rows, counts } = questRows(data.quests, state.search, filter, graph, state, selected);
   const hints = profileHints(state.profile);
   return (
     <>

@@ -12,11 +12,24 @@ export type LockReason =
 export type QuestStateKind = 'completed' | 'active' | 'available' | 'locked';
 export type QuestState = { state: QuestStateKind; reasons: LockReason[] };
 
+// 실패는 따로 기록하지 않는다. 끝내지 않은 퀘스트가 실패하는 경우는 분기의 다른 쪽(failedBy)을 끝냈을 때뿐이라 거기서 알아낸다.
+function isFailed(taskId: string, g: TaskGraph, completed: ReadonlySet<string>): boolean {
+  return !completed.has(taskId) && (g.tasks[taskId]?.failedBy ?? []).some((x) => completed.has(x));
+}
+
 // 선행 조건 하나가 충족됐는지. 상태 목록 중 하나면 된다.
-// active: 선행 퀘스트를 받았거나 끝냈으면 충족. failed: 실패는 기록하지 않으므로 이것만으로는 충족되지 않는다.
-function requirementMet(taskId: string, status: TaskStatus[], completed: ReadonlySet<string>, accepted: ReadonlySet<string>): boolean {
+// active: 선행 퀘스트를 받았거나 끝냈으면 충족. failed: 분기의 다른 쪽을 끝내 선행 퀘스트가 실패했으면 충족.
+// 다른 이유(아이템 설치 등)로 실패하는 경우는 알 수 없어 잠긴 채로 둔다.
+function requirementMet(
+  taskId: string,
+  status: TaskStatus[],
+  g: TaskGraph,
+  completed: ReadonlySet<string>,
+  accepted: ReadonlySet<string>,
+): boolean {
   if (status.includes('complete') && completed.has(taskId)) return true;
   if (status.includes('active') && (accepted.has(taskId) || completed.has(taskId))) return true;
+  if (status.includes('failed') && isFailed(taskId, g, completed)) return true;
   return false;
 }
 
@@ -42,7 +55,7 @@ export function questState(
   if (!node) return { state: 'available', reasons: [] };
   const reasons: LockReason[] = [];
   for (const r of node.requires) {
-    if (requirementMet(r.taskId, r.status, completed, accepted)) continue;
+    if (requirementMet(r.taskId, r.status, g, completed, accepted)) continue;
     reasons.push({ kind: 'quest', taskId: r.taskId, name: g.tasks[r.taskId]?.name ?? r.taskId, need: weakestNeed(r.status) });
   }
   if (p.level !== undefined && p.level < node.minPlayerLevel) reasons.push({ kind: 'level', need: node.minPlayerLevel });

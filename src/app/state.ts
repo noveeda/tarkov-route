@@ -292,10 +292,14 @@ export function loadState(
   }
   const progress = readProgress(storage) ?? { doneObjectiveIds: [], completedTaskIds: [], acceptedTaskIds: [], profile: {} };
   if (!saved) return { ...EMPTY, ...progress };
+  const selectedTaskIds = saved.selectedTaskIds.filter((id) => validTaskIds.has(id));
+  // 루트에 고른 퀘스트는 진행 중이다. 진행 중이 없던 옛 형식 사용자도 고른 퀘스트가 진행 중으로 보이게 합친다.
+  const completed = new Set(progress.completedTaskIds);
   const restored: AppState = {
     ...EMPTY,
     ...progress,
-    selectedTaskIds: saved.selectedTaskIds.filter((id) => validTaskIds.has(id)),
+    acceptedTaskIds: addOnce(progress.acceptedTaskIds, selectedTaskIds.filter((id) => !completed.has(id))),
+    selectedTaskIds,
   };
   // 스폰은 계산 기준과 함께만 복원한다. 기준 없이는 같은 루트를 다시 만들 수 없다.
   const plannedTaskIds = saved.plannedTaskIds?.filter((id) => validTaskIds.has(id)) ?? [];
