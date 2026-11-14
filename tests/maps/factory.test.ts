@@ -34,12 +34,16 @@ test('팩토리는 루트를 짤 수 있는 맵이다', () => {
 test('팩토리 설정(칠하기 순서, 칸 크기, 탈출구·맵 이동 표, 지명, 층 판정, 스폰 묶음 반경)은 기준 그대로', () => {
   // 일부러 바꿨다면 생성물을 확인하고 이 해시를 고친다.
   // 64b3ff28378e58ae → 3e545033fd2dcb5e: undergroundSpawnNote 추가(스폰 층 확인 뒤 지하 표기를 켬, 화면 표시 전용, 생성물 그대로).
-  expect(sha(JSON.stringify(canon(FACTORY)))).toBe('3e545033fd2dcb5e');
+  // 3e545033fd2dcb5e → 97c8d8dbbfd3f8e6: 층 판정의 2층 아래 경계 3 → 3.5(Gate 3 탈출구 3.17을 지상으로, 사용자 판정 2026-11-14). 바뀐 지점은 Gate 3 하나.
+  expect(sha(JSON.stringify(canon(FACTORY)))).toBe('97c8d8dbbfd3f8e6');
 });
 
 test('층은 tarkov.dev 팩토리 층 높이로 정한다(사각형 없음)', () => {
   expect(factoryFloorOf({ x: 0, y: 1, z: 0 })).toBe('지상');
-  expect(factoryFloorOf({ x: 0, y: 4, z: 0 })).toBe('2층'); // 2층 3~6
+  expect(factoryFloorOf({ x: 0, y: 3.17, z: 0 })).toBe('지상'); // Gate 3 탈출구(사용자 판정 2026-11-14: 지상). registry 2층은 3부터지만 데이터상 2층 실내는 3.67부터
+  expect(factoryFloorOf({ x: 0, y: 3.4, z: 0 })).toBe('지상');
+  expect(factoryFloorOf({ x: 0, y: 3.71, z: 0 })).toBe('2층'); // 실험실 일지(2층 실험실 바닥)
+  expect(factoryFloorOf({ x: 0, y: 4, z: 0 })).toBe('2층'); // 2층 3.5~6
   expect(factoryFloorOf({ x: 0, y: 8, z: 0 })).toBe('3층'); // 3층 6 이상
   expect(factoryFloorOf({ x: 0, y: -3, z: 0 })).toBe('지하'); // Tunnels -1 이하
   expect(FACTORY.floorOf).toBe(factoryFloorOf);
