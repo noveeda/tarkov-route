@@ -69,3 +69,18 @@ export type QuestGuide = { taskId: string; pageTitle: string; pageUrl: string; t
 export type GuideData = {
   builtAt: string; quests: Record<string, QuestGuide>; objectiveImages: Record<string, { images: number[]; exact: boolean }>;
 };
+
+// task-graph.json(TaskGraph)의 형식. 모든 맵의 퀘스트 연결 정보. 선행 퀘스트가 다른 맵 퀘스트일 수 있어 맵별 파일과 따로 둔다.
+// requires: 선행 퀘스트와 그 퀘스트가 있어야 할 상태(그중 하나면 충족). 원본에 없는 선행 id는 뺀다.
+// loyalty: 상인 조건 중 우호도 레벨(LL 이상)만. 퀘스트를 주는 상인이 아닌 조건도 담는다.
+// maps: task.map과 목표 맵의 normalizedName. 없으면 [].
+// failedBy: 끝내면 이 퀘스트가 실패하는 퀘스트(원본 failConditions 중 다른 퀘스트 complete). 분기의 다른 쪽이다.
+export type TaskStatus = 'complete' | 'active' | 'failed';
+export type TaskNode = {
+  id: string; name: string; trader: string; traderId: string;
+  minPlayerLevel: number; faction: 'Any' | 'USEC' | 'BEAR'; kappa: boolean; maps: string[];
+  requires: Array<{ taskId: string; status: TaskStatus[] }>;
+  failedBy: string[];
+  loyalty: Array<{ traderId: string; trader: string; level: number }>;
+};
+export type TaskGraph = { builtAt: string; tasks: Record<string, TaskNode> };

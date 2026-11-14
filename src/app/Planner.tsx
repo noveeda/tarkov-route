@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import type { GuideData, MapData } from '../data/types.ts';
+import type { GuideData, MapData, TaskGraph } from '../data/types.ts';
 import type { FloorsMeta } from '../engine/layered.ts';
 import { buildKit } from '../engine/questRoute.ts';
 import type { WorkerResponse } from '../engine/questWorkerCore.ts';
@@ -7,7 +7,9 @@ import type { RouteMap } from '../maps/route-maps.ts';
 import { effectiveTab, panelTabs, PORTRAIT_QUERY, toggleInSet, useMediaQuery, type Tab } from './layout.ts';
 import { MapView } from './MapView.tsx';
 import { MissionBar } from './MissionBar.tsx';
+import { ProgressSettings } from './ProgressSettings.tsx';
 import { QuestPanel } from './QuestPanel.tsx';
+import { loadFilter, saveFilter } from './questFilter.ts';
 import { Completion, KitInfo, RaidPanel } from './RaidPanel.tsx';
 import { loadState, nextStopIndex, reducer, saveState } from './state.ts';
 import { buildIndex, needsReplan, planRequest } from './view.ts';
@@ -20,6 +22,17 @@ function getStorage(): Storage | null {
     return null;
   }
 }
+
+// 모든 맵의 퀘스트 연결 정보(task-graph.json). 맵을 바꿔도 다시 받지 않는다.
+// 없거나 깨졌으면 null이고, 그때는 선행 조건 없이 판정한다(모두 수락 가능, 받은·끝낸 표시는 그대로).
+let taskGraphP: Promise<TaskGraph | null> | null = null;
+function loadTaskGraph(): Promise<TaskGraph | null> {
+  taskGraphP ??= fetch(`${import.meta.env.BASE_URL}data/task-graph.json`)
+    .then((res) => (res.ok ? (res.json() as Promise<TaskGraph>) : null))
+    .catch(() => null);
+  return taskGraphP;
+}
+const EMPTY_GRAPH: TaskGraph = { builtAt: '', tasks: {} };
 
 type Props = { routeMap: RouteMap; data: MapData; guides: GuideData | null; floors: FloorsMeta | null; worker: Worker; mapSelect: ReactNode };
 
@@ -51,6 +64,21 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
   const [stats, setStats] = useState<{ ms: number } | null>(null);
   const [planError, setPlanError] = useState<{ requestId: number; message: string } | null>(null);
   const lastRequestId = useRef(0);
+  const [graph, setGraph] = useState<TaskGraph | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    void loadTaskGraph().then((g) => live && setGraph(g));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const [filter, setFilterState] = useState(() => loadFilter(storage));
+  const setFilter = (next: typeof filter) => {
+    setFilterState(next);
+    saveFilter(storage, next);
+  };
+  const [progressOpen, setProgressOpen] = useState(false);
+  const closeProgress = useCallback(() => setProgressOpen(false), []);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<WorkerResponse>) => {
@@ -137,6 +165,14 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
         onSearch={(text) => dispatch({ type: 'setSearch', text })}
         onToggleTask={(taskId) => dispatch({ type: 'toggleTask', taskId })}
         onToggleDone={toggleDone}
+        graph={graph ?? EMPTY_GRAPH}
+        filter={filter}
+        onFilter={setFilter}
+        onOpenProgress={() => setProgressOpen(true)}
+        onAccept={(taskId) => dispatch({ type: 'acceptTask', taskId })}
+        onUnaccept={(taskId) => dispatch({ type: 'unacceptTask', taskId })}
+        onComplete={markCompleted}
+        onUncomplete={(taskId) => dispatch({ type: 'setCompleted', taskIds: [taskId], completed: false })}
       />
       <MapView
         routeMap={routeMap}
@@ -162,6 +198,18 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
           onMarkCompleted={markCompleted}
           kitChecked={kitChecked}
           onToggleKit={toggleKit}
+        />
+      )}
+      {progressOpen && (
+        <ProgressSettings
+          graph={graph ?? EMPTY_GRAPH}
+          graphMissing={graph === null}
+          progress={state}
+          onProfile={(profile) => dispatch({ type: 'setProfile', profile })}
+          onSetCompleted={(taskIds, completed) => dispatch({ type: 'setCompleted', taskIds, completed })}
+          onAccept={(taskId) => dispatch({ type: 'acceptTask', taskId })}
+          onUnaccept={(taskId) => dispatch({ type: 'unacceptTask', taskId })}
+          onClose={closeProgress}
         />
       )}
     </div>

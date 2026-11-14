@@ -27,7 +27,6 @@ import {
   planRequest,
   polylineMeters,
   questCompletion,
-  questList,
   questMetaText,
   spawnFloorNote,
   stopMarkers,
@@ -76,6 +75,8 @@ function state(over: Partial<AppState> = {}): AppState {
     spawnPoiId: null,
     doneObjectiveIds: [],
     completedTaskIds: [],
+    acceptedTaskIds: [],
+    profile: {},
     route: null,
     pendingRequestId: null,
     search: '',
@@ -84,23 +85,6 @@ function state(over: Partial<AppState> = {}): AppState {
     ...over,
   };
 }
-
-describe('questList', () => {
-  const qs = [quest('1', 'Spa Tour'), quest('2', '구급차 확인'), quest('3', 'Spa Tour 2'), quest('4', 'Bad Rep')];
-
-  it('keeps data order when nothing is searched or completed', () => {
-    expect(questList(qs, '', []).map((q) => q.id)).toEqual(['1', '2', '3', '4']);
-  });
-
-  it('matches part of the name, ignoring case and surrounding spaces', () => {
-    expect(questList(qs, '  spa ', []).map((q) => q.id)).toEqual(['1', '3']);
-    expect(questList(qs, '구급', []).map((q) => q.id)).toEqual(['2']);
-  });
-
-  it('moves completed quests to the bottom', () => {
-    expect(questList(qs, '', ['1', '3']).map((q) => q.id)).toEqual(['2', '4', '1', '3']);
-  });
-});
 
 describe('questMetaText', () => {
   const objs = [obj('o1', '1', 'route'), obj('o2', '1', 'offRaid'), obj('o3', '1', 'onTheWay')];

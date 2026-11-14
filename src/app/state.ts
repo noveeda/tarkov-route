@@ -1,4 +1,5 @@
 import type { QuestRoute } from '../engine/questRoute.ts';
+import type { Profile } from './availability.ts';
 
 // 화면 상태. React와 window에 기대지 않는 순수 모듈이고, 저장소는 인자로 받는다.
 export type AppState = {
@@ -6,6 +7,10 @@ export type AppState = {
   spawnPoiId: number | null;
   doneObjectiveIds: string[];
   completedTaskIds: string[];
+  // 진행 중: 인게임에서 받아 둔(수락한) 퀘스트. 사용자가 표시한다. 모든 맵 퀘스트 id가 들어 있을 수 있다.
+  acceptedTaskIds: string[];
+  // 사용자가 직접 입력한 레벨·진영·상인 우호도. 입력하지 않은 값은 없다.
+  profile: Profile;
   route: QuestRoute | null;
   pendingRequestId: number | null;
   search: string;
@@ -23,6 +28,10 @@ export type Action =
   | { type: 'resetSpawn' }
   | { type: 'toggleObjectiveDone'; objectiveId: string }
   | { type: 'markTaskCompleted'; taskId: string; objectiveIds: string[] }
+  | { type: 'setProfile'; profile: Profile }
+  | { type: 'acceptTask'; taskId: string }
+  | { type: 'unacceptTask'; taskId: string }
+  | { type: 'setCompleted'; taskIds: string[]; completed: boolean }
   | { type: 'endRaid' };
 
 // 선택·스폰·계산 기준은 맵별 키(tarkov-route.v1.<mapId>.state)에 둔다. 맵을 바꿔도 다른 맵의 루트가 섞이지 않는다.
@@ -42,12 +51,25 @@ const EMPTY: AppState = {
   spawnPoiId: null,
   doneObjectiveIds: [],
   completedTaskIds: [],
+  acceptedTaskIds: [],
+  profile: {},
   route: null,
   pendingRequestId: null,
   search: '',
   plannedTaskIds: null,
   plannedDoneIds: null,
 };
+
+function addOnce(ids: string[], add: string[]): string[] {
+  const out = [...ids];
+  const have = new Set(ids);
+  for (const id of add) {
+    if (have.has(id)) continue;
+    have.add(id);
+    out.push(id);
+  }
+  return out;
+}
 
 function toggle(ids: string[], id: string): string[] {
   return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
@@ -66,8 +88,32 @@ function withSelection(s: AppState, selectedTaskIds: string[]): AppState {
 
 export function reducer(s: AppState, a: Action): AppState {
   switch (a.type) {
-    case 'toggleTask':
-      return withSelection(s, toggle(s.selectedTaskIds, a.taskId));
+    case 'toggleTask': {
+      // 루트에 넣는 퀘스트는 인게임에서 받아 둔 퀘스트이므로 진행 중으로 표시한다. 빼도 진행 중은 남긴다.
+      const adding = !s.selectedTaskIds.includes(a.taskId);
+      const next = withSelection(s, toggle(s.selectedTaskIds, a.taskId));
+      return adding ? { ...next, acceptedTaskIds: addOnce(s.acceptedTaskIds, [a.taskId]) } : next;
+    }
+    case 'acceptTask':
+      return { ...s, acceptedTaskIds: addOnce(s.acceptedTaskIds, [a.taskId]) };
+    case 'unacceptTask': {
+      // 받지 않은 퀘스트는 루트에 둘 수 없으므로 선택에서도 뺀다. 선택하지 않았으면 루트는 그대로다.
+      const next = { ...s, acceptedTaskIds: s.acceptedTaskIds.filter((x) => x !== a.taskId) };
+      return s.selectedTaskIds.includes(a.taskId) ? withSelection(next, s.selectedTaskIds.filter((x) => x !== a.taskId)) : next;
+    }
+    case 'setCompleted': {
+      // 진행 상황 창의 완료 표시(일괄 완료 포함). 레이드 흐름이 아니므로 선택·루트는 건드리지 않는다.
+      if (!a.completed) {
+        const drop = new Set(a.taskIds);
+        return { ...s, completedTaskIds: s.completedTaskIds.filter((x) => !drop.has(x)) };
+      }
+      const done = new Set(a.taskIds);
+      return {
+        ...s,
+        completedTaskIds: addOnce(s.completedTaskIds, a.taskIds),
+        acceptedTaskIds: s.acceptedTaskIds.filter((x) => !done.has(x)),
+      };
+    }
     case 'setSearch':
       return { ...s, search: a.text };
     case 'pickSpawn':
@@ -97,10 +143,13 @@ export function reducer(s: AppState, a: Action): AppState {
       return {
         ...s,
         completedTaskIds,
+        acceptedTaskIds: s.acceptedTaskIds.filter((x) => x !== a.taskId),
         selectedTaskIds: s.selectedTaskIds.filter((x) => x !== a.taskId),
         doneObjectiveIds: s.doneObjectiveIds.filter((x) => !drop.has(x)),
       };
     }
+    case 'setProfile':
+      return { ...s, profile: a.profile };
     case 'endRaid':
       // 레이드에서 죽어도 이미 한 목표는 남아 있으므로 완료 목표는 다음 레이드로 넘긴다.
       return withoutSpawn(s);
@@ -135,7 +184,7 @@ export function nextStopIndex(s: AppState): number | null {
 }
 
 type Saved = Pick<AppState, 'selectedTaskIds' | 'spawnPoiId' | 'plannedTaskIds' | 'plannedDoneIds'>;
-type Progress = Pick<AppState, 'doneObjectiveIds' | 'completedTaskIds'>;
+type Progress = Pick<AppState, 'doneObjectiveIds' | 'completedTaskIds' | 'acceptedTaskIds' | 'profile'>;
 
 // route는 저장하지 않는다. 복원한 뒤 스폰이 있으면 다시 계산한다.
 export function saveState(storage: Pick<Storage, 'setItem'> | null, mapId: string, s: AppState): void {
@@ -145,7 +194,12 @@ export function saveState(storage: Pick<Storage, 'setItem'> | null, mapId: strin
     plannedTaskIds: s.plannedTaskIds,
     plannedDoneIds: s.plannedDoneIds,
   };
-  const progress: Progress = { doneObjectiveIds: s.doneObjectiveIds, completedTaskIds: s.completedTaskIds };
+  const progress: Progress = {
+    doneObjectiveIds: s.doneObjectiveIds,
+    completedTaskIds: s.completedTaskIds,
+    acceptedTaskIds: s.acceptedTaskIds,
+    profile: s.profile,
+  };
   try {
     storage?.setItem(stateKey(mapId), JSON.stringify(saved));
     storage?.setItem(PROGRESS_KEY, JSON.stringify(progress));
@@ -183,11 +237,31 @@ function parseSaved(raw: string): Saved | null {
   };
 }
 
+// 입력한 진행 상황. 나중에 더한 값이라 없으면 빈 값이고, 틀린 값(음수 레벨, 모르는 진영, 1~4 밖의 우호도)은 그 값만 버린다.
+function parseProfile(v: unknown): Profile {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return {};
+  const { level, faction, loyalty } = v as Record<string, unknown>;
+  const out: Profile = {};
+  if (Number.isInteger(level) && (level as number) >= 1) out.level = level as number;
+  if (faction === 'USEC' || faction === 'BEAR') out.faction = faction;
+  if (typeof loyalty === 'object' && loyalty !== null && !Array.isArray(loyalty)) {
+    const kept = Object.entries(loyalty).filter(([, ll]) => Number.isInteger(ll) && (ll as number) >= 1 && (ll as number) <= 4);
+    if (kept.length > 0) out.loyalty = Object.fromEntries(kept) as Record<string, number>;
+  }
+  return out;
+}
+
 // 진행 기록. 진행 키 이전의 맵별 값(옛 형식)도 같은 모양이라 옮기기에서 같이 읽는다.
+// 진행 중·profile은 나중에 더한 값이라 없거나 틀리면 빈 값으로 읽는다(Review Focus 5).
 function parseProgress(raw: string): Progress | null {
   const v = parseObject(raw);
   if (!v || !isStringArray(v.doneObjectiveIds) || !isStringArray(v.completedTaskIds)) return null;
-  return { doneObjectiveIds: v.doneObjectiveIds, completedTaskIds: v.completedTaskIds };
+  return {
+    doneObjectiveIds: v.doneObjectiveIds,
+    completedTaskIds: v.completedTaskIds,
+    acceptedTaskIds: isStringArray(v.acceptedTaskIds) ? v.acceptedTaskIds : [],
+    profile: parseProfile(v.profile),
+  };
 }
 
 function readProgress(storage: Pick<Storage, 'getItem'> | null): Progress | null {
@@ -216,12 +290,16 @@ export function loadState(
   } catch {
     saved = null;
   }
-  const progress = readProgress(storage) ?? { doneObjectiveIds: [], completedTaskIds: [] };
+  const progress = readProgress(storage) ?? { doneObjectiveIds: [], completedTaskIds: [], acceptedTaskIds: [], profile: {} };
   if (!saved) return { ...EMPTY, ...progress };
+  const selectedTaskIds = saved.selectedTaskIds.filter((id) => validTaskIds.has(id));
+  // 루트에 고른 퀘스트는 진행 중이다. 진행 중이 없던 옛 형식 사용자도 고른 퀘스트가 진행 중으로 보이게 합친다.
+  const completed = new Set(progress.completedTaskIds);
   const restored: AppState = {
     ...EMPTY,
     ...progress,
-    selectedTaskIds: saved.selectedTaskIds.filter((id) => validTaskIds.has(id)),
+    acceptedTaskIds: addOnce(progress.acceptedTaskIds, selectedTaskIds.filter((id) => !completed.has(id))),
+    selectedTaskIds,
   };
   // 스폰은 계산 기준과 함께만 복원한다. 기준 없이는 같은 루트를 다시 만들 수 없다.
   const plannedTaskIds = saved.plannedTaskIds?.filter((id) => validTaskIds.has(id)) ?? [];

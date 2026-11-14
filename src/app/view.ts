@@ -29,14 +29,6 @@ export function buildIndex(data: MapData, floors: FloorsMeta | null = null, roug
   };
 }
 
-// 이름 부분 일치(대소문자 무시). 완료 기록한 퀘스트는 뒤로 보낸다. 같은 묶음 안에서는 원래 순서를 지킨다.
-export function questList(quests: Quest[], search: string, completedTaskIds: string[]): Quest[] {
-  const q = search.trim().toLowerCase();
-  const hits = q ? quests.filter((x) => x.name.toLowerCase().includes(q)) : quests;
-  const completed = new Set(completedTaskIds);
-  return [...hits.filter((x) => !completed.has(x.id)), ...hits.filter((x) => completed.has(x.id))];
-}
-
 // 퀘스트 목록 행의 조건 줄: "<트레이더> LL<n> · Lv<레벨> · 미션 <k>개 · 평판 ≥ <값>". 조건이 없으면 그 부분을 뺀다.
 // 미션 수는 이 맵에서 할 목표(레이드 밖 포함) 수로, 펼쳤을 때 보이는 목록과 같다.
 const COMPARE_SIGN: Record<Compare, string> = { '>=': '≥', '>': '>', '<=': '≤', '<': '<' };
