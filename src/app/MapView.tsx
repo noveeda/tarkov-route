@@ -5,7 +5,7 @@ import type { GuideData, MapData, Poi } from '../data/types.ts';
 import { gameToSvg } from '../engine/coords.ts';
 import type { FloorKey } from '../engine/layered.ts';
 import type { RouteMap } from '../maps/route-maps.ts';
-import { floorSvgUrl, GROUND_SVG_URL, RESORT_LANDMARK } from '../maps/shoreline-resort.ts';
+import { FLOOR_ORDER, floorSvgUrl, GROUND_SVG_URL, RESORT_LANDMARK } from '../maps/shoreline-resort.ts';
 import { FloorDebug } from './FloorDebug.tsx';
 import { FloorSwitch } from './FloorSwitch.tsx';
 import {
@@ -197,7 +197,7 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
   const pickRef = useRef(onPickSpawn);
   const groundRef = useRef<L.ImageOverlay | null>(null);
   const [mapObj, setMapObj] = useState<L.Map | null>(null); // 편집 도구에 넘길 지도
-  const floorOverlayRef = useRef<L.ImageOverlay | null>(null);
+  const floorOverlaysRef = useRef<Partial<Record<FloorKey, L.ImageOverlay>>>({});
   // 층 격자가 있는 맵(쇼어라인 리조트)만 층 버튼·계단·출입구를 보인다.
   const hasFloors = routeMap.hasFloors && index.stairs.length > 0;
   const [floorAuto, setFloorAuto] = useState(() => {
@@ -274,6 +274,12 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
       pane: BASE_PANE,
       className: 'map-base',
     }).addTo(map);
+    // 층 그림은 처음에 모두 만들어 미리 불러 둔다(투명). 층을 바꿀 때는 보이는 것만 바꾼다.
+    if (hasFloors) {
+      for (const k of FLOOR_ORDER) {
+        floorOverlaysRef.current[k] = L.imageOverlay(floorSvgUrl(k), BOUNDS, { pane: BASE_PANE, className: 'map-floor', opacity: 0 }).addTo(map);
+      }
+    }
     for (const l of routeMap.labels) {
       nameLabel(l.text, `is-${l.kind}`, latLng(gameToSvg(routeMap.config, l.x, l.z))).addTo(map);
     }
@@ -299,7 +305,7 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
       layerRef.current = null;
       mapRef.current = null;
       groundRef.current = null;
-      floorOverlayRef.current = null;
+      floorOverlaysRef.current = {};
       setMapObj(null);
     };
     // hasFloors와 맵 값(routeMap)은 데이터가 정해지면 바뀌지 않으므로 지도는 한 번만 만든다.
@@ -329,13 +335,13 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage || !hasFloors) return;
-    let lastAt = -Infinity;
+    let acc = 0;
     const onWheel = (e: WheelEvent) => {
-      const r = wheelFloor({ floor: floorRef.current, deltaY: e.deltaY, ctrl: e.ctrlKey, now: e.timeStamp, lastAt, hasFloors });
+      const r = wheelFloor({ floor: floorRef.current, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrl: e.ctrlKey, acc, hasFloors });
       if (!r.consume) return;
       e.preventDefault();
       e.stopPropagation();
-      lastAt = r.lastAt;
+      acc = r.acc;
       if (r.next) pickFloorRef.current(r.next);
     };
     stage.addEventListener('wheel', onWheel, { capture: true, passive: false });
@@ -366,9 +372,8 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
     const map = mapRef.current;
     if (!map || !hasFloors) return;
     groundRef.current?.setOpacity(floor === '1' ? 1 : GROUND_DIM);
-    if (floorOverlayRef.current) floorOverlayRef.current.setUrl(floorSvgUrl(floor));
-    else floorOverlayRef.current = L.imageOverlay(floorSvgUrl(floor), BOUNDS, { pane: BASE_PANE, className: 'map-floor' }).addTo(map);
-  }, [floor, hasFloors, BOUNDS]);
+    for (const k of FLOOR_ORDER) floorOverlaysRef.current[k]?.setOpacity(k === floor ? 1 : 0);
+  }, [floor, hasFloors, mapObj]);
   // 레이드 중에 완료로 기록한 퀘스트의 정류장도 완료로 그린다.
   const doneIds = useMemo(
     () => [

@@ -1,6 +1,6 @@
 // tests/app/floorView.test.ts
 import type { MapData } from '../../src/data/types';
-import type { FloorsMeta } from '../../src/engine/layered';
+import type { FloorKey, FloorsMeta } from '../../src/engine/layered';
 import type { QuestRoute, RoutePoint } from '../../src/engine/questRoute';
 import { buildIndex } from '../../src/app/view';
 import {
@@ -23,7 +23,6 @@ import {
   stairStepText,
   stairTip,
   stopStairText,
-  WHEEL_GAP_MS,
   wheelFloor,
 } from '../../src/app/floorView';
 
@@ -196,26 +195,50 @@ describe('벽 미확인 층의 층 안 경로', () => {
 });
 
 describe('wheelFloor (Ctrl+휠 층 바꾸기)', () => {
-  const base = { ctrl: true, now: 1000, lastAt: 0, hasFloors: true };
+  const base = { ctrl: true, acc: 0, hasFloors: true };
 
-  it('휠 위 = 한 층 위, 아래 = 한 층 아래 (지하 < 1 < 2 < 3)', () => {
-    expect(wheelFloor({ ...base, floor: '1', deltaY: -100 })).toMatchObject({ consume: true, next: '2', lastAt: 1000 });
-    expect(wheelFloor({ ...base, floor: '1', deltaY: 100 })).toMatchObject({ consume: true, next: 'U', lastAt: 1000 });
+  it('1틱(100) = 즉시 한 층: 휠 위 = 위, 아래 = 아래 (지하 < 1 < 2 < 3)', () => {
+    expect(wheelFloor({ ...base, floor: '1', deltaY: -100 })).toEqual({ consume: true, next: '2', acc: 0 });
+    expect(wheelFloor({ ...base, floor: '1', deltaY: 100 })).toEqual({ consume: true, next: 'U', acc: 0 });
+  });
+
+  it('연달아 굴려도 칸이 씹히지 않는다', () => {
+    let floor: FloorKey = 'U';
+    let acc = 0;
+    for (const want of ['1', '2', '3'] as FloorKey[]) {
+      const r = wheelFloor({ ...base, floor, deltaY: -100, acc });
+      expect(r.next).toBe(want);
+      [floor, acc] = [r.next!, r.acc];
+    }
+  });
+
+  it('줄 단위(deltaMode 1)는 1줄 = 1틱', () => {
+    expect(wheelFloor({ ...base, floor: '1', deltaY: -1, deltaMode: 1 }).next).toBe('2');
+    expect(wheelFloor({ ...base, floor: '1', deltaY: 3, deltaMode: 1 }).next).toBe('U');
+  });
+
+  it('작은 이벤트(10×9)는 안 바뀌고 10번째에 바뀐다', () => {
+    let acc = 0;
+    for (let n = 1; n <= 9; n++) {
+      const r = wheelFloor({ ...base, floor: '1', deltaY: -10, acc });
+      expect(r).toMatchObject({ consume: true, next: null });
+      acc = r.acc;
+    }
+    expect(wheelFloor({ ...base, floor: '1', deltaY: -10, acc })).toEqual({ consume: true, next: '2', acc: 0 });
+  });
+
+  it('방향이 바뀌면 모은 양을 비운다', () => {
+    const r = wheelFloor({ ...base, floor: '1', deltaY: 30, acc: -90 });
+    expect(r).toEqual({ consume: true, next: null, acc: 30 });
   });
 
   it('끝 층에서는 더 가지 않는다', () => {
-    expect(wheelFloor({ ...base, floor: '3', deltaY: -100 })).toMatchObject({ consume: true, next: null, lastAt: 0 });
-    expect(wheelFloor({ ...base, floor: 'U', deltaY: 100 })).toMatchObject({ consume: true, next: null, lastAt: 0 });
-  });
-
-  it('200 ms 안의 두 번째 이벤트는 무시하되 브라우저 확대는 막는다', () => {
-    const r = wheelFloor({ ...base, floor: '1', deltaY: -100, lastAt: 1000 - (WHEEL_GAP_MS - 1) });
-    expect(r).toMatchObject({ consume: true, next: null });
-    expect(wheelFloor({ ...base, floor: '1', deltaY: -100, lastAt: 1000 - WHEEL_GAP_MS }).next).toBe('2');
+    expect(wheelFloor({ ...base, floor: '3', deltaY: -100 })).toEqual({ consume: true, next: null, acc: 0 });
+    expect(wheelFloor({ ...base, floor: 'U', deltaY: 100 })).toEqual({ consume: true, next: null, acc: 0 });
   });
 
   it('층이 없는 맵이나 Ctrl 없는 휠은 건드리지 않는다', () => {
-    expect(wheelFloor({ ...base, floor: '1', deltaY: -100, hasFloors: false })).toEqual({ consume: false, next: null, lastAt: 0 });
-    expect(wheelFloor({ ...base, floor: '1', deltaY: -100, ctrl: false })).toEqual({ consume: false, next: null, lastAt: 0 });
+    expect(wheelFloor({ ...base, floor: '1', deltaY: -100, hasFloors: false })).toEqual({ consume: false, next: null, acc: 0 });
+    expect(wheelFloor({ ...base, floor: '1', deltaY: -100, ctrl: false })).toEqual({ consume: false, next: null, acc: 0 });
   });
 });
