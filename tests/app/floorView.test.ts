@@ -23,6 +23,8 @@ import {
   stairStepText,
   stairTip,
   stopStairText,
+  WHEEL_GAP_MS,
+  wheelFloor,
 } from '../../src/app/floorView';
 
 const pt = (sx: number, floor: RoutePoint['floor']): RoutePoint => ({ sx, sy: 0, floor });
@@ -190,5 +192,30 @@ describe('벽 미확인 층의 층 안 경로', () => {
   });
   test('벽을 자동으로 반영한(auto) 층은 "대략"이 아니다', () => {
     expect(roughLegText(r.legs[0], { U: 'auto', 1: 'auto', 2: 'auto', 3: 'auto' })).toBeNull();
+  });
+});
+
+describe('wheelFloor (Ctrl+휠 층 바꾸기)', () => {
+  const base = { ctrl: true, now: 1000, lastAt: 0, hasFloors: true };
+
+  it('휠 위 = 한 층 위, 아래 = 한 층 아래 (지하 < 1 < 2 < 3)', () => {
+    expect(wheelFloor({ ...base, floor: '1', deltaY: -100 })).toMatchObject({ consume: true, next: '2', lastAt: 1000 });
+    expect(wheelFloor({ ...base, floor: '1', deltaY: 100 })).toMatchObject({ consume: true, next: 'U', lastAt: 1000 });
+  });
+
+  it('끝 층에서는 더 가지 않는다', () => {
+    expect(wheelFloor({ ...base, floor: '3', deltaY: -100 })).toMatchObject({ consume: true, next: null, lastAt: 0 });
+    expect(wheelFloor({ ...base, floor: 'U', deltaY: 100 })).toMatchObject({ consume: true, next: null, lastAt: 0 });
+  });
+
+  it('200 ms 안의 두 번째 이벤트는 무시하되 브라우저 확대는 막는다', () => {
+    const r = wheelFloor({ ...base, floor: '1', deltaY: -100, lastAt: 1000 - (WHEEL_GAP_MS - 1) });
+    expect(r).toMatchObject({ consume: true, next: null });
+    expect(wheelFloor({ ...base, floor: '1', deltaY: -100, lastAt: 1000 - WHEEL_GAP_MS }).next).toBe('2');
+  });
+
+  it('층이 없는 맵이나 Ctrl 없는 휠은 건드리지 않는다', () => {
+    expect(wheelFloor({ ...base, floor: '1', deltaY: -100, hasFloors: false })).toEqual({ consume: false, next: null, lastAt: 0 });
+    expect(wheelFloor({ ...base, floor: '1', deltaY: -100, ctrl: false })).toEqual({ consume: false, next: null, lastAt: 0 });
   });
 });

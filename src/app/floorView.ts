@@ -153,3 +153,23 @@ export function roughLegText(leg: RoutePoint[], status: FloorsMeta['walls'] | nu
   if (!status) return null;
   return leg.some((p) => p.floor !== '1' && status[p.floor] === 'draft') ? '층 안 경로 대략(벽 미확인)' : null;
 }
+
+// Ctrl+휠로 층을 바꿀 때 한 번 바꾼 뒤 이 시간 동안은 휠 이벤트를 무시한다(트랙패드는 한 칸에 이벤트가 여러 번 온다).
+export const WHEEL_GAP_MS = 200;
+
+// Ctrl+휠 한 번의 처리. consume: 브라우저 확대·지도 확대를 막아야 하는가(층 있는 맵의 Ctrl+휠).
+// next: 바꿀 층(없으면 null: 끝 층이거나 200 ms 안). 휠 위(deltaY < 0) = 한 층 위.
+export function wheelFloor(i: {
+  floor: FloorKey;
+  deltaY: number;
+  ctrl: boolean;
+  now: number;
+  lastAt: number;
+  hasFloors: boolean;
+}): { consume: boolean; next: FloorKey | null; lastAt: number } {
+  if (!i.hasFloors || !i.ctrl) return { consume: false, next: null, lastAt: i.lastAt };
+  const idle = { consume: true, next: null, lastAt: i.lastAt };
+  if (i.now - i.lastAt < WHEEL_GAP_MS || i.deltaY === 0) return idle;
+  const next = FLOOR_ORDER[rank(i.floor) + (i.deltaY < 0 ? 1 : -1)];
+  return next ? { consume: true, next, lastAt: i.now } : idle;
+}

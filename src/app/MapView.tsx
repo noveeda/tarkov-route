@@ -23,6 +23,7 @@ import {
   stairBadge,
   stairSteps,
   stairTip,
+  wheelFloor,
   type FloorChoice,
 } from './floorView.ts';
 import { GuideCard } from './GuideCard.tsx';
@@ -308,6 +309,7 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
   const floor: FloorKey = hasFloors ? shownFloor(floorAuto, floorChoice, route, nextIdx) : '1';
   const pickFloor = (key: FloorKey) => setFloorChoice(chooseFloor(key, route, nextIdx));
   const pickFloorRef = useRef(pickFloor);
+  const floorRef = useRef(floor);
   // 합친 랜드마크 마커를 누르면 그 랜드마크로 확대한다. 리조트는 루트가 있으면 다음 정류장 층으로 맞춘다.
   const zoomToLandmark = (l: { name: string; sx: number; sy: number; radius: number }) => {
     mapRef.current?.flyToBounds([
@@ -319,8 +321,26 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
   const landmarkRef = useRef(zoomToLandmark);
   useEffect(() => {
     pickFloorRef.current = pickFloor;
+    floorRef.current = floor;
     landmarkRef.current = zoomToLandmark;
   });
+  // 층이 있는 맵에서 Ctrl+휠은 층 바꾸기다. 브라우저 페이지 확대와 Leaflet 휠 확대는 막는다.
+  // 지도보다 먼저 받도록 stage에서 캡처 단계로 듣고, preventDefault를 쓰려면 passive가 아니어야 한다.
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !hasFloors) return;
+    let lastAt = -Infinity;
+    const onWheel = (e: WheelEvent) => {
+      const r = wheelFloor({ floor: floorRef.current, deltaY: e.deltaY, ctrl: e.ctrlKey, now: e.timeStamp, lastAt, hasFloors });
+      if (!r.consume) return;
+      e.preventDefault();
+      e.stopPropagation();
+      lastAt = r.lastAt;
+      if (r.next) pickFloorRef.current(r.next);
+    };
+    stage.addEventListener('wheel', onWheel, { capture: true, passive: false });
+    return () => stage.removeEventListener('wheel', onWheel, { capture: true });
+  }, [hasFloors]);
   // 고정 카드는 그 미션이 지도(합친 마커 포함)에서 완전히 빠졌을 때만 닫는다.
   const visibleMissions = useMemo(
     () => visibleMissionIds(data, route, selectedTaskIds, doneObjectiveIds),
