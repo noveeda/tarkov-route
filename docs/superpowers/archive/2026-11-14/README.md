@@ -15,3 +15,4 @@
 |---|---|---|
 | `floor-wheel/` | Ctrl+휠 층 바꾸기 | 원장(1틱=1층, 층 그림 미리 불러오기, 전환 시간 실측) |
 | `spawn-floor/` | 지하 스폰 표기·팩토리 층 판정 | 원장(리저브·팩토리 스폰 층 표, 팩토리 2층 경계 3→3.5, Gate 3 지상) |
+| `quest-availability/` | 퀘스트 상태·필터 | 원장, 검토 보고서. 결과 문서는 `docs/superpowers/specs/2026-11-14-quest-availability-results.md` |
