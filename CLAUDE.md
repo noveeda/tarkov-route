@@ -24,6 +24,7 @@
   | `factory-map` | 5179 |
   | `ground-zero-map` | 5180 |
   | `maps-integration` | 5181 |
+- **백업용 원격 저장소**(사용자 결정, 2026-11-14): `origin` = https://github.com/noveeda/tarkov-route (비공개). main에 병합하거나 커밋한 뒤에는 `git push origin main`으로 올린다. 작업 중인 하위 워크트리 브랜치는 사용자 확인 단계에서 올린다. 저장소를 공개로 바꾸지 않는다.
 - **화면 확인은 Orca 내장 브라우저에서**: 개발 서버 화면, 디자인 시안, 경로 시험판 결과를 사용자에게 보여 줄 때 쓴다.
 - **진행 상황은 워크트리 코멘트로**: 재현, 구현, 검증, 막힘 같은 단계마다 `orca worktree set --worktree active --comment "<한 줄 상태>" --json`으로 갱신한다.
 - **다른 에이전트에 넘길 때**: `orca worktree create ... --agent <id> --prompt "<작업 설명>"` 또는 `orca agent launch`를 쓴다.
