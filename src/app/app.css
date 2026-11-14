@@ -1524,3 +1524,228 @@ input:focus-visible {
 .fd-msg.warn {
   color: var(--warn);
 }
+
+/* ---- 퀘스트 상태 필터와 진행 상황 창 ---- */
+.qs-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.qs-progress,
+.qs-actions button,
+.ps-task button {
+  flex: none;
+  white-space: nowrap;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 1px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.qs-progress:hover,
+.qs-actions button:hover,
+.ps-task button:hover:not(:disabled) {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.qs-hints {
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.qs-filter {
+  display: flex;
+  margin-bottom: 6px;
+}
+
+.qs-filter button {
+  flex: 1 1 auto;
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 3px 4px;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.qs-filter button + button {
+  border-left: none;
+}
+
+.qs-filter button[aria-pressed='true'] {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--bg);
+}
+
+.qs-filter button[aria-pressed='true'] .qs-count {
+  color: var(--bg);
+}
+
+.qs-count {
+  color: var(--muted);
+}
+
+.quest-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.quest-row label {
+  flex: 1;
+  min-width: 0;
+}
+
+.qs-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding-top: 5px;
+}
+
+.qs-actions button {
+  padding: 0 5px;
+  font-size: 11px;
+}
+
+.qs-active {
+  color: var(--amber);
+}
+
+.qs-available {
+  color: var(--exit);
+}
+
+.qs-locked {
+  color: var(--warn);
+}
+
+.qs-completed {
+  color: var(--dim);
+}
+
+.quest.is-locked .quest-name {
+  color: var(--muted);
+}
+
+.qs-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.qs-chip {
+  border: 1px solid var(--rule);
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ps-panel {
+  width: min(640px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  font-size: 13px;
+}
+
+.ps-title {
+  color: var(--amber);
+  letter-spacing: 0.08em;
+}
+
+.ps-counts {
+  margin-bottom: 8px;
+}
+
+.ps-profile,
+.ps-loyalty {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 6px;
+}
+
+.ps-profile label,
+.ps-loyalty label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.ps-panel input[type='number'],
+.ps-panel select {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 1px 4px;
+  font: inherit;
+}
+
+.ps-panel input[type='number'] {
+  width: 64px;
+}
+
+.ps-cascade {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+
+.ps-list {
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+  scrollbar-color: var(--rule) var(--bg);
+}
+
+.ps-list summary {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
+}
+
+.ps-tasks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ps-task {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0 3px 12px;
+  border-bottom: 1px dashed var(--dash);
+}
+
+.ps-task-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.ps-task button[aria-pressed='true'] {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--bg);
+}
+
+.ps-task button:disabled {
+  color: var(--dim);
+  cursor: default;
+}
+
+.ps-task.is-completed .ps-task-name {
+  color: var(--dim);
+}

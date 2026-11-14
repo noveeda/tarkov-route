@@ -29,6 +29,9 @@ export type Action =
   | { type: 'toggleObjectiveDone'; objectiveId: string }
   | { type: 'markTaskCompleted'; taskId: string; objectiveIds: string[] }
   | { type: 'setProfile'; profile: Profile }
+  | { type: 'acceptTask'; taskId: string }
+  | { type: 'unacceptTask'; taskId: string }
+  | { type: 'setCompleted'; taskIds: string[]; completed: boolean }
   | { type: 'endRaid' };
 
 // 선택·스폰·계산 기준은 맵별 키(tarkov-route.v1.<mapId>.state)에 둔다. 맵을 바꿔도 다른 맵의 루트가 섞이지 않는다.
@@ -57,6 +60,17 @@ const EMPTY: AppState = {
   plannedDoneIds: null,
 };
 
+function addOnce(ids: string[], add: string[]): string[] {
+  const out = [...ids];
+  const have = new Set(ids);
+  for (const id of add) {
+    if (have.has(id)) continue;
+    have.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
 function toggle(ids: string[], id: string): string[] {
   return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
 }
@@ -74,8 +88,32 @@ function withSelection(s: AppState, selectedTaskIds: string[]): AppState {
 
 export function reducer(s: AppState, a: Action): AppState {
   switch (a.type) {
-    case 'toggleTask':
-      return withSelection(s, toggle(s.selectedTaskIds, a.taskId));
+    case 'toggleTask': {
+      // 루트에 넣는 퀘스트는 인게임에서 받아 둔 퀘스트이므로 진행 중으로 표시한다. 빼도 진행 중은 남긴다.
+      const adding = !s.selectedTaskIds.includes(a.taskId);
+      const next = withSelection(s, toggle(s.selectedTaskIds, a.taskId));
+      return adding ? { ...next, acceptedTaskIds: addOnce(s.acceptedTaskIds, [a.taskId]) } : next;
+    }
+    case 'acceptTask':
+      return { ...s, acceptedTaskIds: addOnce(s.acceptedTaskIds, [a.taskId]) };
+    case 'unacceptTask': {
+      // 받지 않은 퀘스트는 루트에 둘 수 없으므로 선택에서도 뺀다. 선택하지 않았으면 루트는 그대로다.
+      const next = { ...s, acceptedTaskIds: s.acceptedTaskIds.filter((x) => x !== a.taskId) };
+      return s.selectedTaskIds.includes(a.taskId) ? withSelection(next, s.selectedTaskIds.filter((x) => x !== a.taskId)) : next;
+    }
+    case 'setCompleted': {
+      // 진행 상황 창의 완료 표시(일괄 완료 포함). 레이드 흐름이 아니므로 선택·루트는 건드리지 않는다.
+      if (!a.completed) {
+        const drop = new Set(a.taskIds);
+        return { ...s, completedTaskIds: s.completedTaskIds.filter((x) => !drop.has(x)) };
+      }
+      const done = new Set(a.taskIds);
+      return {
+        ...s,
+        completedTaskIds: addOnce(s.completedTaskIds, a.taskIds),
+        acceptedTaskIds: s.acceptedTaskIds.filter((x) => !done.has(x)),
+      };
+    }
     case 'setSearch':
       return { ...s, search: a.text };
     case 'pickSpawn':
