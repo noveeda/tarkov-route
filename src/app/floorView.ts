@@ -153,3 +153,26 @@ export function roughLegText(leg: RoutePoint[], status: FloorsMeta['walls'] | nu
   if (!status) return null;
   return leg.some((p) => p.floor !== '1' && status[p.floor] === 'draft') ? '층 안 경로 대략(벽 미확인)' : null;
 }
+
+// 휠 한 칸(마우스 휠 1틱)에 해당하는 deltaY. Chrome/Windows는 보통 100 안팎이다. 줄 단위(deltaMode 1)면 1줄 = 1틱.
+export const WHEEL_TICK = 100;
+
+// Ctrl+휠 한 번의 처리. consume: 브라우저 확대·지도 확대를 막아야 하는가(층 있는 맵의 Ctrl+휠).
+// deltaY를 acc에 모아 한 칸(WHEEL_TICK)이 되면 바로 한 층 바꾸고 acc를 비운다. 방향이 바뀌면 acc를 비우고 다시 모은다.
+// 마우스는 1틱 = 1층이 즉시, 트랙패드는 작은 이벤트가 모여야 바뀌어 한 번에 여러 층을 넘지 않는다.
+// next: 바꿀 층(없으면 null: 아직 덜 모였거나 끝 층). 휠 위(deltaY < 0) = 한 층 위.
+export function wheelFloor(i: {
+  floor: FloorKey;
+  deltaY: number;
+  deltaMode?: number;
+  ctrl: boolean;
+  acc: number;
+  hasFloors: boolean;
+}): { consume: boolean; next: FloorKey | null; acc: number } {
+  if (!i.hasFloors || !i.ctrl) return { consume: false, next: null, acc: i.acc };
+  const d = i.deltaMode ? Math.sign(i.deltaY) * WHEEL_TICK : i.deltaY;
+  const base = i.acc * d < 0 ? 0 : i.acc;
+  const acc = base + d;
+  if (Math.abs(acc) < WHEEL_TICK) return { consume: true, next: null, acc };
+  return { consume: true, next: FLOOR_ORDER[rank(i.floor) + (acc < 0 ? 1 : -1)] ?? null, acc: 0 };
+}

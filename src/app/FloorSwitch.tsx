@@ -7,7 +7,7 @@ type Props = { floor: FloorKey; auto: boolean; onPick: (floor: FloorKey) => void
 // 층을 고르면 지도 전체가 그 층으로 바뀐다. 자동이 켜져 있으면 루트의 다음 정류장 층을 따라간다.
 export function FloorSwitch({ floor, auto, onPick, onToggleAuto }: Props) {
   return (
-    <div className="floor-switch" role="group" aria-label="층 전환">
+    <div className="floor-switch" role="group" aria-label="층 전환" title="Ctrl+휠">
       <button
         type="button"
         className="floor-auto"
