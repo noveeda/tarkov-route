@@ -32,8 +32,10 @@ test('ROUTE_MAPS에 reserve가 있다', () => {
 });
 
 // 일부러 리저브 설정을 바꿨다면 생성물을 확인하고 아래 해시를 고친다.
+// 71efd9f587ab1c45 → 6dd63594b89b9702: 벙커 범위 윗끝을 -8.5로 눌러 지상 스폰 2(벙커 입구)가 지상이 됨 + undergroundSpawnNote 추가.
+// 생성물은 지점 2개의 층만 지하 → 지상(스폰 2, Bunker hermetic door 탈출구). 나머지 그대로.
 test('리저브 설정(칠하기 순서, 탈출구·맵 이동 표, 지명, 층 판정, 스폰 묶음 반경)은 기준 그대로', () => {
-  expect(sha(JSON.stringify(canon(RESERVE)))).toBe('71efd9f587ab1c45');
+  expect(sha(JSON.stringify(canon(RESERVE)))).toBe('6dd63594b89b9702');
 });
 
 test('평면은 svgBounds(592×546)이고 그림 범위(svgBounds)를 좌표 변환에 넘긴다', () => {
@@ -49,6 +51,23 @@ test('층은 tarkov.dev 리저브 층 범위(높이·사각형)로 정한다. �
   expect(reserveFloorOf({ x: 60, y: -10, z: -150 })).toBe('지하'); // 벙커 -7.27 이하
   expect(reserveFloorOf({ x: 200, y: -5, z: 200 })).toBe('지상');
   expect(RESERVE.floorOf).toBe(reserveFloorOf);
+});
+
+// 스폰 층 확인(2026-11-14). 벙커 범위 중 윗끝이 낮은 지상 바닥(-5~-7.3)에 걸친 것은 지상 스폰까지 지하로 잡는다.
+// 리저브 스폰 높이는 -9.5 ~ -7.3 사이가 비어 있다(지상 -7.3 이상, 지하 -9.5 이하). 그래서 낮은 지대의 벙커 범위는 -8.5 아래만 지하로 본다.
+test('낮은 지대의 벙커 범위는 -8.5 아래만 지하다. 지상 스폰이 지하로 잡히지 않는다', () => {
+  expect(reserveFloorOf({ x: 64, y: -6.9, z: -172 })).toBe('지상'); // 스폰 2, 벙커 입구 사각형(-7.27~-3.2) 안 지상
+  expect(reserveFloorOf({ x: 68, y: -7.3, z: -168 })).toBe('지상'); // 같은 무리, 벙커 -7.27 이하 범위에 걸치던 지상
+  expect(reserveFloorOf({ x: 149, y: -5.9, z: 41 })).toBe('지상'); // 북동 사각형(-11~-4.6) 안 지상 바닥
+  expect(reserveFloorOf({ x: 146, y: -10.8, z: 38 })).toBe('지하'); // 스폰 11, 같은 자리 상자·잡템이 -10 높이
+  expect(reserveFloorOf({ x: -115, y: -10.4, z: 76 })).toBe('지하'); // 스폰 14, 같은 자리 상자 -10 높이
+  expect(reserveFloorOf({ x: 60, y: -10, z: -150 })).toBe('지하');
+});
+
+test('북쪽 언덕(지상 19~23)의 벙커 범위는 그대로다. 높이 12.6 스폰은 지하, 19 이상은 지상', () => {
+  expect(reserveFloorOf({ x: -28, y: 12.6, z: 183 })).toBe('지하'); // 스폰 15, 주변 잠긴 문 19.7~23.4, 상자 19~23
+  expect(reserveFloorOf({ x: -28, y: 19, z: 183 })).toBe('지상');
+  expect(reserveFloorOf({ x: -76, y: 21.3, z: 193 })).toBe('지상'); // 스폰 16
 });
 
 test('지명 라벨은 registry 리저브 라벨과 위치·이름이 같고 모두 지도 안에 놓인다', () => {

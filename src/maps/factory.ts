@@ -72,6 +72,10 @@ export const FACTORY_LABELS: MapLabel[] = ENTRY.labels
 
 // 층: tarkov.dev 팩토리 층 레이어(registry layers)는 높이 범위만 있다(사각형 없음). 2층 3~6, 3층 6 이상, 지하(Tunnels) -1 이하.
 // 이번에는 지상 한 층으로 계산하므로 층은 정류장 표시("2층 · 건물 층은 대략")에만 쓴다.
+// 2층의 아래쪽 경계는 registry의 3이 아니라 3.5로 올린다(사용자 판정 2026-11-14: Gate 3은 지상). 데이터상 지상은 -1 ~ 3.2까지다:
+// Gate 3 탈출구 3.17(상자·잡템 3.1·3.6이 있는 스폰 15 방 바닥은 2.7), 2층 실내는 3.67부터다(실험실 일지 3.7:
+// 위키가 "2층 실험실, 바닥의 작은 냉장고"라고 한 자리). 3.17~3.71 사이에는 지점이 없어 3.2~3.7 어디에 두어도 결과는 같다.
+const SECOND_FLOOR_MIN = 3.5;
 const LAYER_FLOOR: Record<string, Floor> = { '3rd Floor': '3층', '2nd Floor': '2층', Tunnels: '지하' };
 const FLOOR_LAYERS = ['3rd Floor', '2nd Floor', 'Tunnels'].map((name) => ({
   floor: LAYER_FLOOR[name],
@@ -80,7 +84,7 @@ const FLOOR_LAYERS = ['3rd Floor', '2nd Floor', 'Tunnels'].map((name) => ({
 
 export function factoryFloorOf({ y }: { x: number; y: number; z: number }): Floor {
   for (const { floor, layer } of FLOOR_LAYERS) {
-    if (layer.extents.some((e) => y >= e.height[0] && y <= e.height[1])) return floor;
+    if (layer.extents.some((e) => y >= (floor === '2층' ? SECOND_FLOOR_MIN : e.height[0]) && y <= e.height[1])) return floor;
   }
   return '지상';
 }
@@ -104,5 +108,6 @@ export const FACTORY: RouteMap = {
   floorOf: factoryFloorOf,
   // PMC 스폰은 5개씩 몰려 있다. 8 m면 17무리 모두 5개(지름 최대 11 m), 10 m면 두 무리가 이어져 10개(지름 17 m)가 된다.
   spawnClusterMeters: 8,
+  undergroundSpawnNote: true, // 지하 스폰 표기(사용자 결정 2026-11-14). 화면 라벨 스폰 2·4·7·11·12·13이 지하(스폰 층 확인함)
   hasFloors: false,
 };
