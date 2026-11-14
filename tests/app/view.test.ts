@@ -76,6 +76,8 @@ function state(over: Partial<AppState> = {}): AppState {
     spawnPoiId: null,
     doneObjectiveIds: [],
     completedTaskIds: [],
+    acceptedTaskIds: [],
+    profile: {},
     route: null,
     pendingRequestId: null,
     search: '',

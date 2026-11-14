@@ -23,6 +23,8 @@ function state(over: Partial<AppState> = {}): AppState {
     spawnPoiId: null,
     doneObjectiveIds: [],
     completedTaskIds: [],
+    acceptedTaskIds: [],
+    profile: {},
     route: null,
     pendingRequestId: null,
     search: '',
@@ -286,7 +288,12 @@ describe('saveState / loadState', () => {
       plannedTaskIds: ['t1'],
       plannedDoneIds: [],
     });
-    expect(JSON.parse(storage.data.get(PROGRESS_KEY)!)).toEqual({ doneObjectiveIds: ['o1'], completedTaskIds: ['t3'] });
+    expect(JSON.parse(storage.data.get(PROGRESS_KEY)!)).toEqual({
+      doneObjectiveIds: ['o1'],
+      completedTaskIds: ['t3'],
+      acceptedTaskIds: [],
+      profile: {},
+    });
   });
 
   test('저장: 저장소가 없거나 예외를 던져도 조용히 넘어간다', () => {
@@ -513,5 +520,62 @@ describe('맵별 저장', () => {
     storage.data.set(CUSTOMS_KEY, '{broken');
     expect(hasSavedRaid(storage, 'customs')).toBe(false);
     expect(hasSavedRaid(null, 'customs')).toBe(false);
+  });
+});
+
+describe('진행 상황: profile·진행 중(acceptedTaskIds)', () => {
+  test('옛 형식(profile·acceptedTaskIds 없음)도 그대로 읽고 둘은 빈 값으로 둔다', () => {
+    const storage = memStorage();
+    storage.data.set(PROGRESS_KEY, JSON.stringify({ doneObjectiveIds: ['o1'], completedTaskIds: ['t2'] }));
+    expect(load(storage)).toEqual(state({ doneObjectiveIds: ['o1'], completedTaskIds: ['t2'] }));
+  });
+
+  test('profile·진행 중 저장과 읽기 왕복. 다른 맵 퀘스트 id도 버리지 않는다', () => {
+    const storage = memStorage();
+    const profile = { level: 15, faction: 'BEAR' as const, loyalty: { P: 2, S: 1 } };
+    saveState(storage, 'shoreline', state({ acceptedTaskIds: ['t1', 'other-map'], profile }));
+    const s = load(storage);
+    expect(s.acceptedTaskIds).toEqual(['t1', 'other-map']);
+    expect(s.profile).toEqual(profile);
+  });
+
+  test.each([
+    ['음수 레벨', { level: -3 }, {}],
+    ['정수 아닌 레벨', { level: 2.5 }, {}],
+    ['모르는 진영', { faction: 'SCAV' }, {}],
+    ['우호도 범위 밖·문자열', { loyalty: { P: 5, S: 0, T: '2', J: 3 } }, { loyalty: { J: 3 } }],
+    ['profile이 배열', [], {}],
+    ['맞는 값은 살린다', { level: 1, faction: 'USEC', extra: 1 }, { level: 1, faction: 'USEC' }],
+  ])('잘못된 profile 값(%s)은 그 값만 버린다', (_name, profile, expected) => {
+    const storage = memStorage();
+    storage.data.set(PROGRESS_KEY, JSON.stringify({ doneObjectiveIds: [], completedTaskIds: ['t2'], acceptedTaskIds: ['t1'], profile }));
+    const s = load(storage);
+    expect(s.profile).toEqual(expected);
+    expect(s.completedTaskIds).toEqual(['t2']);
+    expect(s.acceptedTaskIds).toEqual(['t1']);
+  });
+
+  test('진행 중이 문자열 배열이 아니면 진행 중만 비운다', () => {
+    const storage = memStorage();
+    storage.data.set(PROGRESS_KEY, JSON.stringify({ doneObjectiveIds: [], completedTaskIds: ['t2'], acceptedTaskIds: [1] }));
+    const s = load(storage);
+    expect(s.acceptedTaskIds).toEqual([]);
+    expect(s.completedTaskIds).toEqual(['t2']);
+  });
+
+  test('퀘스트를 완료로 기록하면(레이드 중 완료) 진행 중에서 뺀다', () => {
+    const s = reducer(state({ acceptedTaskIds: ['t1', 't2'], selectedTaskIds: ['t1'] }), {
+      type: 'markTaskCompleted',
+      taskId: 't1',
+      objectiveIds: [],
+    });
+    expect(s.acceptedTaskIds).toEqual(['t2']);
+    expect(s.completedTaskIds).toEqual(['t1']);
+  });
+
+  test('setProfile은 profile만 바꾼다', () => {
+    const before = state({ completedTaskIds: ['t1'] });
+    const s = reducer(before, { type: 'setProfile', profile: { level: 10 } });
+    expect(s).toEqual({ ...before, profile: { level: 10 } });
   });
 });
