@@ -13,6 +13,7 @@
     "build:floors": "tsx scripts/build-floor-grids.ts",
     "build:quests": "tsx scripts/build-quest-data.ts",
     "build:regions": "tsx scripts/build-quest-regions.ts",
+    "build:taskgraph": "tsx scripts/build-task-graph.ts",
     "build:matrix": "tsx scripts/build-distance-matrix.ts",
     "build:guides": "tsx scripts/build-wiki-guides.ts",
     "build:maps": "tsx scripts/build-maps.ts",
