@@ -1,8 +1,10 @@
 // tests/scripts/build-quest-locations.test.ts
 import { readBundle } from '../../scripts/build-quest-data';
 import {
-  baseMapId, buildQuestLocations, compareMaps, diffKind, extractLocation, hasQuestInfobox, fetchBatch, mapNameToId, parseLocation, type WikiPage,
+  baseMapId, buildQuestLocations, eftlibSlugFor, extractLocation, fetchBatch, gradeSources, hasQuestInfobox, mapNameToId, parseLocation,
+  parseObjectiveMaps, type WikiPage,
 } from '../../scripts/build-quest-locations';
+import type { EftlibPage } from '../../scripts/eftlibrary';
 
 const box = (location: string) => `{{Infobox quest
 |image           =A.png
@@ -72,45 +74,91 @@ test('정보 상자가 있는지 확인한다', () => {
   expect(hasQuestInfobox('{{Infobox skill\n|a=b\n}}')).toBe(false);
 });
 
-test('불일치 이유: 위키에만 / dev에만 / 양쪽 다름 / 아레나', () => {
-  expect(diffKind({ wikiMaps: ['woods', 'reserve'], devMaps: ['woods'] })).toBe('wiki-only');
-  expect(diffKind({ wikiMaps: ['woods'], devMaps: ['woods', 'reserve'] })).toBe('dev-only');
-  expect(diffKind({ wikiMaps: ['customs'], devMaps: ['any'] })).toBe('both');
-  expect(diffKind({ wikiMaps: ['reserve-bear', 'lighthouse-usec'], devMaps: ['lighthouse'] })).toBe('wiki-only');
-  expect(diffKind({ wikiMaps: ['arena'], devMaps: ['any'] })).toBe('arena');
+test('본문 목표에서 맵 찾기: 링크·평문, 별칭, 여러 맵', () => {
+  const page = (obj: string) => `{{Infobox quest\n|location=\n}}\n==Dialogue==\nWoods dialogue\n==Objectives==\n${obj}\n==Rewards==\n* Reserve`;
+  expect(parseObjectiveMaps(page('* Eliminate 5 [[Scavs]] on [[Woods]], [[Ground Zero]], [[Interchange]], or [[Customs]]'))).toEqual({
+    state: 'ok', maps: ['customs', 'ground-zero', 'interchange', 'woods'],
+  });
+  // 별칭: Streets of Tarkov / The Lab / Labs / Lightkeeper's island(등대)
+  expect(parseObjectiveMaps(page('* Survive on Streets of Tarkov\n* Go to The Lab'))).toEqual({ state: 'ok', maps: ['streets-of-tarkov', 'the-lab'] });
+  expect(parseObjectiveMaps(page('* Find it in Labs'))).toEqual({ state: 'ok', maps: ['the-lab'] });
+  expect(parseObjectiveMaps(page("* Reach Lightkeeper's island"))).toEqual({ state: 'ok', maps: ['lighthouse'] });
+  // 다음 절(Rewards)의 맵 이름은 보지 않고, 파이프 링크는 대상 전체가 맵 이름일 때만 맵으로 본다
+  expect(parseObjectiveMaps(page('* Hand over the [[Military checkpoint key|Customs military checkpoint key]]'))).toEqual({ state: 'not-found' });
 });
 
-test('대조 판정: 같음(순서 무관) / 다름 / 위키 없음 / 받기 실패. 모르는 값이 있으면 다름', () => {
-  expect(compareMaps(['woods', 'reserve'], ['reserve', 'woods'], 'ok')).toBe('same');
-  expect(compareMaps(['woods'], ['woods', 'reserve'], 'ok')).toBe('differs');
-  expect(compareMaps(['any'], ['customs'], 'ok')).toBe('differs');
-  expect(compareMaps(['customs'], ['customs'], 'ok', true)).toBe('differs');
-  // 진영별 맵은 맵 id로 접어 비교하고, 아레나는 비교에서 뺀다
-  expect(compareMaps(['reserve-bear'], ['reserve'], 'ok')).toBe('same');
-  expect(compareMaps(['reserve-bear', 'lighthouse-usec'], ['lighthouse'], 'ok')).toBe('differs');
-  expect(compareMaps(['arena', 'customs'], ['customs'], 'ok')).toBe('same');
-  expect(compareMaps([], ['customs'], 'missing')).toBe('wiki-missing');
-  expect(compareMaps([], ['customs'], 'failed')).toBe('fetch-failed');
+test('본문 목표: 장소 이름만 있으면 맵으로 추정하지 않고, 절이 없으면 구분한다', () => {
+  expect(parseObjectiveMaps('==Objectives==\n* Locate the [[Sawmill]]\n* Find the [[Factory exit key]]\n')).toEqual({ state: 'not-found' });
+  expect(parseObjectiveMaps('==Guide==\nWoods\n')).toEqual({ state: 'no-section' });
+  // 하위 절은 Objectives에 포함된다
+  expect(parseObjectiveMaps('==Objectives==\n* a\n===Optional===\n* on [[Shoreline]]\n==Guide==\n')).toEqual({ state: 'ok', maps: ['shoreline'] });
 });
 
-test('퀘스트 기록: 위키 페이지 상태와 tarkov.dev 맵에 따라 판정한다', () => {
+const S = (dev: string[] | null, wiki: string[] | null, eftlib: string[] | null) => ({ dev, wiki, eftlib });
+
+test('세 출처 등급: 모두 같음 / 다수 일치 / 모두 다름 / 출처 하나', () => {
+  expect(gradeSources(S(['woods'], ['woods'], ['woods']))).toMatchObject({ grade: 'all-same', recommended: ['woods'] });
+  expect(gradeSources(S(['woods', 'customs'], ['customs', 'woods'], ['woods', 'customs']))).toMatchObject({ grade: 'all-same' });
+  // 2:1은 다수가 추천 맵
+  expect(gradeSources(S(['woods'], ['customs'], ['woods']))).toMatchObject({ grade: 'majority', recommended: ['woods'], agree: ['dev', 'eftlib'] });
+  expect(gradeSources(S(['woods'], ['customs'], ['customs']))).toMatchObject({ grade: 'majority', recommended: ['customs'] });
+  // 가져온 출처가 둘이고 같으면 모두 같음
+  expect(gradeSources(S(['woods'], ['woods'], null))).toMatchObject({ grade: 'all-same', recommended: ['woods'] });
+  // 서로 다르면 우선순위 없이 추천 맵 없음
+  expect(gradeSources(S(['woods'], ['customs'], ['reserve']))).toEqual({ grade: 'all-differ', recommended: [], agree: [] });
+  expect(gradeSources(S(['woods'], ['customs'], null))).toMatchObject({ grade: 'all-differ', recommended: [] });
+  // 출처 하나뿐이면 그대로
+  expect(gradeSources(S(['woods'], null, null))).toEqual({ grade: 'single', recommended: ['woods'], agree: ['dev'] });
+  expect(gradeSources(S(['any'], null, null))).toMatchObject({ grade: 'single', recommended: ['any'] });
+});
+
+test('세 출처 등급: 진영 맵은 진영을 떼고 비교하되 추천 맵에는 진영을 붙이고, 아레나는 뺀다', () => {
+  expect(gradeSources(S(['reserve'], ['reserve-bear'], ['reserve']))).toMatchObject({ grade: 'all-same', recommended: ['reserve-bear'] });
+  expect(gradeSources(S(['lighthouse'], ['lighthouse-usec'], null))).toMatchObject({ grade: 'all-same', recommended: ['lighthouse-usec'] });
+  expect(gradeSources(S(['reserve'], ['lighthouse-usec'], ['reserve']))).toMatchObject({ grade: 'majority', recommended: ['reserve'] });
+  expect(gradeSources(S(['customs'], ['arena', 'customs'], null))).toMatchObject({ grade: 'all-same', recommended: ['customs'] });
+  // 모르는 값은 맵과 다른 값으로 본다
+  expect(gradeSources(S(['customs'], ['Mystery'], null))).toMatchObject({ grade: 'all-differ' });
+});
+
+test('EFT Library slug 찾기: 같은 이름, 진영 꼬리표를 뗀 이름, 없으면 null', () => {
+  const listed = new Set(['debut', 'debtor', 'gunsmith-part-1']);
+  expect(eftlibSlugFor('debut', listed)).toBe('debut');
+  expect(eftlibSlugFor('debtor-bear', listed)).toBe('debtor');
+  expect(eftlibSlugFor('perfect-mediator', listed)).toBeNull();
+});
+
+test('퀘스트 기록: 세 출처를 합쳐 등급과 추천 맵을 정한다', () => {
   const raw = readBundle('tests/fixtures/tarkovdev');
   const tasks = Object.values(raw.tasks.data.tasks);
   const title = (i: number) => decodeURIComponent(tasks[i].wikiLink.split('/').pop()!).replace(/_/g, ' ');
   const pages = new Map<string, WikiPage>([
     [title(0), { state: 'ok', wikitext: box('[[Shoreline]]') }],
-    [title(1), { state: 'ok', wikitext: box('') }],
+    [title(1), { state: 'ok', wikitext: `${box('')}\n==Objectives==\n* Kill on [[Customs]]\n==Guide==\n` }],
     [title(2), { state: 'failed' }],
   ]);
-  const rows = buildQuestLocations(raw, pages);
+  const eftlib = new Map<string, EftlibPage>([
+    [tasks[0].id, { state: 'ok', slugs: ['shoreline'] }],
+    [tasks[1].id, { state: 'unavailable', reason: '봇 검사·도전 페이지가 나옴' }],
+  ]);
+  const rows = buildQuestLocations(raw, pages, eftlib);
   expect(rows).toHaveLength(tasks.length);
-  expect(rows[0]).toMatchObject({ id: tasks[0].id, wikiTitle: title(0), wikiMaps: ['shoreline'], wikiRaw: '[[Shoreline]]' });
-  expect(rows[0].match).toBe(rows[0].devMaps.join() === 'shoreline' ? 'same' : 'differs');
-  expect(rows[1]).toMatchObject({ wikiMaps: [], wikiRaw: '', match: 'wiki-missing', missingReason: 'empty-field' });
-  expect(rows[2].match).toBe('fetch-failed');
+  expect(rows[0]).toMatchObject({
+    id: tasks[0].id, wikiTitle: title(0), wikiBoxMaps: ['shoreline'], wikiRaw: '[[Shoreline]]', wikiBoxState: 'ok',
+    eftlibMaps: ['shoreline'], eftlibState: 'ok', arena: false,
+  });
+  // 상자가 비면 본문이 위키 쪽 표가 된다. 상자 값과 본문 값은 따로 기록한다.
+  expect(rows[1]).toMatchObject({
+    wikiBoxMaps: [], wikiRaw: '', wikiBoxState: 'missing', missingReason: 'empty-field', wikiTextMaps: ['customs'], wikiTextState: 'ok',
+    eftlibMaps: [], eftlibState: 'unavailable', eftlibReason: '봇 검사·도전 페이지가 나옴',
+  });
+  expect(rows[2]).toMatchObject({ wikiBoxState: 'failed', wikiTextState: 'failed', eftlibState: 'unavailable', eftlibReason: '가져오지 않음' });
   expect(rows[2].missingReason).toBeUndefined();
-  // 페이지 상태가 아예 없는 퀘스트는 위키 없음
-  if (rows.length > 3) expect(rows[3]).toMatchObject({ match: 'wiki-missing', missingReason: 'no-page' });
+  // 출처 둘(dev, 위키 본문)이 있고 같으면 모두 같음, 다르면 모두 다름(추천 없음)
+  expect(rows[1].grade).toBe(rows[1].devMaps.join() === 'customs' ? 'all-same' : 'all-differ');
+  expect(rows[1].recommendedMaps).toEqual(rows[1].grade === 'all-same' ? ['customs'] : []);
+  // 위키 페이지 상태가 아예 없는 퀘스트는 페이지 없음
+  if (rows.length > 3) expect(rows[3]).toMatchObject({ wikiBoxState: 'missing', missingReason: 'no-page', wikiTextState: 'no-page' });
 });
 
 test('묶음 받기: 정규화·넘겨주기 제목을 요청 제목에 되돌려 놓고, 없는 쪽은 missing, 요청 실패는 묶음 전체 failed', async () => {
