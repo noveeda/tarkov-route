@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { MapData } from '../src/data/types.ts';
+import { QUEST_OBJECTIVE_OVERRIDES } from '../src/maps/quest-overrides.ts';
 import { ROUTE_MAPS, type RouteMap } from '../src/maps/route-maps.ts';
 import { buildMapData, NO_LOCATION_NOTE, readBundle, translator, type RawBundle } from './build-quest-data.ts';
 import { buildQuestRegions } from './build-quest-regions.ts';
@@ -525,6 +526,8 @@ export type MapImpact = {
   mapId: string; label: string; before: number; after: number;
   added: Array<{ id: string; name: string }>; removed: Array<{ id: string; name: string }>;
   noLocationQuests: number; noLocationObjectives: number; droppedRouteObjectives: number;
+  // 손 표(src/maps/quest-overrides.ts)로 위치를 정한 목표
+  overridden: Array<{ questName: string; description: string; source: string; approximate: boolean }>;
   // 위키는 이 맵이라는데 tarkov.dev 목표가 모두 다른 맵에 있어 이 맵 목표가 0개인 퀘스트
   emptyQuests: Array<{ id: string; name: string; otherMapObjectives: number }>;
 };
@@ -536,7 +539,7 @@ const routeIds = (data: MapData) =>
 
 export function appImpact(raw: RawBundle, questMaps: QuestMaps, maps: RouteMap[] = Object.values(ROUTE_MAPS)): Impact {
   const out: MapImpact[] = maps.map((route) => {
-    const before = buildMapData(raw, { map: route });
+    const before = buildMapData(raw, { map: route, overrides: [] }); // 이전 = 손 표 없는 tarkov.dev 기준
     const after = buildMapData(raw, { map: route, questMaps });
     const beforeIds = new Set(before.quests.map((q) => q.id));
     const afterIds = new Set(after.quests.map((q) => q.id));
@@ -551,6 +554,10 @@ export function appImpact(raw: RawBundle, questMaps: QuestMaps, maps: RouteMap[]
       removed: before.quests.filter((q) => !afterIds.has(q.id)).map((q) => ({ id: q.id, name: q.name })),
       noLocationQuests: noLoc.filter((n) => n > 0).length,
       noLocationObjectives: noLoc.reduce((a, b) => a + b, 0),
+      overridden: after.quests.flatMap((q) => q.objectives.flatMap((o) => {
+        const v = QUEST_OBJECTIVE_OVERRIDES.find((x) => x.map === route.id && x.questId === q.id && x.objectiveId === o.id);
+        return v ? [{ questName: q.name, description: o.description, source: v.source, approximate: v.approximate === true }] : [];
+      })),
       droppedRouteObjectives: [...routeIds(before)].filter((id) => !afterRoute.has(id)).length,
       emptyQuests: after.quests.filter((q) => q.objectives.length === 0).map((q) => ({ id: q.id, name: q.name, otherMapObjectives: q.otherMapObjectives })),
     };
@@ -578,10 +585,11 @@ export function renderImpact(impact: Impact, quests: QuestLocation[]): string[] 
       `| ${m.label} | ${m.before} → ${m.after} | ${m.added.length} | ${m.removed.length} | ${m.noLocationQuests} (${m.noLocationObjectives}) | ${m.droppedRouteObjectives} | ${m.emptyQuests.length} |`),
     '',
   ];
-  for (const m of impact.maps.filter((x) => x.added.length + x.removed.length + x.emptyQuests.length > 0)) {
+  for (const m of impact.maps.filter((x) => x.added.length + x.removed.length + x.emptyQuests.length + x.overridden.length > 0)) {
     lines.push(`### ${m.label}`, '');
     for (const q of m.added) lines.push(`- 새로 들어옴: ${cell(q.name)} — ${why(q.id)}`);
     for (const q of m.removed) lines.push(`- 빠짐: ${cell(q.name)} — ${why(q.id)}`);
+    for (const v of m.overridden) lines.push(`- 손 표로 위치 지정: ${cell(v.questName)} · ${cell(v.description)} — ${v.source}${v.approximate ? ', 근사 위치' : ''}`);
     for (const q of m.emptyQuests) lines.push(`- 이 맵 목표 없음: ${cell(q.name)} (다른 맵 목표 ${q.otherMapObjectives}개)`);
     lines.push('');
   }

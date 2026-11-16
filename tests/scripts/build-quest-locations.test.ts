@@ -227,3 +227,13 @@ test('앱 반영 영향: tarkov.dev 기준과 위키 기준의 맵별 퀘스트 
   expect(lines).toContain('| 쇼라 | 4 → 4 | 1 | 1 | 1 (1) | 1 | 0 |');
   expect(renderDoc([], 'T', null, lines)).toContain('## 앱 반영 영향');
 });
+
+test('앱 반영 영향: 손 표로 위치를 정한 목표를 "손 표로 위치 지정"으로 적는다', () => {
+  const raw = readBundle('tests/fixtures/tarkovdev');
+  const questMaps = new Map([['C', ['shoreline']]]);
+  const impact = appImpact(raw, questMaps, [SHORELINE_ROUTE_MAP]);
+  expect(impact.maps[0].overridden).toEqual([]); // 실제 손 표의 퀘스트는 시험 자료에 없다
+  const m = { ...impact.maps[0], overridden: [{ questName: '퀘스트 C', description: '목표', source: '사용자 2026-11-16', approximate: true }] };
+  const lines = renderImpact({ ...impact, maps: [m] }, []);
+  expect(lines).toContain('- 손 표로 위치 지정: 퀘스트 C · 목표 — 사용자 2026-11-16, 근사 위치');
+});

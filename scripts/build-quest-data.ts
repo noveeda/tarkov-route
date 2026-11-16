@@ -5,6 +5,7 @@ import type { Compare, Floor, MapData, Objective, Poi, PoiKind, Quest, Transit }
 import { gameToSvg } from '../src/engine/coords.ts';
 import type { FloorsMeta } from '../src/engine/layered.ts';
 import type { RouteMap } from '../src/maps/route-maps.ts';
+import { QUEST_OBJECTIVE_OVERRIDES, type ObjectiveOverride } from '../src/maps/quest-overrides.ts';
 import { SHORELINE_ROUTE_MAP } from '../src/maps/shoreline.ts';
 import { mapFromArgs, outDir } from './map-arg.ts';
 import { ANY, loadQuestMaps, mapIdOfNormalizedName, type QuestMaps } from './quest-maps.ts';
@@ -348,8 +349,10 @@ export function curatedTableMismatches(raw: RawBundle, route: RouteMap = SHORELI
 // resortBounds: 리조트 범위(SVG 사각형). 주면 그 안의 잠긴 문을 locks에 넣는다(floors.json의 층 격자 범위).
 // map: 만들 맵의 설정(없으면 쇼어라인).
 // questMaps: 위키 기준 수행 맵(설계 5.3-2, quest-locations.json). 없으면(또는 그 퀘스트가 없으면) tarkov.dev 맵으로 정한다.
+// overrides: 사람이 준 목표 위치 손 표(src/maps/quest-overrides.ts). 위키 기준 규칙·tarkov.dev 좌표보다 먼저 적용한다. 기본은 그 표.
 export type BuildOptions = {
   resortBounds?: { x0: number; y0: number; x1: number; y1: number }; map?: RouteMap; questMaps?: QuestMaps | null;
+  overrides?: ObjectiveOverride[];
 };
 
 // 위키 맵인데 tarkov.dev 좌표가 없는 목표의 표시 문구(설계 5.3-2). 루트 후보가 아니다.
@@ -422,12 +425,31 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
     return !o.maps.some((id) => mapIdOf(id) === here || wiki.includes(mapIdOf(id)));
   };
 
+  // 손 표(사람이 준 사실)가 있는 목표: tarkov.dev 좌표·영역 대신 그 위치 하나만 후보로 둔다.
+  const overrides = (options.overrides ?? QUEST_OBJECTIVE_OVERRIDES).filter((v) => v.map === route.id);
+  const overrideOf = (t: RawTask, o: RawObjective) => overrides.find((v) => v.questId === t.id && v.objectiveId === o.id);
+  const overridePosition = (v: ObjectiveOverride): Vec3 => {
+    const p = v.position;
+    if (p.kind === 'game') return { x: p.x, y: p.y, z: p.z };
+    if (p.kind === 'transit') {
+      const transit = (map.transits ?? []).find((t) => t.id === p.id);
+      if (!transit) throw new Error(`손 표 ${v.objectiveId}: ${route.id}에 트랜짓 ${p.id}이 없음`);
+      return transit.position;
+    }
+    const label = route.labels.find((l) => l.text === p.text);
+    if (!label) throw new Error(`손 표 ${v.objectiveId}: ${route.id}에 라벨 ${p.text}이 없음`);
+    return { x: label.x, y: 0, z: label.z };
+  };
+
   const buildObjective = (o: RawObjective, task: RawTask, questName: string): Objective => {
     const description = tTask(o.description);
     const label = `${questName} · ${description}`;
-    const candidates = candidatePositions(o, map.id).map((c) => addPoi('objective', c.position, label));
+    const override = overrideOf(task, o);
+    const candidates = override
+      ? [addPoi('objective', overridePosition(override), label, override.floor ? { floor: override.floor } : undefined)]
+      : candidatePositions(o, map.id).map((c) => addPoi('objective', c.position, label));
     // 영역 미션: 경계 진입점을 후보로 넣는다. 진입점은 실외이므로 높이와 상관없이 지상이다. 지도 밖 점은 뺀다.
-    const rawAreas = areaZones(o, map.id);
+    const rawAreas = override ? [] : areaZones(o, map.id);
     const areas = mergeAreaZones(rawAreas);
     if (areas.length > 1) throw new Error(`목표 ${o.id}에 영역 zone이 ${areas.length}개: 영역 미션은 zone 하나만 처리합니다`);
     let area: Objective['area'];
@@ -468,6 +490,7 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
       keys: (o.requiredKeys ?? []).map((group) => group.map(itemName)),
     };
     if (area) objective.area = area;
+    if (override?.approximate) objective.approximate = true;
     if (noWalk) objective.noWalk = `${noWalk.name}: ${noWalk.note}`;
     if (noLocation) objective.noWalk = NO_LOCATION_NOTE;
     if (o.type === 'mark' && o.markerItem) objective.markerItem = itemRef(o.markerItem, count);
@@ -498,7 +521,7 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
       const name = tTask(t.name);
       const trader = raw.traders.data[t.trader];
       // maps가 없거나 비었으면 어느 맵에서나 하는 목표로 보고 남긴다.
-      const kept = t.objectives.filter((o) => !o.maps?.length || o.maps.includes(map.id) || relocated(t, o));
+      const kept = t.objectives.filter((o) => !o.maps?.length || o.maps.includes(map.id) || relocated(t, o) || overrideOf(t, o) !== undefined);
       const { level, rep } = ownTraderRequirements(t);
       return {
         id: t.id,

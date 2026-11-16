@@ -26,6 +26,8 @@ export type Objective = {
   // 후보 지점이 걸어서 못 가는 곳(우드 Train Depot 등)에 있으면 그 사유("<곳>: <사유>"). 루트 후보에서 빠진다.
   // 위키 맵인데 이 맵의 tarkov.dev 좌표가 없는 목표도 이 칸에 "위치 정보 없음(위키 참고)"를 넣는다(후보 없음, 설계 5.3-2).
   noWalk?: string;
+  // 사람이 준 사실로 정한 위치가 근처일 뿐이면(정확한 지점을 모름) true. 화면에 "근사 위치"로 표시한다.
+  approximate?: boolean;
 };
 export type Compare = '>=' | '>' | '<=' | '<';
 export type Quest = {
