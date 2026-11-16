@@ -7,6 +7,7 @@ import type { FloorsMeta } from '../src/engine/layered.ts';
 import type { RouteMap } from '../src/maps/route-maps.ts';
 import { SHORELINE_ROUTE_MAP } from '../src/maps/shoreline.ts';
 import { mapFromArgs, outDir } from './map-arg.ts';
+import { ANY, loadQuestMaps, mapIdOfNormalizedName, type QuestMaps } from './quest-maps.ts';
 
 // json.tarkov.dev/regular 원본 중 이 스크립트가 읽는 필드만 적는다. 문자열 이름·설명은 번역 키다.
 type Vec3 = { x: number; y: number; z: number };
@@ -37,6 +38,7 @@ type RawTask = {
   map: string | null;
   minPlayerLevel: number;
   kappaRequired: boolean;
+  factionName?: string; // 'Any' | 'BEAR' | 'USEC'
   wikiLink: string;
   traderRequirements: RawTraderRequirement[];
   objectives: RawObjective[];
@@ -345,7 +347,13 @@ export function curatedTableMismatches(raw: RawBundle, route: RouteMap = SHORELI
 
 // resortBounds: 리조트 범위(SVG 사각형). 주면 그 안의 잠긴 문을 locks에 넣는다(floors.json의 층 격자 범위).
 // map: 만들 맵의 설정(없으면 쇼어라인).
-export type BuildOptions = { resortBounds?: { x0: number; y0: number; x1: number; y1: number }; map?: RouteMap };
+// questMaps: 위키 기준 수행 맵(설계 5.3-2, quest-locations.json). 없으면(또는 그 퀘스트가 없으면) tarkov.dev 맵으로 정한다.
+export type BuildOptions = {
+  resortBounds?: { x0: number; y0: number; x1: number; y1: number }; map?: RouteMap; questMaps?: QuestMaps | null;
+};
+
+// 위키 맵인데 tarkov.dev 좌표가 없는 목표의 표시 문구(설계 5.3-2). 루트 후보가 아니다.
+export const NO_LOCATION_NOTE = '위치 정보 없음(위키 참고)';
 
 export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapData {
   const route = options.map ?? SHORELINE_ROUTE_MAP;
@@ -394,6 +402,26 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
       }),
     );
 
+  // 목표를 맵 id(변형 맵은 본 맵)로. 지역 표에 없는 맵은 그대로 둔다.
+  const here = mapIdOfNormalizedName(route.id) ?? route.id;
+  const mapIdOf = (id: string) => mapIdOfNormalizedName(raw.maps.data.maps[id]?.normalizedName ?? '') ?? id;
+  const devHere = (t: RawTask) => t.map === map.id || t.objectives.some((o) => o.maps?.includes(map.id));
+
+  // 이 맵에서 하는 퀘스트: 위키 맵에 이 맵이 있으면. 위키가 "아무 지역"이면 tarkov.dev가 이 맵에 둔 퀘스트만(맵 목록은 dev).
+  // 위키 맵이 없는 퀘스트(questMaps에 없음)는 tarkov.dev 그대로.
+  const onThisMap = (t: RawTask) => {
+    const wiki = options.questMaps?.get(t.id);
+    if (!wiki) return devHere(t);
+    return wiki.includes(here) || (wiki.includes(ANY) && devHere(t));
+  };
+  // tarkov.dev가 위키 맵 아닌 곳에만 둔 목표: 위키 기준으로는 이 맵(위키 맵)의 목표다. 좌표는 이 맵 것이 없다.
+  // 다른 위키 맵이나 이 맵의 변형(밤 공장 등)에 있는 목표는 지금처럼 다른 맵 목표로 센다.
+  const relocated = (t: RawTask, o: RawObjective) => {
+    const wiki = options.questMaps?.get(t.id);
+    if (!wiki || wiki.includes(ANY) || !o.maps?.length || o.maps.includes(map.id)) return false;
+    return !o.maps.some((id) => mapIdOf(id) === here || wiki.includes(mapIdOf(id)));
+  };
+
   const buildObjective = (o: RawObjective, task: RawTask, questName: string): Objective => {
     const description = tTask(o.description);
     const label = `${questName} · ${description}`;
@@ -416,7 +444,9 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
         candidates.push(addPoi('objective', { x: p.x, y: zone.position.y, z: p.z }, label, { floor: '지상' }));
       }
     }
-    const kind = candidates.length > 0 ? 'route' : ON_THE_WAY_TYPES.has(o.type) ? 'onTheWay' : 'offRaid';
+    // 위키 맵으로 옮긴 목표 중 다른 맵 좌표가 있는 것(tarkov.dev가 위치를 아는 목표)은 이 맵에서 위치 정보 없음으로 둔다.
+    const noLocation = candidates.length === 0 && relocated(task, o) && ((o.zones?.length ?? 0) > 0 || (o.possibleLocations?.length ?? 0) > 0);
+    const kind = candidates.length > 0 || noLocation ? 'route' : ON_THE_WAY_TYPES.has(o.type) ? 'onTheWay' : 'offRaid';
     // 걸어서 못 가는 곳: 후보가 모두 그 안이면 사유를 붙인다(루트 후보에서 빠지고, 지도 마커·카드·목록에는 남는다).
     // 일부만 안이면 안쪽 후보를 뺀다(보정이 역 밖 칸으로 옮겨 루트에 들어가지 않게).
     const noWalkOf = (id: number) =>
@@ -439,6 +469,7 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
     };
     if (area) objective.area = area;
     if (noWalk) objective.noWalk = `${noWalk.name}: ${noWalk.note}`;
+    if (noLocation) objective.noWalk = NO_LOCATION_NOTE;
     if (o.type === 'mark' && o.markerItem) objective.markerItem = itemRef(o.markerItem, count);
     if (o.type === 'plantItem' && o.items) objective.plantItems = o.items.map((id) => itemRef(id, count));
     if ((o.type === 'giveItem' || o.type === 'findItem') && o.items) {
@@ -461,13 +492,13 @@ export function buildMapData(raw: RawBundle, options: BuildOptions = {}): MapDat
   };
 
   const quests: Quest[] = Object.values(raw.tasks.data.tasks)
-    .filter((t) => t.map === map.id || t.objectives.some((o) => o.maps?.includes(map.id)))
+    .filter(onThisMap)
     .filter((t) => !route.questExcluded.has(t.normalizedName))
     .map((t) => {
       const name = tTask(t.name);
       const trader = raw.traders.data[t.trader];
       // maps가 없거나 비었으면 어느 맵에서나 하는 목표로 보고 남긴다.
-      const kept = t.objectives.filter((o) => !o.maps?.length || o.maps.includes(map.id));
+      const kept = t.objectives.filter((o) => !o.maps?.length || o.maps.includes(map.id) || relocated(t, o));
       const { level, rep } = ownTraderRequirements(t);
       return {
         id: t.id,
@@ -575,13 +606,15 @@ async function main(): Promise<void> {
       resortBounds = { x0: l.originCol * cs, y0: l.originRow * cs, x1: (l.originCol + l.width) * cs, y1: (l.originRow + l.height) * cs };
     }
   }
-  const data = buildMapData(raw, { resortBounds, map: route });
+  const data = buildMapData(raw, { resortBounds, map: route, questMaps: loadQuestMaps() });
   mkdirSync(dirname(OUT_PATH), { recursive: true });
   writeFileSync(OUT_PATH, `${JSON.stringify(data)}\n`);
 
   const objectives = data.quests.flatMap((q) => q.objectives);
   console.log(`퀘스트 ${data.quests.length}개`);
   console.log(`목표 ${objectives.length}개: ${countBy(objectives.map((o) => o.kind))}`);
+  const noLocation = objectives.filter((o) => o.noWalk === NO_LOCATION_NOTE).length;
+  if (noLocation > 0) console.log(`${NO_LOCATION_NOTE} 목표 ${noLocation}개`);
   console.log(`지점 ${data.pois.length}개: ${countBy(data.pois.map((p) => p.kind))}`);
   console.log(`탈출구: ${data.pois.filter((p) => p.kind === 'exit').map((p) => p.exitKey).join(', ')}`);
   if (data.locks) console.log(`리조트 잠긴 문 ${data.locks.length}개: ${countBy(data.locks.map((l) => l.floor))}`);

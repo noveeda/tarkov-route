@@ -24,6 +24,7 @@ export type Objective = {
   // 영역 미션(zone 경계 폭 40m 이상): 경계 다각형(SVG 좌표). candidates는 경계 진입점이다.
   area?: { outline: Array<{ sx: number; sy: number }> };
   // 후보 지점이 걸어서 못 가는 곳(우드 Train Depot 등)에 있으면 그 사유("<곳>: <사유>"). 루트 후보에서 빠진다.
+  // 위키 맵인데 이 맵의 tarkov.dev 좌표가 없는 목표도 이 칸에 "위치 정보 없음(위키 참고)"를 넣는다(후보 없음, 설계 5.3-2).
   noWalk?: string;
 };
 export type Compare = '>=' | '>' | '<=' | '<';

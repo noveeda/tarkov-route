@@ -1,9 +1,10 @@
 // tests/scripts/build-quest-locations.test.ts
 import { readBundle } from '../../scripts/build-quest-data';
 import {
-  baseMapId, buildQuestLocations, eftlibSlugFor, extractLocation, fetchBatch, gradeSources, hasQuestInfobox, mapNameToId, parseLocation,
-  parseObjectiveMaps, type WikiPage,
+  appImpact, baseMapId, buildQuestLocations, eftlibSlugFor, extractLocation, fetchBatch, hasQuestInfobox, mapNameToId, parseLocation,
+  parseObjectiveMaps, relate, renderDoc, renderImpact, wikiMapsOf, type WikiPage,
 } from '../../scripts/build-quest-locations';
+import { SHORELINE_ROUTE_MAP } from '../../src/maps/shoreline';
 import type { EftlibPage } from '../../scripts/eftlibrary';
 
 const box = (location: string) => `{{Infobox quest
@@ -94,31 +95,32 @@ test('본문 목표: 장소 이름만 있으면 맵으로 추정하지 않고, �
   expect(parseObjectiveMaps('==Objectives==\n* a\n===Optional===\n* on [[Shoreline]]\n==Guide==\n')).toEqual({ state: 'ok', maps: ['shoreline'] });
 });
 
-const S = (dev: string[] | null, wiki: string[] | null, eftlib: string[] | null) => ({ dev, wiki, eftlib });
-
-test('세 출처 등급: 모두 같음 / 다수 일치 / 모두 다름 / 출처 하나', () => {
-  expect(gradeSources(S(['woods'], ['woods'], ['woods']))).toMatchObject({ grade: 'all-same', recommended: ['woods'] });
-  expect(gradeSources(S(['woods', 'customs'], ['customs', 'woods'], ['woods', 'customs']))).toMatchObject({ grade: 'all-same' });
-  // 2:1은 다수가 추천 맵
-  expect(gradeSources(S(['woods'], ['customs'], ['woods']))).toMatchObject({ grade: 'majority', recommended: ['woods'], agree: ['dev', 'eftlib'] });
-  expect(gradeSources(S(['woods'], ['customs'], ['customs']))).toMatchObject({ grade: 'majority', recommended: ['customs'] });
-  // 가져온 출처가 둘이고 같으면 모두 같음
-  expect(gradeSources(S(['woods'], ['woods'], null))).toMatchObject({ grade: 'all-same', recommended: ['woods'] });
-  // 서로 다르면 우선순위 없이 추천 맵 없음
-  expect(gradeSources(S(['woods'], ['customs'], ['reserve']))).toEqual({ grade: 'all-differ', recommended: [], agree: [] });
-  expect(gradeSources(S(['woods'], ['customs'], null))).toMatchObject({ grade: 'all-differ', recommended: [] });
-  // 출처 하나뿐이면 그대로
-  expect(gradeSources(S(['woods'], null, null))).toEqual({ grade: 'single', recommended: ['woods'], agree: ['dev'] });
-  expect(gradeSources(S(['any'], null, null))).toMatchObject({ grade: 'single', recommended: ['any'] });
+test('관계: 위키 맵과 tarkov.dev 맵 비교', () => {
+  expect(relate(['woods'], ['woods'])).toBe('same');
+  expect(relate(['customs', 'woods'], ['woods', 'customs'])).toBe('same');
+  expect(relate(['woods'], ['woods', 'customs'])).toBe('wiki-narrower');
+  expect(relate(['woods', 'customs'], ['woods'])).toBe('wiki-wider');
+  expect(relate(['woods', 'reserve'], ['woods', 'customs'])).toBe('overlap');
+  expect(relate(['reserve'], ['customs'])).toBe('disjoint');
+  // 어느 쪽이든 아무 지역이면 아무 지역, 위키 맵이 없으면 위키 없음(dev로 대신)
+  expect(relate(['any'], ['woods'])).toBe('any');
+  expect(relate(['woods'], ['any'])).toBe('any');
+  expect(relate([], ['woods'])).toBe('no-wiki');
 });
 
-test('세 출처 등급: 진영 맵은 진영을 떼고 비교하되 추천 맵에는 진영을 붙이고, 아레나는 뺀다', () => {
-  expect(gradeSources(S(['reserve'], ['reserve-bear'], ['reserve']))).toMatchObject({ grade: 'all-same', recommended: ['reserve-bear'] });
-  expect(gradeSources(S(['lighthouse'], ['lighthouse-usec'], null))).toMatchObject({ grade: 'all-same', recommended: ['lighthouse-usec'] });
-  expect(gradeSources(S(['reserve'], ['lighthouse-usec'], ['reserve']))).toMatchObject({ grade: 'majority', recommended: ['reserve'] });
-  expect(gradeSources(S(['customs'], ['arena', 'customs'], null))).toMatchObject({ grade: 'all-same', recommended: ['customs'] });
-  // 모르는 값은 맵과 다른 값으로 본다
-  expect(gradeSources(S(['customs'], ['Mystery'], null))).toMatchObject({ grade: 'all-differ' });
+test('위키 기준 맵: 상자 ∪ 본문, 아레나·모르는 값은 뺀다', () => {
+  expect(wikiMapsOf(['woods'], ['customs', 'woods'], 'Any')).toEqual(['customs', 'woods']);
+  expect(wikiMapsOf([], ['customs'], 'Any')).toEqual(['customs']);
+  expect(wikiMapsOf(['arena', 'customs', 'Atlantis'], [], 'Any')).toEqual(['customs']);
+  expect(wikiMapsOf(['any'], [], 'Any')).toEqual(['any']);
+  expect(wikiMapsOf([], [], 'Any')).toEqual([]);
+});
+
+test('위키 기준 맵: 진영별 맵은 퀘스트 진영을 보고 판정하고, 다른 진영 몫의 맵은 본문에 나와도 뺀다', () => {
+  const box = ['lighthouse-usec', 'reserve-bear'];
+  expect(wikiMapsOf(box, ['lighthouse', 'reserve'], 'BEAR')).toEqual(['reserve']);
+  expect(wikiMapsOf(box, ['lighthouse', 'reserve'], 'USEC')).toEqual(['lighthouse']);
+  expect(wikiMapsOf(box, [], 'Any')).toEqual(['lighthouse', 'reserve']);
 });
 
 test('EFT Library slug 찾기: 같은 이름, 진영 꼬리표를 뗀 이름, 없으면 null', () => {
@@ -128,7 +130,7 @@ test('EFT Library slug 찾기: 같은 이름, 진영 꼬리표를 뗀 이름, �
   expect(eftlibSlugFor('perfect-mediator', listed)).toBeNull();
 });
 
-test('퀘스트 기록: 세 출처를 합쳐 등급과 추천 맵을 정한다', () => {
+test('퀘스트 기록: 세 출처를 기록하고 위키 기준 맵(questMaps)과 관계를 정한다', () => {
   const raw = readBundle('tests/fixtures/tarkovdev');
   const tasks = Object.values(raw.tasks.data.tasks);
   const title = (i: number) => decodeURIComponent(tasks[i].wikiLink.split('/').pop()!).replace(/_/g, ' ');
@@ -154,9 +156,12 @@ test('퀘스트 기록: 세 출처를 합쳐 등급과 추천 맵을 정한다',
   });
   expect(rows[2]).toMatchObject({ wikiBoxState: 'failed', wikiTextState: 'failed', eftlibState: 'unavailable', eftlibReason: '가져오지 않음' });
   expect(rows[2].missingReason).toBeUndefined();
-  // 출처 둘(dev, 위키 본문)이 있고 같으면 모두 같음, 다르면 모두 다름(추천 없음)
-  expect(rows[1].grade).toBe(rows[1].devMaps.join() === 'customs' ? 'all-same' : 'all-differ');
-  expect(rows[1].recommendedMaps).toEqual(rows[1].grade === 'all-same' ? ['customs'] : []);
+  // 위키 기준 맵: 상자가 있으면 상자(∪ 본문), 상자가 비면 본문. EFT Library는 기준에 쓰지 않는다
+  expect(rows[0]).toMatchObject({ faction: 'Any', wikiMaps: ['shoreline'], questMaps: ['shoreline'], questMapsSource: 'wiki' });
+  expect(rows[0].relation).toBe(relate(['shoreline'], rows[0].devMaps));
+  expect(rows[1]).toMatchObject({ wikiMaps: ['customs'], questMaps: ['customs'], questMapsSource: 'wiki' });
+  // 위키에 맵이 없으면 tarkov.dev 맵으로 대신한다
+  expect(rows[2]).toMatchObject({ wikiMaps: [], relation: 'no-wiki', questMaps: rows[2].devMaps, questMapsSource: 'dev' });
   // 위키 페이지 상태가 아예 없는 퀘스트는 페이지 없음
   if (rows.length > 3) expect(rows[3]).toMatchObject({ wikiBoxState: 'missing', missingReason: 'no-page', wikiTextState: 'no-page' });
 });
@@ -181,4 +186,21 @@ test('묶음 받기: 정규화·넘겨주기 제목을 요청 제목에 되돌�
   const failed = await fetchBatch(async () => { throw new Error('HTTP 429'); }, ['x', 'y'], (m) => warns.push(m));
   expect([...failed.values()]).toEqual([{ state: 'failed' }, { state: 'failed' }]);
   expect(warns).toHaveLength(1);
+});
+
+test('앱 반영 영향: tarkov.dev 기준과 위키 기준의 맵별 퀘스트 차이를 센다', () => {
+  const raw = readBundle('tests/fixtures/tarkovdev');
+  // A: 위키는 커스텀만(쇼어라인에서 빠짐). D: dev 아무 지역 → 위키 쇼어라인(새로 들어옴). C: 위키 쇼어라인만 → 커스텀 목표 oC2가 위치 정보 없음
+  const impact = appImpact(raw, new Map([['A', ['customs']], ['D', ['shoreline']], ['C', ['shoreline']]]), [SHORELINE_ROUTE_MAP]);
+  expect(impact.maps).toHaveLength(1);
+  const m = impact.maps[0];
+  expect(m).toMatchObject({ mapId: 'shoreline', before: 4, after: 4, noLocationQuests: 1, noLocationObjectives: 1, emptyQuests: [] });
+  expect(m.added.map((q) => q.id)).toEqual(['D']);
+  expect(m.removed.map((q) => q.id)).toEqual(['A']);
+  expect(m.droppedRouteObjectives).toBe(1); // A의 oA1
+  expect(impact.regions.find((r) => r.label === '아무지역')).toEqual({ label: '아무지역', before: 1, after: 0 });
+  const lines = renderImpact(impact, []);
+  expect(lines[0]).toBe('## 앱 반영 영향');
+  expect(lines).toContain('| 쇼라 | 4 → 4 | 1 | 1 | 1 (1) | 1 | 0 |');
+  expect(renderDoc([], 'T', null, lines)).toContain('## 앱 반영 영향');
 });

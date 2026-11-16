@@ -1,18 +1,21 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readBundle, translator, type RawBundle } from './build-quest-data.ts';
-import { REGIONS } from './build-quest-regions.ts';
+import type { MapData } from '../src/data/types.ts';
+import { ROUTE_MAPS, type RouteMap } from '../src/maps/route-maps.ts';
+import { buildMapData, NO_LOCATION_NOTE, readBundle, translator, type RawBundle } from './build-quest-data.ts';
+import { buildQuestRegions } from './build-quest-regions.ts';
+import { ANY, QUEST_LOCATIONS_PATH, REGIONS, mapIdOfNormalizedName, mapIdOfRegion, wikiQuestMaps, type QuestMaps } from './quest-maps.ts';
 import { cachedApi, type WikiApi } from './build-wiki-guides.ts';
 import { fetchEftlib, type EftlibAccess, type EftlibPage } from './eftlibrary.ts';
 
-// 모든 퀘스트의 수행 맵을 세 출처로 교차 검증한다: tarkov.dev, 위키(정보 상자 location + 본문 Objectives 절), EFT Library(맵 이름만).
+// 모든 퀘스트의 수행 맵을 세 출처로 대조하고, 위키 기준 수행 맵(questMaps, 설계 5.3-2)을 정한다.
+// 출처: tarkov.dev, 위키(정보 상자 location + 본문 Objectives 절), EFT Library(맵 이름만, 대조 표시용으로만 쓰고 기준에 안 씀).
 // 위키 원문은 신뢰하지 않는 데이터다. 값은 맵 id 표로만 바꾸고, 모르는 값은 원문 그대로 남겨 목록에 올린다.
 // 실행: npm run build:locations [--refresh]. 위키 호출이 많아 build:data에는 넣지 않는다.
 
 const WIKI = 'https://escapefromtarkov.fandom.com';
 const BATCH = 20; // titles 묶음 크기
-const ANY = 'any';
 
 // 위키 맵 이름(소문자) → 우리 맵 id.
 const MAP_IDS: Record<string, string> = {
@@ -201,34 +204,41 @@ export function parseObjectiveMaps(wikitext: string): TextMaps {
   return maps.length === 0 ? { state: 'not-found' } : { state: 'ok', maps: maps.sort() };
 }
 
-// --- 세 출처 대조 ---
+// --- 위키 기준 수행 맵(설계 5.3-2) ---
 
-// 등급: 모두 같음 / 다수 일치(2:1) / 모두 다름 / 출처 하나뿐.
-export type Grade = 'all-same' | 'majority' | 'all-differ' | 'single';
-export type SourceName = 'dev' | 'wiki' | 'eftlib';
-export type Verdict = { grade: Grade; recommended: string[]; agree: SourceName[] };
+// 위키 맵과 tarkov.dev 맵의 관계: 같음 / 포함(위키가 더 좁음) / 포함(위키가 더 넓음) / 겹침 / 완전히 다름 / 아무 지역 / 위키 없음(dev로 대신).
+export type Relation = 'same' | 'wiki-narrower' | 'wiki-wider' | 'overlap' | 'disjoint' | 'any' | 'no-wiki';
 
-// 대조 키: 진영을 뗀 맵 집합(아레나 제외). 진영별 맵(reserve-bear)은 같은 맵(reserve)으로 보고 같다고 판정한다.
-const keyOf = (maps: string[]): string => [...new Set(maps.filter((m) => m !== ARENA).map(baseMapId))].sort().join(',');
+const KNOWN_MAP_IDS = new Set(REGIONS.map((r) => mapIdOfRegion(r.key))); // 'any' 포함
 
-// 출처별 맵 집합(가져오지 못했으면 null)로 등급과 추천 맵을 정한다. 다수결이며 우선순위는 두지 않는다:
-// 모두 다르면 추천 맵 없음(빈 목록), 출처가 하나뿐이면 그 값을 그대로 쓴다.
-// 추천 맵의 진영 표시(리저브 BEAR 등)는 어느 출처에든 있으면 붙인다.
-export function gradeSources(src: Record<SourceName, string[] | null>): Verdict {
-  const present = (Object.keys(src) as SourceName[]).filter((k) => src[k] !== null);
-  const groups = new Map<string, SourceName[]>();
-  for (const k of present) {
-    const key = keyOf(src[k]!);
-    groups.set(key, [...(groups.get(key) ?? []), k]);
+// 위키 기준 맵: 정보 상자 location ∪ 본문 목표의 맵. 아레나·모르는 값은 뺀다.
+// 진영별 맵(reserve-bear)은 퀘스트 진영을 보고 판정한다: 진영이 맞거나 진영 없는 퀘스트(Any)면 본 맵, 다르면 뺀다.
+// 다른 진영 몫인 맵은 본문에 나와도 넣지 않는다(BEAR·USEC 퀘스트가 한 위키 쪽을 같이 써서 본문에 두 맵이 다 나온다).
+export function wikiMapsOf(boxMaps: string[], textMaps: string[], faction: string): string[] {
+  const otherFaction = new Set<string>();
+  const out = new Set<string>();
+  for (const m of boxMaps) {
+    const f = FACTION.exec(m);
+    if (f && faction !== 'Any' && f[2] !== faction.toLowerCase()) otherFaction.add(f[1]);
   }
-  const all = present.flatMap((k) => src[k]!).filter((m) => m !== ARENA);
-  const withFaction = (maps: string[]) => maps.map((m) => all.find((x) => baseMapId(x) === m && x !== m) ?? m);
-  const best = [...groups.entries()].sort((a, b) => b[1].length - a[1].length)[0];
-  const recommend = (key: string) => withFaction(key === '' ? [] : key.split(','));
-  if (present.length === 1) return { grade: 'single', recommended: recommend(best[0]), agree: best[1] };
-  if (groups.size === 1) return { grade: 'all-same', recommended: recommend(best[0]), agree: best[1] };
-  if (best[1].length >= 2) return { grade: 'majority', recommended: recommend(best[0]), agree: best[1] };
-  return { grade: 'all-differ', recommended: [], agree: [] };
+  for (const m of [...boxMaps, ...textMaps]) {
+    const id = FACTION.exec(m)?.[1] ?? m;
+    if (KNOWN_MAP_IDS.has(id) && !otherFaction.has(id)) out.add(id);
+  }
+  return [...out].sort();
+}
+
+// 위키 맵(wiki)과 tarkov.dev 맵(dev)의 관계. 어느 쪽이든 아무 지역이면 'any'.
+export function relate(wiki: string[], dev: string[]): Relation {
+  if (wiki.length === 0) return 'no-wiki';
+  if (wiki.includes(ANY) || dev.includes(ANY)) return 'any';
+  const d = new Set(dev);
+  const common = new Set(wiki.filter((m) => d.has(m))).size;
+  const w = new Set(wiki).size;
+  if (common === w && common === d.size) return 'same';
+  if (common === w) return 'wiki-narrower';
+  if (common === d.size) return 'wiki-wider';
+  return common > 0 ? 'overlap' : 'disjoint';
 }
 
 // 위키 상자 location이 비었을 때의 이유: 정보 상자는 있으나 location이 빔 / 상자를 못 찾음 / 페이지가 없음.
@@ -245,7 +255,11 @@ export type QuestLocation = {
   wikiTextMaps: string[]; wikiTextState: WikiTextState;
   eftlibMaps: string[]; eftlibState: EftlibState; eftlibReason?: string;
   arena: boolean;
-  grade: Grade; recommendedMaps: string[];
+  faction: string; // 'Any' | 'BEAR' | 'USEC'
+  wikiMaps: string[]; // 위키 기준 맵(상자 ∪ 본문, 진영 판정 뒤). 없으면 빈 배열
+  relation: Relation;
+  questMaps: string[]; // 앱이 쓰는 수행 맵: 위키 맵, 위키에 없으면 tarkov.dev 맵
+  questMapsSource: 'wiki' | 'dev';
 };
 
 // 위키 페이지 상태: 위키텍스트('ok'로 받음) / 페이지 없음 / 받기 실패.
@@ -260,22 +274,15 @@ const pageNameFromLink = (wikiLink: string) => {
   }
 };
 
-// tarkov.dev 맵 id → 우리 맵 id. build-quest-regions의 지역 표(REGIONS)를 그대로 쓴다(같은 규칙).
-const REGION_TO_ID: Record<string, string> = { lab: 'the-lab', streets: 'streets-of-tarkov' };
-
+// tarkov.dev 맵(task.map과 목표 맵) → 맵 id(변형 맵은 본 맵). 하나도 없으면 아무 지역.
 function devMapsOf(raw: RawBundle, task: RawBundle['tasks']['data']['tasks'][string]): string[] {
-  const regionByName = new Map(REGIONS.flatMap((r) => r.normalizedNames.map((n) => [n, r.key] as const)));
-  const regionByMapId = new Map<string, string>();
-  for (const map of Object.values(raw.maps.data.maps)) {
-    const key = regionByName.get(map.normalizedName);
-    if (!key) throw new Error(`지역 표(scripts/build-quest-regions.ts REGIONS)에 없는 맵: ${map.normalizedName} (${map.id})`);
-    regionByMapId.set(map.id, key);
-  }
   const keys = new Set<string>();
   for (const id of [...(task.map ? [task.map] : []), ...task.objectives.flatMap((o) => o.maps ?? [])]) {
-    const key = regionByMapId.get(id);
-    if (!key) throw new Error(`퀘스트 ${task.id}의 맵 ${id}이 maps.json에 없음`);
-    keys.add(REGION_TO_ID[key] ?? key);
+    const map = raw.maps.data.maps[id];
+    if (!map) throw new Error(`퀘스트 ${task.id}의 맵 ${id}이 maps.json에 없음`);
+    const mapId = mapIdOfNormalizedName(map.normalizedName);
+    if (!mapId) throw new Error(`지역 표(scripts/quest-maps.ts REGIONS)에 없는 맵: ${map.normalizedName} (${map.id})`);
+    keys.add(mapId);
   }
   return keys.size === 0 ? [ANY] : [...keys];
 }
@@ -318,10 +325,9 @@ export function buildQuestLocations(raw: RawBundle, pages: Map<string, WikiPage>
     const eftlibMaps = ef?.state === 'ok' ? (ef.slugs.length === 0 ? [ANY] : [...new Set(ef.slugs.map(eftlibMapId))].sort()) : [];
     const eftlibReason = ef?.state === 'unavailable' ? ef.reason : ef ? undefined : '가져오지 않음';
 
-    // 위키 쪽 표: 상자 값이 있으면 상자, 없으면 본문. 아레나만 있는 상자는 맵이 없는 것으로 본다.
-    const boxVote = wikiBoxState === 'ok' ? wikiBoxMaps.filter((m) => m !== ARENA) : [];
-    const wikiVote = boxVote.length > 0 ? boxVote : wikiTextState === 'ok' ? wikiTextMaps : null;
-    const verdict = gradeSources({ dev: devMaps, wiki: wikiVote, eftlib: eftlibState === 'ok' ? eftlibMaps : null });
+    // 위키 기준 맵 = 상자 ∪ 본문(진영 판정). 위키에 맵이 없으면 tarkov.dev 맵을 쓴다.
+    const faction = t.factionName ?? 'Any';
+    const wikiMaps = wikiMapsOf(wikiBoxMaps, wikiTextMaps, faction);
 
     const trader = raw.traders.data[t.trader];
     out.push({
@@ -341,8 +347,11 @@ export function buildQuestLocations(raw: RawBundle, pages: Map<string, WikiPage>
       eftlibState,
       ...(eftlibReason ? { eftlibReason } : {}),
       arena: wikiBoxMaps.includes(ARENA),
-      grade: verdict.grade,
-      recommendedMaps: verdict.recommended,
+      faction,
+      wikiMaps,
+      relation: relate(wikiMaps, devMaps),
+      questMaps: wikiMaps.length > 0 ? wikiMaps : devMaps,
+      questMapsSource: wikiMaps.length > 0 ? 'wiki' : 'dev',
     });
   }
   return out;
@@ -396,7 +405,7 @@ export async function fetchBatch(api: WikiApi, titles: string[], warn: (msg: str
 // --- 결과 문서 ---
 
 const LABELS: Record<string, string> = {
-  ...Object.fromEntries(REGIONS.map((r) => [REGION_TO_ID[r.key] ?? r.key, r.label])),
+  ...Object.fromEntries(REGIONS.map((r) => [mapIdOfRegion(r.key), r.label])),
 };
 const ARENA_LABEL = '아레나(맵 아님)';
 const ANY_LABEL = '아무 지역';
@@ -414,12 +423,21 @@ const labels = (ids: string[]) => ids.map((m) => (isKnown(m) ? label(m) : `?${m}
 const MISSING_TEXT: Record<MissingReason, string> = {
   'empty-field': '정보 상자 location이 빔', 'no-infobox': '퀘스트 정보 상자를 못 찾음', 'no-page': '페이지 없음',
 };
-const GRADE_TEXT: Record<Grade, string> = { 'all-same': '모두 같음', majority: '다수 일치(2:1)', 'all-differ': '모두 다름', single: '출처 하나뿐' };
-const GRADES = Object.keys(GRADE_TEXT) as Grade[];
+export const RELATION_TEXT: Record<Relation, string> = {
+  same: '같음',
+  'wiki-narrower': '포함(위키가 더 좁음)',
+  'wiki-wider': '포함(위키가 더 넓음)',
+  overlap: '겹침',
+  disjoint: '완전히 다름',
+  any: '아무 지역',
+  'no-wiki': '위키 없음(dev로 대신)',
+};
+const RELATIONS = Object.keys(RELATION_TEXT) as Relation[];
 
 export type EftlibRun = EftlibAccess | null;
 
-export function renderDoc(quests: QuestLocation[], builtAt: string, access: EftlibRun): string {
+// impact: "앱 반영 영향" 절의 줄들(renderImpact). 비면 절을 넣지 않는다.
+export function renderDoc(quests: QuestLocation[], builtAt: string, access: EftlibRun, impact: string[] = []): string {
   const count = (f: (q: QuestLocation) => boolean) => quests.filter(f).length;
   const byName = (a: QuestLocation, b: QuestLocation) => a.name.localeCompare(b.name, 'ko') || (a.id < b.id ? -1 : 1);
   const unknownValues = [...new Set(quests.flatMap((q) => [...q.wikiBoxMaps, ...q.eftlibMaps].filter((m) => !isKnown(m))))].sort();
@@ -428,20 +446,28 @@ export function renderDoc(quests: QuestLocation[], builtAt: string, access: Eftl
   const efOk = count((q) => q.eftlibState === 'ok');
   const efReasons = [...new Set(quests.filter((q) => q.eftlibState === 'unavailable').map((q) => q.eftlibReason ?? ''))];
 
+  const factionText = (q: QuestLocation) => (q.faction === 'Any' ? '' : ` [${q.faction}]`);
+
   const row = (q: QuestLocation) =>
-    `| ${cell(q.name)}${q.arena ? ' (아레나)' : ''} | ${cell(q.nameEn)} | ${cell(q.trader)} | ${cell(labels(q.devMaps))} | ${cell(labels(q.wikiBoxMaps))} | ${cell(labels(q.wikiTextMaps))} | ${q.eftlibState === 'ok' ? cell(labels(q.eftlibMaps)) : '가져오지 못함'} | ${cell(labels(q.recommendedMaps))} |`;
-  const HEAD = ['| 퀘스트 | 영어 이름 | 상인 | tarkov.dev | 위키 상자 | 위키 본문 | EFT Library | 추천 맵 |', '|---|---|---|---|---|---|---|---|'];
+    `| ${cell(q.name)}${factionText(q)}${q.arena ? ' (아레나)' : ''} | ${cell(q.nameEn)} | ${cell(q.trader)} | ${cell(labels(q.devMaps))} | ${cell(labels(q.wikiBoxMaps))} | ${cell(labels(q.wikiTextMaps))} | ${q.eftlibState === 'ok' ? cell(labels(q.eftlibMaps)) : '가져오지 못함'} | ${RELATION_TEXT[q.relation]} | ${cell(labels(q.questMaps))}${q.questMapsSource === 'dev' ? ' (dev)' : ''} |`;
+  const HEAD = [
+    '| 퀘스트 | 영어 이름 | 상인 | tarkov.dev | 위키 상자 | 위키 본문 | EFT Library(대조만) | 관계 | 위키 기준 맵 |',
+    '|---|---|---|---|---|---|---|---|---|',
+  ];
   const table = (list: QuestLocation[]) => (list.length === 0 ? '없음' : [...HEAD, ...list.map(row)].join('\n'));
 
   const lines = [
-    '# 퀘스트별 수행 맵 (세 출처 교차 검증)', '',
+    '# 퀘스트별 수행 맵 (위키 기준, 세 출처 대조)', '',
     `생성: ${builtAt} · \`npm run build:locations\`가 만든 표입니다(손으로 고치지 않습니다).`, '',
+    '퀘스트 수행 맵은 위키를 기준으로 합니다(설계 5.3-2, 사용자 결정 2026-11-16): 위키 정보 상자 location ∪ 본문 목표의 맵이고, 위키에 맵이 없으면 tarkov.dev 맵입니다. "관계"는 위키 맵과 tarkov.dev 맵을 비교한 것입니다. EFT Library는 대조 표시로만 남기고 기준에 쓰지 않습니다.', '',
     '## 요약', '',
     `- 퀘스트 ${quests.length}개`,
+    `- 관계: ${RELATIONS.map((r) => `${RELATION_TEXT[r]} ${count((q) => q.relation === r)}`).join(' · ')}`,
+    `- 위키 기준 맵의 출처: 위키 ${count((q) => q.questMapsSource === 'wiki')} · tarkov.dev로 대신 ${count((q) => q.questMapsSource === 'dev')}`,
+    `- 진영별 퀘스트(BEAR·USEC) ${count((q) => q.faction !== 'Any')}개: 위키의 진영별 맵(예: BEAR: 리저브)은 퀘스트 진영과 맞을 때만 그 퀘스트의 맵으로 씁니다`,
     `- 출처별 가져온 수: tarkov.dev ${quests.length} · 위키 상자 ${count((q) => q.wikiBoxState === 'ok')} · 위키 본문 ${count((q) => q.wikiTextState === 'ok')} · EFT Library ${efOk}`,
     `- 위키 상자가 빈 퀘스트 ${boxEmpty.length}개(${(Object.keys(MISSING_TEXT) as MissingReason[]).map((k) => `${MISSING_TEXT[k]} ${boxEmpty.filter((q) => q.missingReason === k).length}`).join(' · ')}) 중 본문 목표에서 맵을 찾은 것 ${boxEmptyFilled}개`,
     `- 위키 본문 결과: 찾음 ${count((q) => q.wikiTextState === 'ok')} · 맵 이름 없음(장소만 등) ${count((q) => q.wikiTextState === 'not-found')} · Objectives 절 없음 ${count((q) => q.wikiTextState === 'no-section')} · 페이지 없음·받기 실패 ${count((q) => q.wikiTextState === 'no-page' || q.wikiTextState === 'failed')}`,
-    `- 등급: ${GRADES.map((g) => `${GRADE_TEXT[g]} ${count((q) => q.grade === g)}`).join(' · ')}`,
     `- 아레나 퀘스트 ${count((q) => q.arena)}개는 맵 표에서 빼고 따로 표시`,
     `- 모르는 값: ${unknownValues.length === 0 ? '없음' : unknownValues.map((v) => `\`${v}\``).join(', ')}`,
     '',
@@ -457,30 +483,23 @@ export function renderDoc(quests: QuestLocation[], builtAt: string, access: Eftl
     if (access.stopped) lines.push(`- 중간에 멈춘 이유: ${access.stopped}`);
   }
   lines.push(
-    '- 주의: EFT Library는 하단에 "The automated data API is sourced from tarkov.dev"라고 밝힙니다. 그래서 EFT Library 맵이 tarkov.dev와 독립된 출처가 아닐 수 있고, 둘이 같다고 해서 교차 검증이 두 배로 강해지지는 않습니다.',
-    '- 아레나·진영 처리: 진영별 맵(리저브 BEAR, 등대 USEC)은 진영을 떼고 같은 맵으로 비교하되, 어느 출처든 진영 표시가 있으면 추천 맵에 붙입니다.',
+    '- 주의: EFT Library는 하단에 "The automated data API is sourced from tarkov.dev"라고 밝힙니다. 그래서 EFT Library 맵이 tarkov.dev와 독립된 출처가 아닐 수 있습니다.',
     '',
   );
 
-  for (const g of ['all-differ', 'majority'] as Grade[]) {
-    const list = quests.filter((q) => q.grade === g).sort(byName);
-    lines.push(`## ${GRADE_TEXT[g]} (${list.length})`, '');
-    if (g === 'all-differ') lines.push('모두 다르면 다수결이 없어 추천 맵을 정하지 않습니다.', '');
-    lines.push(table(list), '');
+  if (impact.length > 0) lines.push(...impact, '');
+
+  // 관계별 표(같음은 맵별 표에서 본다). 관계 판정은 위키 맵과 tarkov.dev 맵만 본다.
+  for (const r of RELATIONS.filter((x) => x !== 'same')) {
+    const list = quests.filter((q) => q.relation === r).sort(byName);
+    lines.push(`## ${RELATION_TEXT[r]} (${list.length})`, '', table(list), '');
   }
 
-  const mapIds = [
-    ...Object.keys(LABELS),
-    ...[...new Set(quests.flatMap((q) => q.recommendedMaps.filter((m) => /-(bear|usec)$/.test(m) && isKnown(m))))].sort(),
-    ANY,
-  ];
-  lines.push('## 맵별 퀘스트 (추천 맵 기준)', '');
-  for (const id of mapIds) {
-    const list = quests.filter((q) => !q.arena && q.recommendedMaps.includes(id)).sort(byName);
+  lines.push('## 맵별 퀘스트 (위키 기준 맵)', '', '"(dev)"는 위키에 맵이 없어 tarkov.dev 맵을 쓴 퀘스트입니다.', '');
+  for (const id of Object.keys(LABELS)) {
+    const list = quests.filter((q) => !q.arena && q.questMaps.includes(id)).sort(byName);
     lines.push(`### ${label(id)} (${list.length})`, '', table(list), '');
   }
-  const none = quests.filter((q) => !q.arena && q.recommendedMaps.length === 0);
-  lines.push(`### 추천 맵 없음 (${none.length})`, '', '모두 다름으로 판정된 퀘스트입니다. 위 "모두 다름" 표를 보세요.', '');
   const arena = quests.filter((q) => q.arena).sort(byName);
   lines.push(`## ${ARENA_LABEL} (${arena.length})`, '', table(arena), '');
 
@@ -494,9 +513,83 @@ export function renderDoc(quests: QuestLocation[], builtAt: string, access: Eftl
   return lines.join('\n');
 }
 
+// --- 앱 반영 영향: tarkov.dev 기준(이전)과 위키 기준(이후)의 맵별 퀘스트 데이터를 비교한다 ---
+
+export type MapImpact = {
+  mapId: string; label: string; before: number; after: number;
+  added: Array<{ id: string; name: string }>; removed: Array<{ id: string; name: string }>;
+  noLocationQuests: number; noLocationObjectives: number; droppedRouteObjectives: number;
+  // 위키는 이 맵이라는데 tarkov.dev 목표가 모두 다른 맵에 있어 이 맵 목표가 0개인 퀘스트
+  emptyQuests: Array<{ id: string; name: string; otherMapObjectives: number }>;
+};
+export type Impact = { maps: MapImpact[]; regions: Array<{ label: string; before: number; after: number }> };
+
+// 루트 후보가 있는 목표(위치가 있고 걸어서 갈 수 있는 곳).
+const routeIds = (data: MapData) =>
+  new Set(data.quests.flatMap((q) => q.objectives.filter((o) => o.kind === 'route' && o.candidates.length > 0 && !o.noWalk).map((o) => o.id)));
+
+export function appImpact(raw: RawBundle, questMaps: QuestMaps, maps: RouteMap[] = Object.values(ROUTE_MAPS)): Impact {
+  const out: MapImpact[] = maps.map((route) => {
+    const before = buildMapData(raw, { map: route });
+    const after = buildMapData(raw, { map: route, questMaps });
+    const beforeIds = new Set(before.quests.map((q) => q.id));
+    const afterIds = new Set(after.quests.map((q) => q.id));
+    const afterRoute = routeIds(after);
+    const noLoc = after.quests.map((q) => q.objectives.filter((o) => o.noWalk === NO_LOCATION_NOTE).length);
+    return {
+      mapId: route.id,
+      label: label(mapIdOfNormalizedName(route.id) ?? route.id),
+      before: before.quests.length,
+      after: after.quests.length,
+      added: after.quests.filter((q) => !beforeIds.has(q.id)).map((q) => ({ id: q.id, name: q.name })),
+      removed: before.quests.filter((q) => !afterIds.has(q.id)).map((q) => ({ id: q.id, name: q.name })),
+      noLocationQuests: noLoc.filter((n) => n > 0).length,
+      noLocationObjectives: noLoc.reduce((a, b) => a + b, 0),
+      droppedRouteObjectives: [...routeIds(before)].filter((id) => !afterRoute.has(id)).length,
+      emptyQuests: after.quests.filter((q) => q.objectives.length === 0).map((q) => ({ id: q.id, name: q.name, otherMapObjectives: q.otherMapObjectives })),
+    };
+  });
+  const before = buildQuestRegions(raw);
+  const after = buildQuestRegions(raw, questMaps);
+  const regions = before.regions.map((r, i) => ({ label: r.label, before: r.tasks.length, after: after.regions[i].tasks.length }));
+  return { maps: out, regions };
+}
+
+export function renderImpact(impact: Impact, quests: QuestLocation[]): string[] {
+  const byId = new Map(quests.map((q) => [q.id, q]));
+  const why = (id: string) => {
+    const q = byId.get(id);
+    return q ? `${RELATION_TEXT[q.relation]}: 위키 ${labels(q.wikiMaps)} / tarkov.dev ${labels(q.devMaps)}` : '기록 없음';
+  };
+  const lines = [
+    '## 앱 반영 영향', '',
+    '루트를 짤 수 있는 맵마다 tarkov.dev 기준(이전)과 위키 기준(이후)으로 퀘스트 데이터(quests.json)를 만들어 비교한 결과입니다.',
+    `"${NO_LOCATION_NOTE}"는 위키 맵인데 tarkov.dev 좌표가 그 맵에 없는 목표로, 루트 후보가 아닙니다. "루트 후보에서 빠진 목표"는 이전에 그 맵 루트 후보였는데 이후에는 아닌 목표입니다(퀘스트가 빠졌거나 목표가 다른 맵 목표가 됨).`, '',
+    '"이 맵 목표 없음"은 위키는 이 맵이라고 하는데 tarkov.dev 목표가 모두 다른 맵에 있는 퀘스트입니다. 목록에는 나오지만 이 맵에서 할 목표가 0개(다른 맵 목표만)입니다.', '',
+    '| 맵 | 퀘스트 수(이전 → 이후) | 새로 들어온 | 빠진 | 위치 정보 없음 목표가 생긴 퀘스트(목표 수) | 루트 후보에서 빠진 목표 | 이 맵 목표 없음 |',
+    '|---|---|---|---|---|---|---|',
+    ...impact.maps.map((m) =>
+      `| ${m.label} | ${m.before} → ${m.after} | ${m.added.length} | ${m.removed.length} | ${m.noLocationQuests} (${m.noLocationObjectives}) | ${m.droppedRouteObjectives} | ${m.emptyQuests.length} |`),
+    '',
+  ];
+  for (const m of impact.maps.filter((x) => x.added.length + x.removed.length + x.emptyQuests.length > 0)) {
+    lines.push(`### ${m.label}`, '');
+    for (const q of m.added) lines.push(`- 새로 들어옴: ${cell(q.name)} — ${why(q.id)}`);
+    for (const q of m.removed) lines.push(`- 빠짐: ${cell(q.name)} — ${why(q.id)}`);
+    for (const q of m.emptyQuests) lines.push(`- 이 맵 목표 없음: ${cell(q.name)} (다른 맵 목표 ${q.otherMapObjectives}개)`);
+    lines.push('');
+  }
+  const changed = impact.regions.filter((r) => r.before !== r.after);
+  lines.push(
+    '### 지역 분류(퀘스트 목록의 지역별 퀘스트 수)', '',
+    changed.length === 0 ? '- 바뀐 지역 없음' : changed.map((r) => `- ${r.label}: ${r.before} → ${r.after}`).join('\n'),
+  );
+  return lines;
+}
+
 // --- 실행 ---
 
-const OUT_JSON = 'public/data/quest-locations.json';
+const OUT_JSON = QUEST_LOCATIONS_PATH;
 const OUT_DOC = 'docs/superpowers/specs/2026-11-16-quest-locations.md';
 
 async function main(): Promise<void> {
@@ -523,14 +616,18 @@ async function main(): Promise<void> {
   mkdirSync(dirname(OUT_JSON), { recursive: true });
   writeFileSync(OUT_JSON, `${JSON.stringify({ builtAt, eftlib: ef.access, quests })}\n`);
   mkdirSync(dirname(OUT_DOC), { recursive: true });
-  writeFileSync(OUT_DOC, renderDoc(quests, builtAt, ef.access));
+  const impact = appImpact(raw, wikiQuestMaps(quests));
+  writeFileSync(OUT_DOC, renderDoc(quests, builtAt, ef.access, renderImpact(impact, quests)));
 
   const n = (f: (q: QuestLocation) => boolean) => quests.filter(f).length;
   const unknown = [...new Set(quests.flatMap((q) => [...q.wikiBoxMaps, ...q.eftlibMaps].filter((m) => !isKnown(m))))];
   console.log(`퀘스트 ${quests.length} · 위키 상자 ${n((q) => q.wikiBoxState === 'ok')} · 위키 본문 ${n((q) => q.wikiTextState === 'ok')} · EFT Library ${n((q) => q.eftlibState === 'ok')}`);
-  console.log(`등급: ${GRADES.map((g) => `${GRADE_TEXT[g]} ${n((q) => q.grade === g)}`).join(' · ')}`);
+  console.log(`관계: ${RELATIONS.map((r) => `${RELATION_TEXT[r]} ${n((q) => q.relation === r)}`).join(' · ')}`);
   console.log(`EFT Library: robots ${ef.access.robots} · 요청 ${ef.access.requests} · 캐시 ${ef.access.cached} · 가져올 수 없음 ${n((q) => q.eftlibState === 'unavailable')}${ef.access.stopped ? ` · 멈춤: ${ef.access.stopped}` : ''}`);
   console.log(`모르는 값 ${unknown.length}개: ${unknown.join(' | ') || '없음'}`);
+  for (const m of impact.maps) {
+    console.log(`${m.label}: 퀘스트 ${m.before} → ${m.after} · 새로 ${m.added.length} · 빠짐 ${m.removed.length} · 위치 정보 없음 퀘스트 ${m.noLocationQuests}(목표 ${m.noLocationObjectives}) · 루트 후보에서 빠진 목표 ${m.droppedRouteObjectives} · 이 맵 목표 없음 ${m.emptyQuests.length}`);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { buildCostGrid } from '../../scripts/build-cost-grid';
 import { buildMapData, readBundle } from '../../scripts/build-quest-data';
+import { loadQuestMaps, QUEST_LOCATIONS_PATH } from '../../scripts/quest-maps';
 import { ROUTE_MAPS } from '../../src/maps/route-maps';
 
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex').slice(0, 16);
@@ -40,8 +41,16 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_JSON}/maps.json`))('�
     expect(sha(grid.costs)).toBe('9b7a8ee05448c6cd');
   }, 120_000);
 
-  test('quests.json이 builtAt만 빼고 기준과 같다', () => {
+  test('tarkov.dev 기준(questMaps 없음) quests.json이 builtAt만 빼고 기준과 같다', () => {
     const { builtAt: _builtAt, ...data } = buildMapData(readBundle(RAW_JSON), { map: route });
     expect(sha(JSON.stringify(data))).toBe('c0e46986fb70d5b5');
+  }, 60_000);
+
+  // 위키 기준 수행 맵(설계 5.3-2)을 쓴 앱 생성물. quest-locations.json(build:locations)이 없으면 건너뛴다.
+  // c0e46986fb70d5b5 → 75b0a92d6a2dc895: 위키 기준 적용(2026-11-16). 퀘스트 81 → 74, 루트 후보에서 빠진 목표 1(Hot Wheels, 위키 리저브).
+  // 이유별 목록은 docs/superpowers/specs/2026-11-16-quest-locations.md "앱 반영 영향".
+  test.skipIf(!existsSync(QUEST_LOCATIONS_PATH))('위키 기준 quests.json이 builtAt만 빼고 기준과 같다', () => {
+    const { builtAt: _builtAt, ...data } = buildMapData(readBundle(RAW_JSON), { map: route, questMaps: loadQuestMaps() });
+    expect(sha(JSON.stringify(data))).toBe('75b0a92d6a2dc895');
   }, 60_000);
 });

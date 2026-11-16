@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { buildCostGrid } from '../../scripts/build-cost-grid';
 import { buildMapData, readBundle } from '../../scripts/build-quest-data';
+import { loadQuestMaps, QUEST_LOCATIONS_PATH } from '../../scripts/quest-maps';
 import type { FloorsMeta } from '../../src/engine/layered';
 import { bakeApplied, parseWalls } from '../../src/engine/walls';
 import { ROUTE_MAPS } from '../../src/maps/route-maps';
@@ -47,13 +48,24 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_JSON}/maps.json`) || 
       expect(sha(grid.costs)).toBe('1d497cb2b00a3cb5');
     }, 120_000);
 
-    test('quests.json이 builtAt만 빼고 기준과 같다', () => {
+    const resortBounds = () => {
       const floors = JSON.parse(readFileSync(FLOORS, 'utf8')) as FloorsMeta;
       const l = floors.layers.find((x) => x.file !== null)!;
       const cs = floors.cellSize;
-      const resortBounds = { x0: l.originCol * cs, y0: l.originRow * cs, x1: (l.originCol + l.width) * cs, y1: (l.originRow + l.height) * cs };
-      const { builtAt: _builtAt, ...data } = buildMapData(readBundle(RAW_JSON), { resortBounds, map: route });
+      return { x0: l.originCol * cs, y0: l.originRow * cs, x1: (l.originCol + l.width) * cs, y1: (l.originRow + l.height) * cs };
+    };
+
+    test('tarkov.dev 기준(questMaps 없음) quests.json이 builtAt만 빼고 기준과 같다', () => {
+      const { builtAt: _builtAt, ...data } = buildMapData(readBundle(RAW_JSON), { resortBounds: resortBounds(), map: route });
       expect(sha(JSON.stringify(data))).toBe('e8ed837f64ae5f9d');
+    }, 60_000);
+
+    // 위키 기준 수행 맵(설계 5.3-2)을 쓴 앱 생성물. quest-locations.json(build:locations)이 없으면 건너뛴다.
+    // e8ed837f64ae5f9d → da2189838b2a1a9a: 위키 기준 적용(2026-11-16). 퀘스트 79 → 75, 위치 정보 없음 목표 1(공세적 정찰), 지점·거리 행렬 그대로.
+    // 이유별 목록은 docs/superpowers/specs/2026-11-16-quest-locations.md "앱 반영 영향".
+    test.skipIf(!existsSync(QUEST_LOCATIONS_PATH))('위키 기준 quests.json이 builtAt만 빼고 기준과 같다', () => {
+      const { builtAt: _builtAt, ...data } = buildMapData(readBundle(RAW_JSON), { resortBounds: resortBounds(), map: route, questMaps: loadQuestMaps() });
+      expect(sha(JSON.stringify(data))).toBe('da2189838b2a1a9a');
     }, 60_000);
   },
 );
