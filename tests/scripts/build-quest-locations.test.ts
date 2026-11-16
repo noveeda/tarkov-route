@@ -1,7 +1,7 @@
 // tests/scripts/build-quest-locations.test.ts
 import { readBundle } from '../../scripts/build-quest-data';
 import {
-  buildQuestLocations, compareMaps, extractLocation, fetchBatch, mapNameToId, parseLocation, type WikiPage,
+  baseMapId, buildQuestLocations, compareMaps, diffKind, extractLocation, hasQuestInfobox, fetchBatch, mapNameToId, parseLocation, type WikiPage,
 } from '../../scripts/build-quest-locations';
 
 const box = (location: string) => `{{Infobox quest
@@ -50,8 +50,34 @@ test('맵 이름 → id', () => {
 });
 
 test('모르는 값은 원문 그대로 남기고 아는 값은 id로 바꾼다', () => {
-  expect(parseLocation('[[Arena]], [[Customs]]')).toEqual({ maps: ['customs'], unknown: ['Arena'] });
-  expect(parseLocation('BEAR: [[Reserve]]')).toEqual({ maps: [], unknown: ['BEAR: Reserve'] });
+  expect(parseLocation('[[Atlantis]], [[Customs]]')).toEqual({ maps: ['customs'], unknown: ['Atlantis'] });
+  expect(parseLocation('BEAR: [[Atlantis]]')).toEqual({ maps: [], unknown: ['BEAR: Atlantis'] });
+});
+
+test('진영별 맵(BEAR/USEC)은 진영을 붙인 맵 id로 인식한다', () => {
+  expect(mapNameToId('BEAR: Reserve')).toBe('reserve-bear');
+  expect(mapNameToId('usec : Lighthouse')).toBe('lighthouse-usec');
+  expect(parseLocation('BEAR: [[Reserve]]<br/>USEC: [[Lighthouse]]')).toEqual({ maps: ['reserve-bear', 'lighthouse-usec'], unknown: [] });
+  expect(baseMapId('reserve-bear')).toBe('reserve');
+  expect(baseMapId('streets-of-tarkov')).toBe('streets-of-tarkov');
+});
+
+test('Arena는 맵이 아닌 값(arena)으로 인식하고 모르는 값에 올리지 않는다', () => {
+  expect(parseLocation('[[Arena]]')).toEqual({ maps: ['arena'], unknown: [] });
+  expect(parseLocation('[[Arena]], [[Customs]]')).toEqual({ maps: ['arena', 'customs'], unknown: [] });
+});
+
+test('정보 상자가 있는지 확인한다', () => {
+  expect(hasQuestInfobox(box(''))).toBe(true);
+  expect(hasQuestInfobox('{{Infobox skill\n|a=b\n}}')).toBe(false);
+});
+
+test('불일치 이유: 위키에만 / dev에만 / 양쪽 다름 / 아레나', () => {
+  expect(diffKind({ wikiMaps: ['woods', 'reserve'], devMaps: ['woods'] })).toBe('wiki-only');
+  expect(diffKind({ wikiMaps: ['woods'], devMaps: ['woods', 'reserve'] })).toBe('dev-only');
+  expect(diffKind({ wikiMaps: ['customs'], devMaps: ['any'] })).toBe('both');
+  expect(diffKind({ wikiMaps: ['reserve-bear', 'lighthouse-usec'], devMaps: ['lighthouse'] })).toBe('wiki-only');
+  expect(diffKind({ wikiMaps: ['arena'], devMaps: ['any'] })).toBe('arena');
 });
 
 test('대조 판정: 같음(순서 무관) / 다름 / 위키 없음 / 받기 실패. 모르는 값이 있으면 다름', () => {
@@ -59,6 +85,10 @@ test('대조 판정: 같음(순서 무관) / 다름 / 위키 없음 / 받기 실
   expect(compareMaps(['woods'], ['woods', 'reserve'], 'ok')).toBe('differs');
   expect(compareMaps(['any'], ['customs'], 'ok')).toBe('differs');
   expect(compareMaps(['customs'], ['customs'], 'ok', true)).toBe('differs');
+  // 진영별 맵은 맵 id로 접어 비교하고, 아레나는 비교에서 뺀다
+  expect(compareMaps(['reserve-bear'], ['reserve'], 'ok')).toBe('same');
+  expect(compareMaps(['reserve-bear', 'lighthouse-usec'], ['lighthouse'], 'ok')).toBe('differs');
+  expect(compareMaps(['arena', 'customs'], ['customs'], 'ok')).toBe('same');
   expect(compareMaps([], ['customs'], 'missing')).toBe('wiki-missing');
   expect(compareMaps([], ['customs'], 'failed')).toBe('fetch-failed');
 });
@@ -76,10 +106,11 @@ test('퀘스트 기록: 위키 페이지 상태와 tarkov.dev 맵에 따라 판�
   expect(rows).toHaveLength(tasks.length);
   expect(rows[0]).toMatchObject({ id: tasks[0].id, wikiTitle: title(0), wikiMaps: ['shoreline'], wikiRaw: '[[Shoreline]]' });
   expect(rows[0].match).toBe(rows[0].devMaps.join() === 'shoreline' ? 'same' : 'differs');
-  expect(rows[1]).toMatchObject({ wikiMaps: [], wikiRaw: '', match: 'wiki-missing' });
+  expect(rows[1]).toMatchObject({ wikiMaps: [], wikiRaw: '', match: 'wiki-missing', missingReason: 'empty-field' });
   expect(rows[2].match).toBe('fetch-failed');
+  expect(rows[2].missingReason).toBeUndefined();
   // 페이지 상태가 아예 없는 퀘스트는 위키 없음
-  if (rows.length > 3) expect(rows[3].match).toBe('wiki-missing');
+  if (rows.length > 3) expect(rows[3]).toMatchObject({ match: 'wiki-missing', missingReason: 'no-page' });
 });
 
 test('묶음 받기: 정규화·넘겨주기 제목을 요청 제목에 되돌려 놓고, 없는 쪽은 missing, 요청 실패는 묶음 전체 failed', async () => {

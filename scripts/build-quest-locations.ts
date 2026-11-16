@@ -35,10 +35,23 @@ const MAP_IDS: Record<string, string> = {
 };
 const ANY_NAMES = new Set(['any', 'any location', 'any map', 'any locations', 'all', 'all maps', 'all locations']);
 
-// 맵 이름 하나 → id. 아무 지역이면 'any', 모르면 null.
+// 맵이 아닌 위키 위치 값. 맵 목록에 넣지 않고 따로 표시한다.
+export const ARENA = 'arena';
+
+// 진영별 맵은 '<맵 id>-bear' / '<맵 id>-usec'. 대조할 때는 진영을 뗀 맵 id로 본다.
+const FACTION = /^(.+)-(bear|usec)$/;
+export const baseMapId = (id: string): string => FACTION.exec(id)?.[1] ?? id;
+
+// 맵 이름 하나 → id. 아무 지역이면 'any', 아레나면 'arena', "BEAR: Reserve" 같은 진영별 맵이면 'reserve-bear', 모르면 null.
 export function mapNameToId(name: string): string | null {
   const key = name.trim().replace(/_/g, ' ').replace(/\s+/g, ' ').toLowerCase();
   if (ANY_NAMES.has(key)) return ANY;
+  if (key === ARENA) return ARENA;
+  const faction = /^(bear|usec)\s*:\s*(.+)$/.exec(key);
+  if (faction) {
+    const base = MAP_IDS[faction[2].trim()];
+    return base ? `${base}-${faction[1]}` : null;
+  }
   return MAP_IDS[key] ?? null;
 }
 
@@ -79,6 +92,9 @@ function infoboxFields(body: string): Map<string, string> {
   return fields;
 }
 
+// 위키텍스트에 퀘스트 정보 상자가 있는지.
+export const hasQuestInfobox = (wikitext: string): boolean => infoboxBody(wikitext) !== null;
+
 // 위키텍스트 → 정보 상자의 location 값(원문, 앞뒤 공백만 뺌). 상자나 필드가 없거나 비었으면 null.
 export function extractLocation(wikitext: string): string | null {
   const body = infoboxBody(wikitext);
@@ -112,18 +128,34 @@ export function parseLocation(raw: string): { maps: string[]; unknown: string[] 
 export type Match = 'same' | 'differs' | 'wiki-missing' | 'fetch-failed';
 
 // 위키 맵과 tarkov.dev 맵의 대조. 위키 쪽이 없으면(null) 값에 따라 wiki-missing/fetch-failed. 둘 다 순서 무관 집합 비교.
+// 진영별 맵은 맵 id로 접어서 비교하고, 아레나는 맵이 아니라 비교에서 뺀다.
 export function compareMaps(wikiMaps: string[], devMaps: string[], wiki: 'ok' | 'missing' | 'failed', hasUnknown = false): Match {
   if (wiki === 'failed') return 'fetch-failed';
   if (wiki === 'missing') return 'wiki-missing';
-  const a = new Set(wikiMaps);
+  const a = new Set(wikiMaps.filter((m) => m !== ARENA).map(baseMapId));
   const b = new Set(devMaps);
   return !hasUnknown && a.size === b.size && [...a].every((m) => b.has(m)) ? 'same' : 'differs';
 }
 
+// 위키 없음의 이유: 정보 상자는 있으나 location이 빔 / 상자를 못 찾음 / 페이지가 없음.
+export type MissingReason = 'empty-field' | 'no-infobox' | 'no-page';
+
+// 불일치의 이유: 위키에만 있는 맵 / tarkov.dev에만 있는 맵 / 양쪽 다름 / 아레나(맵 아님).
+export type DiffKind = 'wiki-only' | 'dev-only' | 'both' | 'arena';
+
 export type QuestLocation = {
   id: string; name: string; nameEn: string; trader: string; wikiTitle: string;
-  wikiMaps: string[]; wikiRaw: string; devMaps: string[]; match: Match;
+  wikiMaps: string[]; wikiRaw: string; devMaps: string[]; match: Match; missingReason?: MissingReason;
 };
+
+export function diffKind(q: Pick<QuestLocation, 'wikiMaps' | 'devMaps'>): DiffKind {
+  if (q.wikiMaps.includes(ARENA)) return 'arena';
+  const wiki = new Set(q.wikiMaps.map(baseMapId));
+  const dev = new Set(q.devMaps);
+  const onlyWiki = [...wiki].some((m) => !dev.has(m));
+  const onlyDev = [...dev].some((m) => !wiki.has(m));
+  return onlyWiki && !onlyDev ? 'wiki-only' : onlyDev && !onlyWiki ? 'dev-only' : 'both';
+}
 
 // 위키 페이지 상태: 위키텍스트('ok'로 받음) / 페이지 없음 / 받기 실패.
 export type WikiPage = { state: 'ok'; wikitext: string } | { state: 'missing' } | { state: 'failed' };
@@ -170,6 +202,8 @@ export function buildQuestLocations(raw: RawBundle, pages: Map<string, WikiPage>
     const devMaps = devMapsOf(raw, t).sort();
     const wikiMaps = [...parsed.maps].sort();
     const status = page.state === 'failed' ? 'failed' : location === null ? 'missing' : 'ok';
+    const missingReason: MissingReason | undefined =
+      status !== 'missing' ? undefined : page.state === 'ok' ? (hasQuestInfobox(page.wikitext) ? 'empty-field' : 'no-infobox') : 'no-page';
     const trader = raw.traders.data[t.trader];
     out.push({
       id: t.id,
@@ -182,6 +216,7 @@ export function buildQuestLocations(raw: RawBundle, pages: Map<string, WikiPage>
       wikiRaw: location ?? '',
       devMaps,
       match: compareMaps(wikiMaps, devMaps, status, parsed.unknown.length > 0),
+      ...(missingReason ? { missingReason } : {}),
     });
   }
   return out;
@@ -236,18 +271,41 @@ export async function fetchBatch(api: WikiApi, titles: string[], warn: (msg: str
 const LABELS: Record<string, string> = {
   ...Object.fromEntries(REGIONS.map((r) => [REGION_TO_ID[r.key] ?? r.key, r.label])),
 };
-const label = (id: string) => LABELS[id] ?? id;
+const ARENA_LABEL = '아레나(맵 아님)';
+// 진영별 맵은 "리저브(BEAR)"처럼 맵 이름에 진영을 붙인다.
+const label = (id: string) => {
+  if (id === ARENA) return ARENA_LABEL;
+  const f = /^(.+)-(bear|usec)$/.exec(id);
+  return f && LABELS[f[1]] ? `${LABELS[f[1]]}(${f[2].toUpperCase()})` : (LABELS[id] ?? id);
+};
+const isKnown = (id: string) => id === ARENA || label(id) !== id;
 const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
-const labels = (ids: string[], known: Set<string>) => ids.map((m) => (known.has(m) ? label(m) : `?${m}`)).join(', ') || '-';
+const labels = (ids: string[]) => ids.map((m) => (isKnown(m) ? label(m) : `?${m}`)).join(', ') || '-';
+
+const MISSING_TEXT: Record<MissingReason, string> = {
+  'empty-field': '페이지에 위치 정보 없음(정보 상자 location이 빔)', 'no-infobox': '파싱 불가(퀘스트 정보 상자를 못 찾음)', 'no-page': '페이지 없음',
+};
+const DIFF_TEXT: Record<DiffKind, string> = {
+  'wiki-only': '위키에만 있는 맵', 'dev-only': 'tarkov.dev에만 있는 맵', both: '양쪽 다름', arena: '아레나(맵 아님)',
+};
 
 export function renderDoc(quests: QuestLocation[], builtAt: string): string {
-  const known = new Set(Object.keys(LABELS));
   const n = (m: Match) => quests.filter((q) => q.match === m).length;
-  const unknownValues = [...new Set(quests.flatMap((q) => q.wikiMaps.filter((m) => !known.has(m))))].sort();
+  const unknownValues = [...new Set(quests.flatMap((q) => q.wikiMaps.filter((m) => !isKnown(m))))].sort();
   const row = (q: QuestLocation) =>
-    `| ${cell(q.name)} | ${cell(q.nameEn)} | ${cell(q.trader)} | ${cell(labels(q.wikiMaps, known))} | ${cell(labels(q.devMaps, known))} |`;
-  const head = '| 퀘스트 | 영어 이름 | 상인 | 위키 맵 | tarkov.dev 맵 |\n|---|---|---|---|---|';
+    `| ${cell(q.name)} | ${cell(q.nameEn)} | ${cell(q.trader)} | ${cell(labels(q.wikiMaps))} | ${cell(labels(q.devMaps))} |`;
+  const table = (list: QuestLocation[], raw = false) =>
+    list.length === 0
+      ? '없음'
+      : [
+          `| 퀘스트 | 영어 이름 | 상인 | 위키 맵 | tarkov.dev 맵 |${raw ? ' 위키 원문 |' : ''}`,
+          `|---|---|---|---|---|${raw ? '---|' : ''}`,
+          ...list.map((q) => (raw ? `${row(q)} ${cell(q.wikiRaw)} |` : row(q))),
+        ].join('\n');
   const byName = (a: QuestLocation, b: QuestLocation) => a.name.localeCompare(b.name, 'ko') || (a.id < b.id ? -1 : 1);
+  const diff = quests.filter((q) => q.match === 'differs').sort(byName);
+  const missing = quests.filter((q) => q.match === 'wiki-missing');
+  const factionIds = [...new Set(quests.flatMap((q) => q.wikiMaps.filter((m) => /-(bear|usec)$/.test(m) && isKnown(m))))].sort();
 
   const lines = [
     '# 퀘스트별 수행 맵 (위키 기준)', '',
@@ -255,23 +313,25 @@ export function renderDoc(quests: QuestLocation[], builtAt: string): string {
     '## 요약', '',
     `- 퀘스트 ${quests.length}개`,
     `- 일치 ${n('same')} · 불일치 ${n('differs')} · 위키 없음 ${n('wiki-missing')} · 받기 실패 ${n('fetch-failed')}`,
+    `- 불일치 이유: ${(Object.keys(DIFF_TEXT) as DiffKind[]).map((k) => `${DIFF_TEXT[k]} ${diff.filter((q) => diffKind(q) === k).length}`).join(' · ')}`,
+    `- 위키 없음 이유: ${(Object.keys(MISSING_TEXT) as MissingReason[]).map((k) => `${MISSING_TEXT[k]} ${missing.filter((q) => q.missingReason === k).length}`).join(' · ')} (받기 실패는 위에 따로)`,
     `- 모르는 위치 값: ${unknownValues.length === 0 ? '없음' : unknownValues.map((v) => `\`${v}\``).join(', ')}`,
     '',
   ];
-  for (const id of Object.keys(LABELS)) {
+  for (const id of [...Object.keys(LABELS), ...factionIds]) {
     const list = quests.filter((q) => q.wikiMaps.includes(id)).sort(byName);
-    lines.push(`## ${label(id)} (${list.length})`, '', list.length ? `${head}\n${list.map(row).join('\n')}` : '없음', '');
+    lines.push(`## ${label(id)} (${list.length})`, '', table(list), '');
   }
-  const noMap = quests.filter((q) => q.wikiMaps.every((m) => !known.has(m)) && (q.match === 'wiki-missing' || q.match === 'fetch-failed' || q.wikiMaps.length > 0)).sort(byName);
-  lines.push(`## 위키 맵을 알 수 없는 퀘스트 (${noMap.length})`, '', noMap.length ? `${head}\n${noMap.map(row).join('\n')}` : '없음', '');
-  const diff = quests.filter((q) => q.match === 'differs').sort(byName);
-  lines.push(
-    `## 불일치 (${diff.length})`, '',
-    diff.length
-      ? `| 퀘스트 | 영어 이름 | 상인 | 위키 맵 | tarkov.dev 맵 | 위키 원문 |\n|---|---|---|---|---|---|\n${diff.map((q) => `${row(q)} ${cell(q.wikiRaw)} |`).join('\n')}`
-      : '없음',
-    '',
-  );
+  const arena = quests.filter((q) => q.wikiMaps.includes(ARENA)).sort(byName);
+  lines.push(`## ${ARENA_LABEL} (${arena.length})`, '', table(arena), '');
+  const noMap = quests.filter((q) => q.wikiMaps.every((m) => !isKnown(m)) && (q.match === 'wiki-missing' || q.match === 'fetch-failed' || q.wikiMaps.length > 0)).sort(byName);
+  lines.push(`## 위키 맵을 알 수 없는 퀘스트 (${noMap.length})`, '', table(noMap), '');
+  lines.push(`## 불일치 (${diff.length})`, '');
+  for (const k of Object.keys(DIFF_TEXT) as DiffKind[]) {
+    const list = diff.filter((q) => diffKind(q) === k);
+    lines.push(`### ${DIFF_TEXT[k]} (${list.length})`, '');
+    lines.push(table(list, true), '');
+  }
   return lines.join('\n');
 }
 
@@ -296,8 +356,11 @@ async function main(): Promise<void> {
   writeFileSync(OUT_DOC, renderDoc(quests, builtAt));
 
   const n = (m: Match) => quests.filter((q) => q.match === m).length;
-  const known = new Set(Object.keys(LABELS));
-  const unknown = [...new Set(quests.flatMap((q) => q.wikiMaps.filter((m) => !known.has(m))))];
+  const unknown = [...new Set(quests.flatMap((q) => q.wikiMaps.filter((m) => !isKnown(m))))];
+  const diff = quests.filter((q) => q.match === 'differs');
+  const missing = quests.filter((q) => q.match === 'wiki-missing');
+  console.log(`불일치 이유: ${(Object.keys(DIFF_TEXT) as DiffKind[]).map((k) => `${DIFF_TEXT[k]} ${diff.filter((q) => diffKind(q) === k).length}`).join(' · ')}`);
+  console.log(`위키 없음 이유: ${(Object.keys(MISSING_TEXT) as MissingReason[]).map((k) => `${MISSING_TEXT[k]} ${missing.filter((q) => q.missingReason === k).length}`).join(' · ')}`);
   console.log(`퀘스트 ${quests.length} · 일치 ${n('same')} · 불일치 ${n('differs')} · 위키 없음 ${n('wiki-missing')} · 받기 실패 ${n('fetch-failed')}`);
   console.log(`모르는 위치 값 ${unknown.length}개: ${unknown.join(' | ') || '없음'}`);
 }

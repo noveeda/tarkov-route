@@ -1,12 +1,14 @@
 # 퀘스트별 수행 맵 (위키 기준)
 
-생성: 2026-11-16T09:28:18.207Z · `npm run build:locations`가 만든 표입니다(손으로 고치지 않습니다). 출처: [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com) (CC BY-SA), tarkov.dev.
+생성: 2026-11-16T09:32:34.485Z · `npm run build:locations`가 만든 표입니다(손으로 고치지 않습니다). 출처: [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com) (CC BY-SA), tarkov.dev.
 
 ## 요약
 
 - 퀘스트 503개
 - 일치 300 · 불일치 46 · 위키 없음 157 · 받기 실패 0
-- 모르는 위치 값: `Arena`, `BEAR: Reserve`, `USEC: Lighthouse`
+- 불일치 이유: 위키에만 있는 맵 9 · tarkov.dev에만 있는 맵 14 · 양쪽 다름 12 · 아레나(맵 아님) 11
+- 위키 없음 이유: 페이지에 위치 정보 없음(정보 상자 location이 빔) 156 · 파싱 불가(퀘스트 정보 상자를 못 찾음) 1 · 페이지 없음 0 (받기 실패는 위에 따로)
+- 모르는 위치 값: 없음
 
 ## 그라운드 제로 (29)
 
@@ -565,7 +567,37 @@
 | 사냥꾼의 길 - 상황 통제 | The Huntsman Path - Controller | 예거 | 아무지역 | 아무지역 |
 | 생존가의 길 - 상처 입은 짐승 | The Survivalist Path - Wounded Beast | 예거 | 아무지역 | 커스텀, 팩토리, 그라운드 제로, 쇄빙선, 인터체인지, 등대, 리저브, 쇼라, 스오타, 우드 |
 
-## 위키 맵을 알 수 없는 퀘스트 (170)
+## 등대(USEC) (2)
+
+| 퀘스트 | 영어 이름 | 상인 | 위키 맵 | tarkov.dev 맵 |
+|---|---|---|---|---|
+| 사냥꾼의 길 - 관리자 | The Huntsman Path - Administrator | 예거 | 등대(USEC), 리저브(BEAR) | 등대 |
+| The Huntsman Path - Administrator | The Huntsman Path - Administrator | 예거 | 등대(USEC), 리저브(BEAR) | 리저브 |
+
+## 리저브(BEAR) (2)
+
+| 퀘스트 | 영어 이름 | 상인 | 위키 맵 | tarkov.dev 맵 |
+|---|---|---|---|---|
+| 사냥꾼의 길 - 관리자 | The Huntsman Path - Administrator | 예거 | 등대(USEC), 리저브(BEAR) | 등대 |
+| The Huntsman Path - Administrator | The Huntsman Path - Administrator | 예거 | 등대(USEC), 리저브(BEAR) | 리저브 |
+
+## 아레나(맵 아님) (11)
+
+| 퀘스트 | 영어 이름 | 상인 | 위키 맵 | tarkov.dev 맵 |
+|---|---|---|---|---|
+| 더 높은 곳을 향해! - 파트 1 [PVP ZONE] | To Great Heights! - Part 1 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 |
+| 더 높은 곳을 향해! - 파트 2 [PVP ZONE] | To Great Heights! - Part 2 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 |
+| 더 높은 곳을 향해! - 파트 3 [PVP ZONE] | To Great Heights! - Part 3 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 |
+| 더 높은 곳을 향해! - 파트 4 [PVP ZONE] | To Great Heights! - Part 4 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 |
+| 더 높은 곳을 향해! - 파트 5 [PVP ZONE] | To Great Heights! - Part 5 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 |
+| 더 높은 곳을 향해! - 파트 6 [PVP ZONE] | To Great Heights! - Part 6 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 |
+| Against the Conscience - Part 2 [PVP ZONE] | Against the Conscience - Part 2 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 |
+| Arena Business [PVP ZONE] | Arena Business [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 |
+| Hold the Lead [PVP ZONE] | Hold the Lead [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 |
+| Professional Fitness - Part 1 [PVP ZONE] | Professional Fitness - Part 1 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 |
+| Professional Fitness - Part 2 [PVP ZONE] | Professional Fitness - Part 2 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 |
+
+## 위키 맵을 알 수 없는 퀘스트 (157)
 
 | 퀘스트 | 영어 이름 | 상인 | 위키 맵 | tarkov.dev 맵 |
 |---|---|---|---|---|
@@ -595,18 +627,11 @@
 | 낚시터 | Fishing Place | 예거 | - | 아무지역 |
 | 내부자 | Insider | 메카닉 | - | 아무지역 |
 | 녹슬지 않는 실력 | Can't Drink Away Skill | 래그맨 | - | 아무지역 |
-| 더 높은 곳을 향해! - 파트 1 [PVP ZONE] | To Great Heights! - Part 1 [PVP ZONE] | 레프 | ?Arena | 아무지역 |
-| 더 높은 곳을 향해! - 파트 2 [PVP ZONE] | To Great Heights! - Part 2 [PVP ZONE] | 레프 | ?Arena | 아무지역 |
-| 더 높은 곳을 향해! - 파트 3 [PVP ZONE] | To Great Heights! - Part 3 [PVP ZONE] | 레프 | ?Arena | 아무지역 |
-| 더 높은 곳을 향해! - 파트 4 [PVP ZONE] | To Great Heights! - Part 4 [PVP ZONE] | 레프 | ?Arena | 아무지역 |
-| 더 높은 곳을 향해! - 파트 5 [PVP ZONE] | To Great Heights! - Part 5 [PVP ZONE] | 레프 | ?Arena | 아무지역 |
-| 더 높은 곳을 향해! - 파트 6 [PVP ZONE] | To Great Heights! - Part 6 [PVP ZONE] | 레프 | ?Arena | 아무지역 |
 | 돈으로 이어진 관계 | Loyalty Buyout | 스키어 | - | 아무지역 |
 | 부싯돌 | Flint | 스키어 | - | 아무지역 |
 | 비료 | Fertilizers | 메카닉 | - | 아무지역 |
 | 사냥 여행 | Hunting Trip | 예거 | - | 우드 |
 | 사냥꾼의 길 - 가차없는 | The Huntsman Path - Relentless | 예거 | - | 커스텀, 팩토리, 인터체인지, 리저브, 쇼라, 랩, 우드 |
-| 사냥꾼의 길 - 관리자 | The Huntsman Path - Administrator | 예거 | ?BEAR: Reserve, ?USEC: Lighthouse | 등대 |
 | 사설 진료소 | Private Clinic | 테라피스트 | - | 아무지역 |
 | 사업적인 관계 | Only Business | 래그맨 | - | 아무지역 |
 | 사이코 저격수 | Psycho Sniper | 메카닉 | - | 아무지역 |
@@ -683,10 +708,8 @@
 | 화낼 필요 없잖아 | No Fuss Needed | 래그맨 | - | 아무지역 |
 | A Difficult Choice | A Difficult Choice | 테라피스트 | - | 아무지역 |
 | A Life Lesson | A Life Lesson | 스키어 | - | 아무지역 |
-| Against the Conscience - Part 2 [PVP ZONE] | Against the Conscience - Part 2 [PVP ZONE] | 레프 | ?Arena | 아무지역 |
 | Aid Stations | Aid Stations | 테라피스트 | - | 아무지역 |
 | Antique Enthusiast | Antique Enthusiast | 래그맨 | - | 아무지역 |
-| Arena Business [PVP ZONE] | Arena Business [PVP ZONE] | 레프 | ?Arena | 아무지역 |
 | Balancing - Part 1 [PVP ZONE] | Balancing - Part 1 [PVP ZONE] | 레프 | - | 커스텀, 팩토리, 그라운드 제로, 쇄빙선, 인터체인지, 등대, 리저브, 쇼라, 스오타, 우드 |
 | Balancing - Part 2 [PVP ZONE] | Balancing - Part 2 [PVP ZONE] | 레프 | - | 아무지역 |
 | Building Foundations | Building Foundations | BTR 조종수 | - | 아무지역 |
@@ -715,15 +738,12 @@
 | Gunsmith Master - Part 6 | Gunsmith Master - Part 6 | 메카닉 | - | 아무지역 |
 | Gunsmith Master - Part 8 | Gunsmith Master - Part 8 | 메카닉 | - | 아무지역 |
 | Half-Empty | Half-Empty | 프라퍼 | - | 아무지역 |
-| Hold the Lead [PVP ZONE] | Hold the Lead [PVP ZONE] | 레프 | ?Arena | 아무지역 |
 | Immunity | Immunity | 펜스 | - | 아무지역 |
 | Ironclad Proof | Ironclad Proof | 프라퍼 | - | 아무지역 |
 | Key Partner | Key Partner | 스키어 | - | 아무지역 |
 | Never Too Late To Learn | Never Too Late To Learn | 스키어 | - | 아무지역 |
 | Old Patterns | Old Patterns | 래그맨 | - | 아무지역 |
 | Postponed Reward [PVP ZONE] | Postponed Reward [PVP ZONE] | 레프 | - | 아무지역 |
-| Professional Fitness - Part 1 [PVP ZONE] | Professional Fitness - Part 1 [PVP ZONE] | 레프 | ?Arena | 아무지역 |
-| Professional Fitness - Part 2 [PVP ZONE] | Professional Fitness - Part 2 [PVP ZONE] | 레프 | ?Arena | 아무지역 |
 | Profit Retention | Profit Retention | 스키어 | - | 아무지역 |
 | Profitable Venture | Profitable Venture | 스키어 | - | 아무지역 |
 | Safety Guarantee | Safety Guarantee | 스키어 | - | 아무지역 |
@@ -733,7 +753,6 @@
 | Small Business - Part 2 | Small Business - Part 2 | 펜스 | - | 커스텀, 리저브, 쇼라, 스오타, 우드 |
 | Stick in the Wheel | Stick in the Wheel | 프라퍼 | - | 아무지역 |
 | Surprise [PVP ZONE] | Surprise [PVP ZONE] | 레프 | - | 아무지역 |
-| The Huntsman Path - Administrator | The Huntsman Path - Administrator | 예거 | ?BEAR: Reserve, ?USEC: Lighthouse | 리저브 |
 | The Invisible Hand | The Invisible Hand | 래그맨 | - | 아무지역 |
 | The Tarkov Shooter - Part 5 | The Tarkov Shooter - Part 5 | 예거 | - | 스오타 |
 | Thirsty - Breadwinner | Thirsty - Breadwinner | 스키어 | - | 아무지역 |
@@ -742,51 +761,68 @@
 
 ## 불일치 (46)
 
+### 위키에만 있는 맵 (9)
+
+| 퀘스트 | 영어 이름 | 상인 | 위키 맵 | tarkov.dev 맵 | 위키 원문 |
+|---|---|---|---|---|---|
+| 떡밥 뿌리기 | Chumming | 스키어 | 커스텀, 인터체인지, 우드 | 커스텀, 우드 | [[Customs]], [[Interchange]], [[Woods]] |
+| 방해 | Counteraction | 피스키퍼 | 그라운드 제로, 등대, 리저브, 쇼라, 스오타 | 그라운드 제로, 등대, 쇼라, 스오타 | [[Ground Zero]], [[Lighthouse]], [[Reserve]], [[Shoreline]], [[Streets of Tarkov]] |
+| 사냥꾼의 길 - 공장장 | The Huntsman Path - Factory Chief | 예거 | 팩토리, 인터체인지 | 팩토리 | [[Factory]], [[Interchange]] |
+| 사냥꾼의 길 - 관리자 | The Huntsman Path - Administrator | 예거 | 등대(USEC), 리저브(BEAR) | 등대 | BEAR: [[Reserve]]<br/>USEC: [[Lighthouse]] |
+| 사냥꾼의 길 - 버림받은 자들 | The Huntsman Path - Outcasts | 예거 | 쇄빙선, 등대 | 등대 | [[Lighthouse]], [[Icebreaker]] |
+| New Paths | New Paths | 피스키퍼 | 그라운드 제로, 스오타 | 그라운드 제로 | [[Ground Zero]], [[Streets of Tarkov]] |
+| Sensory Analysis - Part 1 | Sensory Analysis - Part 1 | 래그맨 | 등대, 스오타, 우드 | 스오타, 우드 | [[Woods]], [[Lighthouse]], [[Streets of Tarkov]] |
+| Slaughterhouse | Slaughterhouse | 예거 | 커스텀, 팩토리, 그라운드 제로, 인터체인지, 등대, 리저브, 쇼라, 스오타, 우드 | 팩토리, 그라운드 제로, 등대, 리저브, 쇼라, 스오타 | [[Factory\|Daytime Factory]], [[Streets of Tarkov]], [[Lighthouse]], [[Woods]], [[Shoreline]], [[Interchange]], [[Customs]], [[Reserve]], [[Ground Zero]] |
+| The Huntsman Path - Administrator | The Huntsman Path - Administrator | 예거 | 등대(USEC), 리저브(BEAR) | 리저브 | BEAR: [[Reserve]]<br/>USEC: [[Lighthouse]] |
+
+### tarkov.dev에만 있는 맵 (14)
+
 | 퀘스트 | 영어 이름 | 상인 | 위키 맵 | tarkov.dev 맵 | 위키 원문 |
 |---|---|---|---|---|---|
 | 계획 고수 | Stick to It | BTR 조종수 | 쇄빙선, 등대 | 커스텀, 쇄빙선, 등대, 쇼라, 우드 | [[Lighthouse]], [[Icebreaker]] |
+| 나쁜 평판의 증거 | Bad Rep Evidence | 프라퍼 | 커스텀 | 커스텀, 팩토리 | [[Customs]] |
+| 들개 | Stray Dogs | 예거 | 커스텀, 등대, 쇼라, 우드 | 커스텀, 쇄빙선, 등대, 쇼라, 우드 | [[Customs]], [[Woods]], [[Shoreline]], [[Lighthouse]] |
+| 빵부스러기를 따라서 | Following the Bread Crumbs | 등대지기 | 랩 | 등대, 랩 | [[The Lab]] |
+| Broadcast - Part 5 | Broadcast - Part 5 | 예거 | 스오타 | 커스텀, 팩토리, 그라운드 제로, 쇼라, 스오타, 우드 | [[Streets of Tarkov]] |
+| Gifts from Tarkov | Gifts from Tarkov | 피스키퍼 | 등대 | 등대, 리저브 | [[Lighthouse]] |
+| Hot Wheels | Hot Wheels | BTR 조종수 | 리저브 | 커스텀, 리저브 | [[Reserve]] |
+| Missing Informant | Missing Informant | 등대지기 | 스오타 | 등대, 스오타 | [[Streets of Tarkov]] |
+| New Beginning | New Beginning | 래그맨 | 랩 | 커스텀, 팩토리, 그라운드 제로, 쇄빙선, 인터체인지, 등대, 리저브, 쇼라, 스오타, 랩, 우드 | [[The Lab]] |
+| Surprise Gift [PVP ZONE] | Surprise Gift [PVP ZONE] | 등대지기 | 커스텀 | 커스텀, 등대 | [[Customs]] |
+| The Price of Independence | The Price of Independence | BTR 조종수 | 커스텀, 등대, 리저브, 우드 | 커스텀, 팩토리, 그라운드 제로, 쇄빙선, 인터체인지, 등대, 리저브, 쇼라, 스오타, 우드 | [[Customs]], [[Reserve]], [[Woods]], [[Lighthouse]] |
+| The Price of Independence | The Price of Independence | BTR 조종수 | 커스텀, 등대, 리저브, 우드 | 커스텀, 팩토리, 그라운드 제로, 쇄빙선, 인터체인지, 등대, 리저브, 쇼라, 스오타, 우드 | [[Customs]], [[Reserve]], [[Woods]], [[Lighthouse]] |
+| Vitamins | Vitamins | 스키어 | 팩토리 | 팩토리, 쇼라 | [[Factory]] |
+| Work Smarter | Work Smarter | 예거 | 커스텀 | 커스텀, 미궁 | [[Customs]] |
+
+### 양쪽 다름 (12)
+
+| 퀘스트 | 영어 이름 | 상인 | 위키 맵 | tarkov.dev 맵 | 위키 원문 |
+|---|---|---|---|---|---|
 | 공세적 정찰 | Offensive Reconnaissance | 메카닉 | 쇼라 | 미궁 | [[Shoreline]] |
 | 규제품목 | Regulated Materials | 프라퍼 | 리저브 | 아무지역 | [[Reserve]] |
-| 나쁜 평판의 증거 | Bad Rep Evidence | 프라퍼 | 커스텀 | 커스텀, 팩토리 | [[Customs]] |
-| 더 높은 곳을 향해! - 파트 1 [PVP ZONE] | To Great Heights! - Part 1 [PVP ZONE] | 레프 | ?Arena | 아무지역 | [[Arena]] |
-| 더 높은 곳을 향해! - 파트 2 [PVP ZONE] | To Great Heights! - Part 2 [PVP ZONE] | 레프 | ?Arena | 아무지역 | [[Arena]] |
-| 더 높은 곳을 향해! - 파트 3 [PVP ZONE] | To Great Heights! - Part 3 [PVP ZONE] | 레프 | ?Arena | 아무지역 | [[Arena]] |
-| 더 높은 곳을 향해! - 파트 4 [PVP ZONE] | To Great Heights! - Part 4 [PVP ZONE] | 레프 | ?Arena | 아무지역 | [[Arena]] |
-| 더 높은 곳을 향해! - 파트 5 [PVP ZONE] | To Great Heights! - Part 5 [PVP ZONE] | 레프 | ?Arena | 아무지역 | [[Arena]] |
-| 더 높은 곳을 향해! - 파트 6 [PVP ZONE] | To Great Heights! - Part 6 [PVP ZONE] | 레프 | ?Arena | 아무지역 | [[Arena]] |
-| 들개 | Stray Dogs | 예거 | 커스텀, 등대, 쇼라, 우드 | 커스텀, 쇄빙선, 등대, 쇼라, 우드 | [[Customs]], [[Woods]], [[Shoreline]], [[Lighthouse]] |
-| 떡밥 뿌리기 | Chumming | 스키어 | 커스텀, 인터체인지, 우드 | 커스텀, 우드 | [[Customs]], [[Interchange]], [[Woods]] |
-| 방해 | Counteraction | 피스키퍼 | 그라운드 제로, 등대, 리저브, 쇼라, 스오타 | 그라운드 제로, 등대, 쇼라, 스오타 | [[Ground Zero]], [[Lighthouse]], [[Reserve]], [[Shoreline]], [[Streets of Tarkov]] |
-| 빵부스러기를 따라서 | Following the Bread Crumbs | 등대지기 | 랩 | 등대, 랩 | [[The Lab]] |
-| 사냥꾼의 길 - 공장장 | The Huntsman Path - Factory Chief | 예거 | 팩토리, 인터체인지 | 팩토리 | [[Factory]], [[Interchange]] |
-| 사냥꾼의 길 - 관리자 | The Huntsman Path - Administrator | 예거 | ?BEAR: Reserve, ?USEC: Lighthouse | 등대 | BEAR: [[Reserve]]<br/>USEC: [[Lighthouse]] |
-| 사냥꾼의 길 - 버림받은 자들 | The Huntsman Path - Outcasts | 예거 | 쇄빙선, 등대 | 등대 | [[Lighthouse]], [[Icebreaker]] |
 | 생존가의 길 - 상처 입은 짐승 | The Survivalist Path - Wounded Beast | 예거 | 아무지역 | 커스텀, 팩토리, 그라운드 제로, 쇄빙선, 인터체인지, 등대, 리저브, 쇼라, 스오타, 우드 | Any |
 | 숙취 | Hangover | BTR 조종수 | 스오타, 우드 | 아무지역 | [[Woods]], [[Streets of Tarkov]] |
 | 씁쓸한 승리 | A Bitter Victory | BTR 조종수 | 스오타, 우드 | 아무지역 | [[Woods]], [[Streets of Tarkov]] |
 | 일종의 방해 공작 | Kind of Sabotage | 스키어 | 우드 | 아무지역 | [[Woods]] |
 | 행복배달부 팻아저씨 - 파트 2 | Postman Pat - Part 2 | 테라피스트 | 팩토리 | 아무지역 | [[Factory]] |
 | A Healthy Alternative | A Healthy Alternative | 테라피스트 | 팩토리 | 아무지역 | [[Factory]] |
-| Against the Conscience - Part 2 [PVP ZONE] | Against the Conscience - Part 2 [PVP ZONE] | 레프 | ?Arena | 아무지역 | [[Arena]] |
-| Arena Business [PVP ZONE] | Arena Business [PVP ZONE] | 레프 | ?Arena | 아무지역 | [[Arena]] |
 | Battery Change | Battery Change | BTR 조종수 | 스오타, 우드 | 아무지역 | [[Streets of Tarkov]], [[Woods]] |
 | Battery Change | Battery Change | BTR 조종수 | 스오타, 우드 | 아무지역 | [[Streets of Tarkov]], [[Woods]] |
-| Broadcast - Part 5 | Broadcast - Part 5 | 예거 | 스오타 | 커스텀, 팩토리, 그라운드 제로, 쇼라, 스오타, 우드 | [[Streets of Tarkov]] |
-| Gifts from Tarkov | Gifts from Tarkov | 피스키퍼 | 등대 | 등대, 리저브 | [[Lighthouse]] |
-| Hold the Lead [PVP ZONE] | Hold the Lead [PVP ZONE] | 레프 | ?Arena | 아무지역 | [[Arena]] |
-| Hot Wheels | Hot Wheels | BTR 조종수 | 리저브 | 커스텀, 리저브 | [[Reserve]] |
 | Job for a Patriot | Job for a Patriot | 프라퍼 | 그라운드 제로, 쇼라, 스오타 | 커스텀, 등대, 리저브 | [[Ground Zero]], [[Shoreline]], [[Streets of Tarkov]] |
-| Missing Informant | Missing Informant | 등대지기 | 스오타 | 등대, 스오타 | [[Streets of Tarkov]] |
-| New Beginning | New Beginning | 래그맨 | 랩 | 커스텀, 팩토리, 그라운드 제로, 쇄빙선, 인터체인지, 등대, 리저브, 쇼라, 스오타, 랩, 우드 | [[The Lab]] |
-| New Paths | New Paths | 피스키퍼 | 그라운드 제로, 스오타 | 그라운드 제로 | [[Ground Zero]], [[Streets of Tarkov]] |
-| Professional Fitness - Part 1 [PVP ZONE] | Professional Fitness - Part 1 [PVP ZONE] | 레프 | ?Arena | 아무지역 | [[Arena]] |
-| Professional Fitness - Part 2 [PVP ZONE] | Professional Fitness - Part 2 [PVP ZONE] | 레프 | ?Arena | 아무지역 | [[Arena]] |
-| Sensory Analysis - Part 1 | Sensory Analysis - Part 1 | 래그맨 | 등대, 스오타, 우드 | 스오타, 우드 | [[Woods]], [[Lighthouse]], [[Streets of Tarkov]] |
 | Sensory Analysis - Part 2 | Sensory Analysis - Part 2 | BTR 조종수 | 스오타, 우드 | 아무지역 | [[Woods]], [[Streets of Tarkov]] |
-| Slaughterhouse | Slaughterhouse | 예거 | 커스텀, 팩토리, 그라운드 제로, 인터체인지, 등대, 리저브, 쇼라, 스오타, 우드 | 팩토리, 그라운드 제로, 등대, 리저브, 쇼라, 스오타 | [[Factory\|Daytime Factory]], [[Streets of Tarkov]], [[Lighthouse]], [[Woods]], [[Shoreline]], [[Interchange]], [[Customs]], [[Reserve]], [[Ground Zero]] |
-| Surprise Gift [PVP ZONE] | Surprise Gift [PVP ZONE] | 등대지기 | 커스텀 | 커스텀, 등대 | [[Customs]] |
-| The Huntsman Path - Administrator | The Huntsman Path - Administrator | 예거 | ?BEAR: Reserve, ?USEC: Lighthouse | 리저브 | BEAR: [[Reserve]]<br/>USEC: [[Lighthouse]] |
-| The Price of Independence | The Price of Independence | BTR 조종수 | 커스텀, 등대, 리저브, 우드 | 커스텀, 팩토리, 그라운드 제로, 쇄빙선, 인터체인지, 등대, 리저브, 쇼라, 스오타, 우드 | [[Customs]], [[Reserve]], [[Woods]], [[Lighthouse]] |
-| The Price of Independence | The Price of Independence | BTR 조종수 | 커스텀, 등대, 리저브, 우드 | 커스텀, 팩토리, 그라운드 제로, 쇄빙선, 인터체인지, 등대, 리저브, 쇼라, 스오타, 우드 | [[Customs]], [[Reserve]], [[Woods]], [[Lighthouse]] |
-| Vitamins | Vitamins | 스키어 | 팩토리 | 팩토리, 쇼라 | [[Factory]] |
-| Work Smarter | Work Smarter | 예거 | 커스텀 | 커스텀, 미궁 | [[Customs]] |
+
+### 아레나(맵 아님) (11)
+
+| 퀘스트 | 영어 이름 | 상인 | 위키 맵 | tarkov.dev 맵 | 위키 원문 |
+|---|---|---|---|---|---|
+| 더 높은 곳을 향해! - 파트 1 [PVP ZONE] | To Great Heights! - Part 1 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 | [[Arena]] |
+| 더 높은 곳을 향해! - 파트 2 [PVP ZONE] | To Great Heights! - Part 2 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 | [[Arena]] |
+| 더 높은 곳을 향해! - 파트 3 [PVP ZONE] | To Great Heights! - Part 3 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 | [[Arena]] |
+| 더 높은 곳을 향해! - 파트 4 [PVP ZONE] | To Great Heights! - Part 4 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 | [[Arena]] |
+| 더 높은 곳을 향해! - 파트 5 [PVP ZONE] | To Great Heights! - Part 5 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 | [[Arena]] |
+| 더 높은 곳을 향해! - 파트 6 [PVP ZONE] | To Great Heights! - Part 6 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 | [[Arena]] |
+| Against the Conscience - Part 2 [PVP ZONE] | Against the Conscience - Part 2 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 | [[Arena]] |
+| Arena Business [PVP ZONE] | Arena Business [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 | [[Arena]] |
+| Hold the Lead [PVP ZONE] | Hold the Lead [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 | [[Arena]] |
+| Professional Fitness - Part 1 [PVP ZONE] | Professional Fitness - Part 1 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 | [[Arena]] |
+| Professional Fitness - Part 2 [PVP ZONE] | Professional Fitness - Part 2 [PVP ZONE] | 레프 | 아레나(맵 아님) | 아무지역 | [[Arena]] |
