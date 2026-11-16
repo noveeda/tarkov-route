@@ -52,6 +52,7 @@ export function ProgressSettings({ graph, graphMissing, progress, onProfile, onS
   const counts = stateCounts(Object.keys(graph.tasks), graph, progress);
   const completed = new Set(progress.completedTaskIds);
   const accepted = new Set(progress.acceptedTaskIds);
+  const failed = new Set(progress.failedTaskIds);
   const q = search.trim().toLowerCase();
 
   useEffect(() => {
@@ -147,7 +148,7 @@ export function ProgressSettings({ graph, graphMissing, progress, onProfile, onS
             const tasks = group.tasks.filter((t) => {
               if (q && !t.name.toLowerCase().includes(q)) return false;
               // 진영을 입력했으면 반대 진영 퀘스트는 숨긴다(퀘스트 목록과 같다).
-              return !questState(t.id, graph, completed, accepted, profile).reasons.some((r) => r.kind === 'faction');
+              return !questState(t.id, graph, completed, accepted, profile, failed).reasons.some((r) => r.kind === 'faction');
             });
             if (tasks.length === 0) return null;
             const done = tasks.filter((t) => completed.has(t.id)).length;
@@ -158,7 +159,7 @@ export function ProgressSettings({ graph, graphMissing, progress, onProfile, onS
                 </summary>
                 <ul className="ps-tasks">
                   {tasks.map((t) => {
-                    const st = questState(t.id, graph, completed, accepted, profile).state;
+                    const st = questState(t.id, graph, completed, accepted, profile, failed).state;
                     return (
                       <li key={t.id} className={`ps-task is-${st}`}>
                         <span className="ps-task-name">

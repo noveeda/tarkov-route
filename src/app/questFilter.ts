@@ -12,7 +12,7 @@ export const STATE_LABEL: Record<QuestStateKind, string> = {
 export const DEFAULT_FILTER: QuestStateKind[] = ['active', 'available'];
 export const FILTER_KEY = 'tarkov-route.v1.questFilter';
 
-export type ProgressInput = { completedTaskIds: string[]; acceptedTaskIds: string[]; profile: Profile };
+export type ProgressInput = { completedTaskIds: string[]; acceptedTaskIds: string[]; failedTaskIds?: string[]; profile: Profile };
 // lockedReasons: 지금 조건으로 못 받는 이유. 잠김은 status.reasons와 같고, 진행 중이면 받은 표시를 빼고 다시 본 이유다
 // (잠긴 퀘스트를 받았다고 표시했거나 루트에 넣은 경우. 데이터가 틀렸을 수 있어 막지 않고 "잠김"만 남긴다).
 export type Row<Q> = { quest: Q; status: QuestState; lockedReasons: LockReason[] };
@@ -24,13 +24,20 @@ function hiddenByFaction(s: QuestState): boolean {
   return s.reasons.some((r) => r.kind === 'faction');
 }
 
-function evaluate(taskId: string, g: TaskGraph, p: ProgressInput, completed: Set<string>, accepted: Set<string>): Row<string> {
-  const status = questState(taskId, g, completed, accepted, p.profile);
+function evaluate(
+  taskId: string,
+  g: TaskGraph,
+  p: ProgressInput,
+  completed: Set<string>,
+  accepted: Set<string>,
+  failed: Set<string>,
+): Row<string> {
+  const status = questState(taskId, g, completed, accepted, p.profile, failed);
   let lockedReasons = status.state === 'locked' ? status.reasons : [];
   if (status.state === 'active') {
     const others = new Set(accepted);
     others.delete(taskId);
-    lockedReasons = questState(taskId, g, completed, others, p.profile).reasons;
+    lockedReasons = questState(taskId, g, completed, others, p.profile, failed).reasons;
   }
   return { quest: taskId, status, lockedReasons };
 }
@@ -53,10 +60,11 @@ export function questRows<Q extends { id: string; name: string }>(
   const hits = q ? quests.filter((x) => x.name.toLowerCase().includes(q)) : quests;
   const completed = new Set(p.completedTaskIds);
   const accepted = new Set(p.acceptedTaskIds);
+  const failed = new Set(p.failedTaskIds);
   const counts = zero();
   const rows: Row<Q>[] = [];
   for (const quest of hits) {
-    const { status, lockedReasons } = evaluate(quest.id, g, p, completed, accepted);
+    const { status, lockedReasons } = evaluate(quest.id, g, p, completed, accepted, failed);
     if (hiddenByFaction(status)) continue;
     counts[status.state]++;
     if (filter.includes(status.state) || pinned.has(quest.id)) rows.push({ quest, status, lockedReasons });
@@ -69,9 +77,10 @@ export function questRows<Q extends { id: string; name: string }>(
 export function stateCounts(taskIds: string[], g: TaskGraph, p: ProgressInput): Counts {
   const completed = new Set(p.completedTaskIds);
   const accepted = new Set(p.acceptedTaskIds);
+  const failed = new Set(p.failedTaskIds);
   const counts = zero();
   for (const id of taskIds) {
-    const s = questState(id, g, completed, accepted, p.profile);
+    const s = questState(id, g, completed, accepted, p.profile, failed);
     if (!hiddenByFaction(s)) counts[s.state]++;
   }
   return counts;

@@ -9,6 +9,8 @@ export type AppState = {
   completedTaskIds: string[];
   // 진행 중: 인게임에서 받아 둔(수락한) 퀘스트. 사용자가 표시한다. 모든 맵 퀘스트 id가 들어 있을 수 있다.
   acceptedTaskIds: string[];
+  // 실패한 퀘스트(TarkovTracker에서 가져옴). 완료와 따로 둔다. 분기 판정(failedBy)과 함께 쓴다.
+  failedTaskIds: string[];
   // 사용자가 직접 입력한 레벨·진영·상인 우호도. 입력하지 않은 값은 없다.
   profile: Profile;
   route: QuestRoute | null;
@@ -32,6 +34,8 @@ export type Action =
   | { type: 'acceptTask'; taskId: string }
   | { type: 'unacceptTask'; taskId: string }
   | { type: 'setCompleted'; taskIds: string[]; completed: boolean }
+  // TarkovTracker 가져오기 결과(trackerSync의 applyMerge·applyFollow). 선택·루트는 건드리지 않는다.
+  | { type: 'applyProgress'; progress: Progress }
   | { type: 'endRaid' };
 
 // 선택·스폰·계산 기준은 맵별 키(tarkov-route.v1.<mapId>.state)에 둔다. 맵을 바꿔도 다른 맵의 루트가 섞이지 않는다.
@@ -52,6 +56,7 @@ const EMPTY: AppState = {
   doneObjectiveIds: [],
   completedTaskIds: [],
   acceptedTaskIds: [],
+  failedTaskIds: [],
   profile: {},
   route: null,
   pendingRequestId: null,
@@ -113,6 +118,10 @@ export function reducer(s: AppState, a: Action): AppState {
         completedTaskIds: addOnce(s.completedTaskIds, a.taskIds),
         acceptedTaskIds: s.acceptedTaskIds.filter((x) => !done.has(x)),
       };
+    }
+    case 'applyProgress': {
+      const { doneObjectiveIds, completedTaskIds, acceptedTaskIds, failedTaskIds, profile } = a.progress;
+      return { ...s, doneObjectiveIds, completedTaskIds, acceptedTaskIds, failedTaskIds, profile };
     }
     case 'setSearch':
       return { ...s, search: a.text };
@@ -184,7 +193,7 @@ export function nextStopIndex(s: AppState): number | null {
 }
 
 type Saved = Pick<AppState, 'selectedTaskIds' | 'spawnPoiId' | 'plannedTaskIds' | 'plannedDoneIds'>;
-type Progress = Pick<AppState, 'doneObjectiveIds' | 'completedTaskIds' | 'acceptedTaskIds' | 'profile'>;
+export type Progress = Pick<AppState, 'doneObjectiveIds' | 'completedTaskIds' | 'acceptedTaskIds' | 'failedTaskIds' | 'profile'>;
 
 // route는 저장하지 않는다. 복원한 뒤 스폰이 있으면 다시 계산한다.
 export function saveState(storage: Pick<Storage, 'setItem'> | null, mapId: string, s: AppState): void {
@@ -198,6 +207,7 @@ export function saveState(storage: Pick<Storage, 'setItem'> | null, mapId: strin
     doneObjectiveIds: s.doneObjectiveIds,
     completedTaskIds: s.completedTaskIds,
     acceptedTaskIds: s.acceptedTaskIds,
+    failedTaskIds: s.failedTaskIds,
     profile: s.profile,
   };
   try {
@@ -252,7 +262,7 @@ function parseProfile(v: unknown): Profile {
 }
 
 // 진행 기록. 진행 키 이전의 맵별 값(옛 형식)도 같은 모양이라 옮기기에서 같이 읽는다.
-// 진행 중·profile은 나중에 더한 값이라 없거나 틀리면 빈 값으로 읽는다(Review Focus 5).
+// 진행 중·실패·profile은 나중에 더한 값이라 없거나 틀리면 빈 값으로 읽는다(Review Focus 5).
 function parseProgress(raw: string): Progress | null {
   const v = parseObject(raw);
   if (!v || !isStringArray(v.doneObjectiveIds) || !isStringArray(v.completedTaskIds)) return null;
@@ -260,6 +270,7 @@ function parseProgress(raw: string): Progress | null {
     doneObjectiveIds: v.doneObjectiveIds,
     completedTaskIds: v.completedTaskIds,
     acceptedTaskIds: isStringArray(v.acceptedTaskIds) ? v.acceptedTaskIds : [],
+    failedTaskIds: isStringArray(v.failedTaskIds) ? v.failedTaskIds : [],
     profile: parseProfile(v.profile),
   };
 }
@@ -290,7 +301,7 @@ export function loadState(
   } catch {
     saved = null;
   }
-  const progress = readProgress(storage) ?? { doneObjectiveIds: [], completedTaskIds: [], acceptedTaskIds: [], profile: {} };
+  const progress = readProgress(storage) ?? { doneObjectiveIds: [], completedTaskIds: [], acceptedTaskIds: [], failedTaskIds: [], profile: {} };
   if (!saved) return { ...EMPTY, ...progress };
   const selectedTaskIds = saved.selectedTaskIds.filter((id) => validTaskIds.has(id));
   // 루트에 고른 퀘스트는 진행 중이다. 진행 중이 없던 옛 형식 사용자도 고른 퀘스트가 진행 중으로 보이게 합친다.
@@ -359,5 +370,48 @@ export function hasSavedRaid(storage: Pick<Storage, 'getItem'> | null, mapId: st
     return raw != null && (parseSaved(raw)?.spawnPoiId ?? null) !== null;
   } catch {
     return false;
+  }
+}
+
+// TarkovTracker 연동 설정. 토큰은 이 브라우저의 로컬 저장소에만 둔다(계정 단위, 맵과 상관없음).
+export const TRACKER_KEY = 'tarkov-route.v1.tarkovTracker';
+export type TrackerSettings = {
+  token: string;
+  // 사이트를 열 때 한 번 가져오기(기본 꺼짐).
+  autoImport: boolean;
+  // 완료 표시를 TarkovTracker에도 기록(기본 꺼짐).
+  writeEnabled: boolean;
+  // 마지막으로 적용한 응답의 ETag와 시각(ISO). 자동 가져오기는 ETag로 바뀐 것이 없으면 건너뛴다.
+  etag?: string;
+  lastImportedAt?: string;
+};
+export const EMPTY_TRACKER: TrackerSettings = { token: '', autoImport: false, writeEnabled: false };
+
+// 없거나 깨졌으면 기본값. 틀린 칸은 그 칸만 기본값으로 읽는다.
+export function loadTracker(storage: Pick<Storage, 'getItem'> | null): TrackerSettings {
+  try {
+    const raw = storage?.getItem(TRACKER_KEY);
+    const v = raw == null ? null : parseObject(raw);
+    if (!v) return EMPTY_TRACKER;
+    const out: TrackerSettings = {
+      token: typeof v.token === 'string' ? v.token : '',
+      autoImport: v.autoImport === true,
+      writeEnabled: v.writeEnabled === true,
+    };
+    if (typeof v.etag === 'string') out.etag = v.etag;
+    if (typeof v.lastImportedAt === 'string') out.lastImportedAt = v.lastImportedAt;
+    return out;
+  } catch {
+    return EMPTY_TRACKER;
+  }
+}
+
+export function saveTracker(storage: Pick<Storage, 'setItem' | 'removeItem'> | null, t: TrackerSettings): void {
+  try {
+    // 토큰을 지우고 다른 값도 기본이면 키를 남기지 않는다.
+    if (t.token === '' && !t.autoImport && !t.writeEnabled && !t.etag && !t.lastImportedAt) storage?.removeItem(TRACKER_KEY);
+    else storage?.setItem(TRACKER_KEY, JSON.stringify(t));
+  } catch {
+    // 저장하지 못해도 이번 화면에서는 그대로 쓰인다.
   }
 }

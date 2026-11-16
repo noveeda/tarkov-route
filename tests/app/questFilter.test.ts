@@ -95,6 +95,13 @@ test('stateCounts: 전체 맵 기준 개수(진영 숨김 제외)', () => {
   expect(stateCounts(Object.keys(g.tasks), g, progress)).toEqual({ active: 2, available: 1, locked: 1, completed: 1 });
 });
 
+test('실패 기록은 잠김으로 센다(목록·개수 모두)', () => {
+  const p = { ...progress, failedTaskIds: ['Open'] };
+  expect(stateCounts(Object.keys(g.tasks), g, p)).toEqual({ active: 2, available: 0, locked: 2, completed: 1 });
+  const r = questRows(quests, '', ['locked'], g, p);
+  expect(r.rows.find((x) => x.quest.id === 'Open')?.status.reasons).toEqual([{ kind: 'failed' }]);
+});
+
 test('reasonChips: 최대 3개, 나머지는 +n', () => {
   const r = [
     { kind: 'level', need: 5 },
@@ -138,7 +145,7 @@ describe('필터 기억', () => {
 
 describe('상태 바꾸기(리듀서)', () => {
   const base = (over: Partial<AppState> = {}): AppState => ({
-    selectedTaskIds: [], spawnPoiId: null, doneObjectiveIds: [], completedTaskIds: [], acceptedTaskIds: [], profile: {},
+    selectedTaskIds: [], spawnPoiId: null, doneObjectiveIds: [], completedTaskIds: [], acceptedTaskIds: [], failedTaskIds: [], profile: {},
     route: null, pendingRequestId: null, search: '', plannedTaskIds: null, plannedDoneIds: null, ...over,
   });
 

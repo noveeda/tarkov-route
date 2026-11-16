@@ -10,6 +10,7 @@ function state(over: Partial<AppState> = {}): AppState {
     doneObjectiveIds: [],
     completedTaskIds: [],
     acceptedTaskIds: [],
+    failedTaskIds: [],
     profile: {},
     route: null,
     pendingRequestId: null,

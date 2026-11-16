@@ -7,6 +7,10 @@ import {
   nextStopIndex,
   reducer,
   saveState,
+  loadTracker,
+  saveTracker,
+  EMPTY_TRACKER,
+  TRACKER_KEY,
   type AppState,
 } from '../../src/app/state';
 import type { QuestRoute } from '../../src/engine/questRoute';
@@ -24,6 +28,7 @@ function state(over: Partial<AppState> = {}): AppState {
     doneObjectiveIds: [],
     completedTaskIds: [],
     acceptedTaskIds: [],
+    failedTaskIds: [],
     profile: {},
     route: null,
     pendingRequestId: null,
@@ -295,6 +300,7 @@ describe('saveState / loadState', () => {
       doneObjectiveIds: ['o1'],
       completedTaskIds: ['t3'],
       acceptedTaskIds: [],
+      failedTaskIds: [],
       profile: {},
     });
   });
@@ -589,5 +595,46 @@ describe('진행 상황: profile·진행 중(acceptedTaskIds)', () => {
     const before = state({ completedTaskIds: ['t1'] });
     const s = reducer(before, { type: 'setProfile', profile: { level: 10 } });
     expect(s).toEqual({ ...before, profile: { level: 10 } });
+  });
+});
+
+describe('실패 퀘스트(failedTaskIds)', () => {
+  test('옛 형식(실패 없음)은 빈 목록으로 읽고, 저장 왕복', () => {
+    const storage = memStorage();
+    storage.data.set(PROGRESS_KEY, JSON.stringify({ doneObjectiveIds: [], completedTaskIds: ['t1'] }));
+    expect(load(storage).failedTaskIds).toEqual([]);
+    saveState(storage, 'shoreline', state({ completedTaskIds: ['t1'], failedTaskIds: ['t2'] }));
+    expect(load(storage).failedTaskIds).toEqual(['t2']);
+    storage.data.set(PROGRESS_KEY, JSON.stringify({ doneObjectiveIds: [], completedTaskIds: [], failedTaskIds: 'x' }));
+    expect(load(storage).failedTaskIds).toEqual([]);
+  });
+
+  test('applyProgress: 진행 기록만 바꾸고 선택·루트는 그대로', () => {
+    const s0 = { ...inRaid, pendingRequestId: null };
+    const progress = { doneObjectiveIds: ['o2'], completedTaskIds: ['t3'], acceptedTaskIds: [], failedTaskIds: ['t2'], profile: { level: 20 } };
+    const s = reducer(s0, { type: 'applyProgress', progress });
+    expect(s).toEqual({ ...s0, ...progress });
+    expect(s.route).toBe(s0.route);
+  });
+});
+
+describe('TarkovTracker 연동 설정', () => {
+  test('없거나 깨졌으면 기본값(모두 꺼짐), 틀린 칸만 기본값', () => {
+    expect(loadTracker(null)).toEqual(EMPTY_TRACKER);
+    const storage = memStorage();
+    expect(loadTracker(storage)).toEqual({ token: '', autoImport: false, writeEnabled: false });
+    storage.data.set(TRACKER_KEY, '{oops');
+    expect(loadTracker(storage)).toEqual(EMPTY_TRACKER);
+    storage.data.set(TRACKER_KEY, JSON.stringify({ token: 5, autoImport: 'yes', writeEnabled: true }));
+    expect(loadTracker(storage)).toEqual({ token: '', autoImport: false, writeEnabled: true });
+  });
+
+  test('저장 왕복, 모두 비우면 키를 지운다', () => {
+    const storage = memStorage();
+    const t = { token: 'PVE_x', autoImport: true, writeEnabled: false, etag: 'W/"1"', lastImportedAt: '2026-11-16T00:00:00.000Z' };
+    saveTracker(storage, t);
+    expect(loadTracker(storage)).toEqual(t);
+    saveTracker(storage, EMPTY_TRACKER);
+    expect(storage.data.has(TRACKER_KEY)).toBe(false);
   });
 });
