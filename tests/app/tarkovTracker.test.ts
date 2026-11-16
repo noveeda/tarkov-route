@@ -4,6 +4,7 @@ import {
   errorText,
   fetchProgress,
   maskToken,
+  modeLabel,
   tokenMode,
   writeTaskState,
   type CallOptions,
@@ -145,6 +146,11 @@ describe('도우미', () => {
     expect(tokenMode(' pve_abc')).toBe('pve');
     expect(tokenMode('SZN_abc')).toBe('unknown');
     expect(tokenMode('')).toBe('unknown');
+  });
+  test('modeLabel: PvE/PvP/모름', () => {
+    expect(modeLabel('PVE_x')).toBe('PvE');
+    expect(modeLabel('PVP_x')).toBe('PvP');
+    expect(modeLabel('abc')).toBe('모드 알 수 없음');
   });
   test('maskToken: 앞 4자만 보인다', () => {
     const m = maskToken(TOKEN);

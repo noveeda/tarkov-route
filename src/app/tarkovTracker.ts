@@ -29,7 +29,8 @@ export function apiBase(env: Env): string | null {
   return env.DEV ? '/tt-api' : null;
 }
 
-const defaultBase = (): string | null => apiBase(import.meta.env as unknown as Env);
+// 지금 이 사이트의 API 주소(빌드 사이트에서 설정값이 없으면 null).
+export const currentApiBase = (): string | null => apiBase(import.meta.env as unknown as Env);
 
 export function tokenMode(token: string): TrackerMode | 'unknown' {
   const t = token.trim().toUpperCase();
@@ -69,7 +70,7 @@ export function parseProgress(body: unknown): TrackerProgress | null {
 }
 
 async function call(path: string, token: string, init: RequestInit, opts: CallOptions): Promise<Response | TrackerError> {
-  const base = opts.base === undefined ? defaultBase() : opts.base;
+  const base = opts.base === undefined ? currentApiBase() : opts.base;
   if (base === null) return { kind: 'unavailable' };
   const f = opts.fetch ?? ((input: string, i?: RequestInit) => fetch(input, i));
   try {
@@ -142,4 +143,12 @@ export function maskToken(token: string): string {
   const t = token.trim();
   if (t === '') return '';
   return `${t.slice(0, 4)}${'•'.repeat(Math.min(12, Math.max(4, t.length - 4)))}`;
+}
+
+// 모드 표시(토큰 접두사). 우리 퀘스트 데이터는 PvP(regular) 기준이다.
+export function modeLabel(token: string): string {
+  const m = tokenMode(token);
+  if (m === 'pve') return 'PvE';
+  if (m === 'pvp') return 'PvP';
+  return '모드 알 수 없음';
 }
