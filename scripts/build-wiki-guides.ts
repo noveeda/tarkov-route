@@ -332,7 +332,7 @@ export function isCacheable(json: unknown): boolean {
 }
 
 // 캐시를 먼저 보고, 없으면(또는 --refresh) 초당 1회 이하로 받는다.
-function cachedApi(refresh: boolean): WikiApi {
+export function cachedApi(refresh: boolean): WikiApi {
   let last = 0;
   return async (params) => {
     const query = new URLSearchParams({ ...params, format: 'json', formatversion: '2' }).toString();

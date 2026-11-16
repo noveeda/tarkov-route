@@ -60,3 +60,16 @@ describe('모르는 맵이면 빌드를 멈춘다', () => {
     expect(() => buildQuestRegions(raw)).toThrow(/D.*missing-map/);
   });
 });
+
+test('위키 기준 수행 맵(questMaps)이 있는 퀘스트는 그 지역에만 넣는다(위키 아무 지역은 아무지역)', () => {
+  const r = buildQuestRegions(loadFixtureBundle(), new Map([['A', ['customs']], ['D', ['shoreline']], ['C', ['the-lab']], ['B', ['any']]]));
+  const of = (key: string) => r.regions.find((x) => x.key === key)!.tasks.map((t) => t.id);
+  expect(of('shoreline')).toEqual(['D', 'V', 'E']); // 최소 레벨, 다음 이름 순서
+  expect(of('customs')).toEqual(['V', 'A']);
+  expect(of('lab')).toEqual(['C']);
+  expect(of('any')).toEqual(['B']);
+  // questMaps가 없으면(null) 지금 그대로
+  expect(buildQuestRegions(loadFixtureBundle(), null).regions.map((x) => x.tasks.map((t) => t.id))).toEqual(
+    regions.regions.map((x) => x.tasks.map((t) => t.id)),
+  );
+});

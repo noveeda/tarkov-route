@@ -16,6 +16,7 @@
     "build:taskgraph": "tsx scripts/build-task-graph.ts",
     "build:matrix": "tsx scripts/build-distance-matrix.ts",
     "build:guides": "tsx scripts/build-wiki-guides.ts",
+    "build:locations": "tsx scripts/build-quest-locations.ts",
     "build:maps": "tsx scripts/build-maps.ts",
     "draft:walls": "tsx scripts/draft-resort-walls.ts",
     "build:walls": "npm run build:grid && npm run build:floors && npm run build:matrix",

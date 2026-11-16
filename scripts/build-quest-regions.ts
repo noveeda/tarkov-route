@@ -2,30 +2,15 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readBundle, translator, type RawBundle } from './build-quest-data.ts';
+import { ANY, loadQuestMaps, REGIONS, regionOfMapId, type QuestMaps } from './quest-maps.ts';
 
 // 모든 퀘스트(tasks.json)를 지역별로 나눈다. 원본은 build:quests가 data/raw/json에 받아 둔 것을 읽는다.
 // 퀘스트는 task.map의 지역과 목표들(objectives[].maps)의 모든 지역에 들어간다(여러 지역 가능).
 // task.map도 목표 맵도 하나도 없으면 아무지역이다.
+// questMaps(위키 기준 수행 맵, 설계 5.3-2)를 주면 그 퀘스트는 questMaps의 지역에만 들어간다(위키 "Any"는 아무지역).
 
-// 지역 순서와 이름은 사용자가 정했다(2026-11-11). 미궁·쇄빙선은 사용자 목록에 없어 터미널 뒤에 덧붙였다.
-// 키는 tarkov.dev map normalizedName. maps.json에 여기 없는 맵이 생기면 빌드가 멈춘다(새 맵을 알아채도록).
-export const REGIONS: { key: string; label: string; normalizedNames: string[] }[] = [
-  { key: 'ground-zero', label: '그라운드 제로', normalizedNames: ['ground-zero', 'ground-zero-21', 'ground-zero-tutorial'] },
-  { key: 'lab', label: '랩', normalizedNames: ['the-lab', 'the-lab-dark', 'infected-lab'] },
-  { key: 'customs', label: '커스텀', normalizedNames: ['customs'] },
-  { key: 'streets', label: '스오타', normalizedNames: ['streets-of-tarkov'] },
-  { key: 'interchange', label: '인터체인지', normalizedNames: ['interchange'] },
-  { key: 'reserve', label: '리저브', normalizedNames: ['reserve'] },
-  { key: 'factory', label: '팩토리', normalizedNames: ['factory', 'night-factory', 'infected-factory'] },
-  { key: 'woods', label: '우드', normalizedNames: ['woods'] },
-  { key: 'lighthouse', label: '등대', normalizedNames: ['lighthouse'] },
-  { key: 'shoreline', label: '쇼라', normalizedNames: ['shoreline'] },
-  { key: 'terminal', label: '터미널', normalizedNames: ['terminal'] },
-  { key: 'labyrinth', label: '미궁', normalizedNames: ['the-labyrinth'] },
-  { key: 'icebreaker', label: '쇄빙선', normalizedNames: ['icebreaker'] },
-  { key: 'any', label: '아무지역', normalizedNames: [] },
-];
-const ANY = 'any';
+// 지역 표(REGIONS)는 맵 id 변환과 함께 scripts/quest-maps.ts에 있다.
+export { REGIONS };
 
 export type RegionTask = { id: string; name: string; trader: string; minPlayerLevel: number };
 export type QuestRegions = {
@@ -33,7 +18,7 @@ export type QuestRegions = {
   regions: { key: string; label: string; normalizedNames: string[]; tasks: RegionTask[] }[];
 };
 
-export function buildQuestRegions(raw: RawBundle): QuestRegions {
+export function buildQuestRegions(raw: RawBundle, questMaps?: QuestMaps | null): QuestRegions {
   const regionByName = new Map(REGIONS.flatMap((r) => r.normalizedNames.map((n) => [n, r.key] as const)));
   const regionByMapId = new Map<string, string>();
   for (const map of Object.values(raw.maps.data.maps)) {
@@ -59,6 +44,11 @@ export function buildQuestRegions(raw: RawBundle): QuestRegions {
       }),
     );
     if (keys.size === 0) keys.add(ANY);
+    const wiki = questMaps?.get(t.id);
+    if (wiki) {
+      keys.clear();
+      for (const id of wiki) keys.add(regionOfMapId(id));
+    }
     const trader = raw.traders.data[t.trader];
     const task: RegionTask = {
       id: t.id,
@@ -82,7 +72,7 @@ const RAW_DIR = 'data/raw/json';
 const OUT_PATH = 'public/data/quest-regions.json';
 
 function main(): void {
-  const data = buildQuestRegions(readBundle(RAW_DIR));
+  const data = buildQuestRegions(readBundle(RAW_DIR), loadQuestMaps());
   mkdirSync(dirname(OUT_PATH), { recursive: true });
   writeFileSync(OUT_PATH, `${JSON.stringify(data)}\n`);
   const total = new Set(data.regions.flatMap((r) => r.tasks.map((t) => t.id))).size;

@@ -1,5 +1,5 @@
 // tests/scripts/build-quest-data.test.ts
-import { areaEntryPoints, buildMapData, clusterPoints, curatedTableMismatches, isAreaOutline, readBundle } from '../../scripts/build-quest-data';
+import { areaEntryPoints, buildMapData, clusterPoints, curatedTableMismatches, isAreaOutline, NO_LOCATION_NOTE, readBundle } from '../../scripts/build-quest-data';
 import type { Objective, Poi } from '../../src/data/types';
 import { gameToSvg } from '../../src/engine/coords';
 import { SHORELINE, SHORELINE_ROUTE_MAP } from '../../src/maps/shoreline';
@@ -382,5 +382,132 @@ describe('noWalkAreas', () => {
     const a1 = edge.quests.flatMap((q) => q.objectives).find((o) => o.id === 'oA1')!;
     expect(a1.noWalk).toBeUndefined();
     expect(a1.candidates).toHaveLength(1);
+  });
+});
+
+// 위키 기준 수행 맵(설계 5.3-2). questMaps: 퀘스트 id → 위키 맵 id. 없는 퀘스트는 tarkov.dev 그대로.
+describe('위키 기준 수행 맵(questMaps)', () => {
+  const build = (entries: Array<[string, string[]]>) => buildMapData(loadFixtureBundle(), { questMaps: new Map(entries) });
+  const quest = (d: ReturnType<typeof build>, id: string) => d.quests.find((q) => q.id === id);
+
+  test('questMaps가 없거나 비면 tarkov.dev 기준과 같다', () => {
+    const { builtAt: _a, ...plain } = buildMapData(loadFixtureBundle());
+    const { builtAt: _b, ...empty } = build([]);
+    const { builtAt: _c, ...nul } = buildMapData(loadFixtureBundle(), { questMaps: null });
+    expect(empty).toEqual(plain);
+    expect(nul).toEqual(plain);
+  });
+
+  test('위키 맵에 이 맵이 없으면 빼고(좌표도 루트 후보가 아님), 있으면 tarkov.dev에 없어도 넣는다', () => {
+    const d = build([['A', ['customs']], ['D', ['shoreline']]]);
+    expect(d.quests.map((q) => q.id).sort()).toEqual(['B', 'C', 'D', 'E']);
+    expect(d.pois.some((p) => p.label.startsWith('퀘스트 A'))).toBe(false);
+    // D는 목표에 맵이 없다: 어느 맵에서나 하는 목표로 남는다
+    expect(quest(d, 'D')!.objectives.map((o) => [o.id, o.kind])).toEqual([['oD0', 'offRaid'], ['oD1', 'onTheWay']]);
+  });
+
+  test('tarkov.dev가 위키 맵 아닌 곳에만 둔 목표는 이 맵의 위치 정보 없음 목표(루트 후보 아님)', () => {
+    const d = build([['C', ['shoreline']]]);
+    const c = quest(d, 'C')!;
+    const oC2 = c.objectives.find((o) => o.id === 'oC2')!;
+    expect(oC2).toMatchObject({ kind: 'route', candidates: [], noWalk: NO_LOCATION_NOTE });
+    expect(NO_LOCATION_NOTE).toBe('위치 정보 없음(위키 참고)');
+    expect(c.otherMapObjectives).toBe(0);
+    // 이 맵 좌표가 있는 목표는 그대로
+    expect(c.objectives.find((o) => o.id === 'oC1')!.candidates.length).toBeGreaterThan(0);
+  });
+
+  test('다른 위키 맵에 있는 목표는 지금처럼 다른 맵 목표로 센다', () => {
+    const c = quest(build([['C', ['customs', 'shoreline']]]), 'C')!;
+    expect(c.objectives.map((o) => o.id)).toEqual(['oC1']);
+    expect(c.otherMapObjectives).toBe(1);
+  });
+
+  test('옮긴 목표라도 tarkov.dev 좌표가 아예 없으면 위치 정보 없음이 아니라 지금처럼 가는 길에·레이드 밖', () => {
+    const raw = loadFixtureBundle();
+    const oC2 = raw.tasks.data.tasks.C.objectives.find((o) => o.id === 'oC2')!;
+    delete oC2.zones;
+    const c = buildMapData(raw, { questMaps: new Map([['C', ['shoreline']]]) }).quests.find((q) => q.id === 'C')!;
+    const o = c.objectives.find((x) => x.id === 'oC2')!;
+    expect(o).toMatchObject({ kind: 'offRaid', candidates: [] });
+    expect(o.noWalk).toBeUndefined();
+  });
+
+  test('이 맵의 변형 맵(밤 공장 등)에 있는 목표는 옮기지 않고 다른 맵 목표로 센다', () => {
+    const raw = loadFixtureBundle();
+    raw.maps.data.maps['56f40101d2720b2a4d8b45d6'].normalizedName = 'shoreline'; // 커스텀 맵을 쇼어라인 변형처럼
+    const c = buildMapData(raw, { questMaps: new Map([['C', ['shoreline']]]) }).quests.find((q) => q.id === 'C')!;
+    expect(c.objectives.map((o) => o.id)).toEqual(['oC1']);
+    expect(c.otherMapObjectives).toBe(1);
+  });
+
+  test('위키 아무 지역 퀘스트의 다른 맵 목표는 옮기지 않는다', () => {
+    const c = quest(build([['C', ['any']]]), 'C')!;
+    expect(c.objectives.map((o) => o.id)).toEqual(['oC1']);
+    expect(c.objectives.some((o) => o.noWalk)).toBe(false);
+  });
+
+  test('위키 맵인데 목표가 모두 다른 위키 맵에 있으면 목록에는 넣고 이 맵 목표는 0개', () => {
+    const raw = loadFixtureBundle();
+    const a = raw.tasks.data.tasks.A;
+    a.map = null;
+    a.objectives[0].maps = ['56f40101d2720b2a4d8b45d6']; // 커스텀
+    const q = buildMapData(raw, { questMaps: new Map([['A', ['customs', 'shoreline']]]) }).quests.find((x) => x.id === 'A')!;
+    expect(q.objectives).toEqual([]);
+    expect(q.otherMapObjectives).toBe(1);
+  });
+
+  test('위키가 아무 지역이면 맵 목록과 목표는 tarkov.dev 그대로', () => {
+    const d = build([['E', ['any']], ['D', ['any']]]);
+    expect(d.quests.map((q) => q.id).sort()).toEqual(['A', 'B', 'C', 'E']);
+    expect(quest(d, 'E')).toEqual(quest(buildMapData(loadFixtureBundle()), 'E'));
+  });
+});
+
+// 손 표(src/maps/quest-overrides.ts): 사람이 준 목표 위치가 위키 기준 규칙·tarkov.dev 좌표보다 먼저 적용된다.
+describe('목표 위치 손 표(overrides)', () => {
+  const questMaps = new Map([['C', ['shoreline']]]);
+  const base = { questId: 'C', objectiveId: 'oC2', map: 'shoreline', source: '시험' } as const;
+  const build = (overrides: Parameters<typeof buildMapData>[1] extends infer O ? NonNullable<O extends { overrides?: infer V } ? V : never> : never) =>
+    buildMapData(loadFixtureBundle(), { questMaps, overrides });
+  const oC2 = (d: ReturnType<typeof build>) => d.quests.find((q) => q.id === 'C')!.objectives.find((o) => o.id === 'oC2')!;
+
+  test('손 표가 없으면 지금처럼 위치 정보 없음', () => {
+    expect(oC2(build([]))).toMatchObject({ kind: 'route', candidates: [], noWalk: NO_LOCATION_NOTE });
+  });
+
+  test('트랜짓 참조: 그 트랜짓 위치·지정한 층이 루트 후보 하나가 된다', () => {
+    const d = build([{ ...base, position: { kind: 'transit', id: '43' }, floor: '지하' }]);
+    const o = oC2(d);
+    expect(o).toMatchObject({ kind: 'route' });
+    expect(o.noWalk).toBeUndefined();
+    expect(o.approximate).toBeUndefined();
+    expect(o.candidates).toHaveLength(1);
+    const { sx, sy } = gameToSvg(SHORELINE_ROUTE_MAP.config, -195.13, -82.93);
+    expect(d.pois[o.candidates[0]]).toMatchObject({ kind: 'objective', floor: '지하', sx: Math.round(sx * 100) / 100, sy: Math.round(sy * 100) / 100 });
+  });
+
+  test('라벨 참조 + 근사: 라벨 위치에 두고 approximate가 붙는다', () => {
+    const d = build([{ ...base, position: { kind: 'label', text: '리조트' }, floor: '지상', approximate: true }]);
+    const o = oC2(d);
+    const { sx, sy } = gameToSvg(SHORELINE_ROUTE_MAP.config, -258.2, -71.2);
+    expect(o).toMatchObject({ kind: 'route', approximate: true });
+    expect(d.pois[o.candidates[0]]).toMatchObject({ sx: Math.round(sx * 100) / 100, sy: Math.round(sy * 100) / 100, floor: '지상' });
+  });
+
+  test('게임 좌표 참조, 다른 맵용 손 표와 없는 트랜짓·라벨', () => {
+    const o = oC2(build([{ ...base, position: { kind: 'game', x: -200, y: 0, z: -80 } }]));
+    expect(o.candidates).toHaveLength(1);
+    expect(oC2(build([{ ...base, map: 'reserve', position: { kind: 'game', x: 0, y: 0, z: 0 } }])).noWalk).toBe(NO_LOCATION_NOTE);
+    expect(() => build([{ ...base, position: { kind: 'transit', id: 'nope' } }])).toThrow(/트랜짓/);
+    expect(() => build([{ ...base, position: { kind: 'label', text: 'nope' } }])).toThrow(/라벨/);
+  });
+
+  test('위키 기준 맵이 없어도 그 퀘스트가 이 맵에 있으면 손 표 목표를 쓴다(tarkov.dev 목표 + 손 표)', () => {
+    const d = buildMapData(loadFixtureBundle(), {
+      overrides: [{ questId: 'A', objectiveId: 'oA1', map: 'shoreline', position: { kind: 'game', x: 1, y: 0, z: 2 }, source: '시험' }],
+    });
+    const a = d.quests.find((q) => q.id === 'A')!;
+    expect(a.objectives.filter((o) => o.id === 'oA1')[0]?.candidates).toHaveLength(1);
   });
 });

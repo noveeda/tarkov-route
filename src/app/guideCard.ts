@@ -7,6 +7,7 @@ import { carryText, floorText, type DataIndex } from './view.ts';
 export type CardContent = {
   title: string; missionKo: string; floor: string; stopNo: number | null; images: GuideImage[]; exact: boolean; text: string;
   pageUrl: string | null;
+  approximate?: boolean; // 손 표로 근처에 둔 위치(정확한 지점을 모름)
   noWalk?: string; // 걸어서 못 가는 곳의 미션이면 그 사유(루트에서 빠짐)
   carry: string | null; // "<아이템> 소지 필요"(등대 섬 미션). 소지품이 없으면 null
 };
@@ -38,6 +39,7 @@ export function cardContent(
     text: guide?.text ?? '',
     pageUrl: guide?.pageUrl ? guide.pageUrl : null,
     ...(o?.noWalk && { noWalk: o.noWalk }),
+    ...(o?.approximate && { approximate: true }),
     carry: carryText(o),
   };
 }

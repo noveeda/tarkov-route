@@ -146,6 +146,7 @@ function QuestList(props: Props) {
                                 {o.description}
                                 {o.optional && <span className="tag"> 선택</span>}
                                 {o.noWalk && <span className="nowalk">{o.noWalk}</span>}
+                                {o.approximate && <span className="tag"> 근사 위치</span>}
                               </span>
                             </button>
                           </li>
