@@ -423,6 +423,40 @@ describe('위키 기준 수행 맵(questMaps)', () => {
     expect(c.otherMapObjectives).toBe(1);
   });
 
+  test('옮긴 목표라도 tarkov.dev 좌표가 아예 없으면 위치 정보 없음이 아니라 지금처럼 가는 길에·레이드 밖', () => {
+    const raw = loadFixtureBundle();
+    const oC2 = raw.tasks.data.tasks.C.objectives.find((o) => o.id === 'oC2')!;
+    delete oC2.zones;
+    const c = buildMapData(raw, { questMaps: new Map([['C', ['shoreline']]]) }).quests.find((q) => q.id === 'C')!;
+    const o = c.objectives.find((x) => x.id === 'oC2')!;
+    expect(o).toMatchObject({ kind: 'offRaid', candidates: [] });
+    expect(o.noWalk).toBeUndefined();
+  });
+
+  test('이 맵의 변형 맵(밤 공장 등)에 있는 목표는 옮기지 않고 다른 맵 목표로 센다', () => {
+    const raw = loadFixtureBundle();
+    raw.maps.data.maps['56f40101d2720b2a4d8b45d6'].normalizedName = 'shoreline'; // 커스텀 맵을 쇼어라인 변형처럼
+    const c = buildMapData(raw, { questMaps: new Map([['C', ['shoreline']]]) }).quests.find((q) => q.id === 'C')!;
+    expect(c.objectives.map((o) => o.id)).toEqual(['oC1']);
+    expect(c.otherMapObjectives).toBe(1);
+  });
+
+  test('위키 아무 지역 퀘스트의 다른 맵 목표는 옮기지 않는다', () => {
+    const c = quest(build([['C', ['any']]]), 'C')!;
+    expect(c.objectives.map((o) => o.id)).toEqual(['oC1']);
+    expect(c.objectives.some((o) => o.noWalk)).toBe(false);
+  });
+
+  test('위키 맵인데 목표가 모두 다른 위키 맵에 있으면 목록에는 넣고 이 맵 목표는 0개', () => {
+    const raw = loadFixtureBundle();
+    const a = raw.tasks.data.tasks.A;
+    a.map = null;
+    a.objectives[0].maps = ['56f40101d2720b2a4d8b45d6']; // 커스텀
+    const q = buildMapData(raw, { questMaps: new Map([['A', ['customs', 'shoreline']]]) }).quests.find((x) => x.id === 'A')!;
+    expect(q.objectives).toEqual([]);
+    expect(q.otherMapObjectives).toBe(1);
+  });
+
   test('위키가 아무 지역이면 맵 목록과 목표는 tarkov.dev 그대로', () => {
     const d = build([['E', ['any']], ['D', ['any']]]);
     expect(d.quests.map((q) => q.id).sort()).toEqual(['A', 'B', 'C', 'E']);

@@ -62,5 +62,15 @@ export function loadQuestMaps(path = QUEST_LOCATIONS_PATH, warn: (msg: string) =
     warn(`${path}에 questMaps가 없음: 퀘스트 수행 맵을 tarkov.dev로 정합니다(npm run build:locations로 다시 만드세요).`);
     return null;
   }
-  return wikiQuestMaps(quests);
+  // 지역 표에 없는 맵 id(옛 파일 등)는 경고하고 뺀다. 맵이 하나도 안 남는 퀘스트는 tarkov.dev로 정한다.
+  const known = new Set(REGIONS.map((r) => mapIdOfRegion(r.key)));
+  const out: QuestMaps = new Map();
+  const unknown = new Set<string>();
+  for (const [id, maps] of wikiQuestMaps(quests)) {
+    for (const m of maps) if (!known.has(m)) unknown.add(m);
+    const ok = maps.filter((m) => known.has(m));
+    if (ok.length > 0) out.set(id, ok);
+  }
+  if (unknown.size > 0) warn(`${path}에 지역 표에 없는 맵 id: ${[...unknown].join(', ')} (빼고 씁니다. npm run build:locations로 다시 만드세요).`);
+  return out;
 }

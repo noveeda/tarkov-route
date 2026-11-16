@@ -159,6 +159,8 @@ const TEXT_ALIAS_RE = new RegExp(
   `(?<![\\w-])(${Object.keys(TEXT_ALIASES).sort((a, b) => b.length - a.length).map(escapeRe).join('|')})(?![\\w-])`, 'g',
 );
 
+const NEGATION_RE = /\b(excluding|except|other than|not (?:on|in|at)|besides|apart from|outside of)\b/i;
+
 // 위키텍스트에서 Objectives 절의 원문. 같거나 높은 단계 제목이 나오면 끝. 절이 없으면 null.
 export function objectivesSection(wikitext: string): string | null {
   const lines = wikitext.split('\n');
@@ -198,6 +200,10 @@ export function parseObjectiveMaps(wikitext: string): TextMaps {
     .replace(/<[^>]*>/g, ' ');
   const maps: string[] = [];
   for (const m of t.matchAll(TEXT_ALIAS_RE)) {
+    // 부정 문맥("excluding Factory", "except Customs", "not on Woods")의 맵은 빼는 맵이므로 넣지 않는다.
+    // 같은 문장 조각(마침표·세미콜론·줄바꿈·괄호 뒤부터) 안에서 맵 앞에 부정어가 있으면 부정 문맥으로 본다.
+    const before = t.slice(Math.max(0, m.index - 60), m.index).split(/[.;\n(]/).pop() ?? '';
+    if (NEGATION_RE.test(before)) continue;
     const id = TEXT_ALIASES[m[1]];
     if (!maps.includes(id)) maps.push(id);
   }

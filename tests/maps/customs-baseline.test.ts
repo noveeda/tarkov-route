@@ -46,11 +46,12 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_JSON}/maps.json`))('�
     expect(sha(JSON.stringify(data))).toBe('c0e46986fb70d5b5');
   }, 60_000);
 
-  // 위키 기준 수행 맵(설계 5.3-2)을 쓴 앱 생성물. quest-locations.json(build:locations)이 없으면 건너뛴다.
-  // c0e46986fb70d5b5 → 75b0a92d6a2dc895: 위키 기준 적용(2026-11-16). 퀘스트 81 → 74, 루트 후보에서 빠진 목표 1(Hot Wheels, 위키 리저브).
+  // 위키 기준 수행 맵(설계 5.3-2)을 쓴 앱 생성물. 이 시험은 지금 체크아웃의 public/data/quest-locations.json(git 무시, build:locations가 위키에서 만든 파일)을 읽는다:
+  // 파일이 없으면 건너뛰고, build:locations를 다시 돌려 위키 값이 바뀌면 코드가 그대로여도 해시가 바뀐다(그때는 문서 "앱 반영 영향"을 확인하고 고친다).
+  // c0e46986fb70d5b5 → 2541a81fe076edc0: 위키 기준 적용(2026-11-16). 퀘스트 81 → 76, 루트 후보에서 빠진 목표 1(Hot Wheels, 위키 리저브).
   // 이유별 목록은 docs/superpowers/specs/2026-11-16-quest-locations.md "앱 반영 영향".
   test.skipIf(!existsSync(QUEST_LOCATIONS_PATH))('위키 기준 quests.json이 builtAt만 빼고 기준과 같다', () => {
     const { builtAt: _builtAt, ...data } = buildMapData(readBundle(RAW_JSON), { map: route, questMaps: loadQuestMaps() });
-    expect(sha(JSON.stringify(data))).toBe('75b0a92d6a2dc895');
+    expect(sha(JSON.stringify(data))).toBe('2541a81fe076edc0');
   }, 60_000);
 });

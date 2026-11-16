@@ -37,3 +37,13 @@ test('파일이 없거나 questMaps가 없는 옛 형식이면 경고하고 null
   expect(warns).toHaveLength(2);
   expect(warns[0]).toMatch(/없음.*tarkov\.dev/);
 });
+
+test('지역 표에 없는 맵 id는 경고하고 빼며, 맵이 안 남은 퀘스트는 tarkov.dev로 둔다', () => {
+  const warns: string[] = [];
+  const p = file('unknown.json', { quests: [
+    { id: 'A', questMaps: ['customs', 'atlantis'], questMapsSource: 'wiki' },
+    { id: 'B', questMaps: ['atlantis'], questMapsSource: 'wiki' },
+  ] });
+  expect(loadQuestMaps(p, (m) => warns.push(m))).toEqual(new Map([['A', ['customs']]]));
+  expect(warns).toEqual([expect.stringContaining('atlantis')]);
+});

@@ -88,6 +88,17 @@ test('본문 목표에서 맵 찾기: 링크·평문, 별칭, 여러 맵', () =>
   expect(parseObjectiveMaps(page('* Hand over the [[Military checkpoint key|Customs military checkpoint key]]'))).toEqual({ state: 'not-found' });
 });
 
+test('본문 목표: 부정 문맥(excluding·except·not on)의 맵은 빼는 맵이므로 넣지 않는다', () => {
+  const obj = (o: string) => `==Objectives==
+${o}
+==Rewards==
+`;
+  expect(parseObjectiveMaps(obj('* Survive and extract (Excluding [[Factory]])'))).toEqual({ state: 'not-found' });
+  expect(parseObjectiveMaps(obj('* Eliminate PMCs on any location excluding Factory'))).toEqual({ state: 'not-found' });
+  expect(parseObjectiveMaps(obj('* Kill Scavs on [[Woods]], except [[Customs]]'))).toEqual({ state: 'ok', maps: ['woods'] });
+  expect(parseObjectiveMaps(obj('* Find it on Shoreline but not on Reserve\n* Then visit Customs'))).toEqual({ state: 'ok', maps: ['customs', 'shoreline'] });
+});
+
 test('본문 목표: 장소 이름만 있으면 맵으로 추정하지 않고, 절이 없으면 구분한다', () => {
   expect(parseObjectiveMaps('==Objectives==\n* Locate the [[Sawmill]]\n* Find the [[Factory exit key]]\n')).toEqual({ state: 'not-found' });
   expect(parseObjectiveMaps('==Guide==\nWoods\n')).toEqual({ state: 'no-section' });
@@ -186,6 +197,18 @@ test('묶음 받기: 정규화·넘겨주기 제목을 요청 제목에 되돌�
   const failed = await fetchBatch(async () => { throw new Error('HTTP 429'); }, ['x', 'y'], (m) => warns.push(m));
   expect([...failed.values()]).toEqual([{ state: 'failed' }, { state: 'failed' }]);
   expect(warns).toHaveLength(1);
+});
+
+test('퀘스트 기록: 원본 진영(factionName)으로 진영별 위키 맵을 판정한다', () => {
+  const raw = readBundle('tests/fixtures/tarkovdev');
+  const t = Object.values(raw.tasks.data.tasks)[0];
+  t.factionName = 'USEC';
+  const title = decodeURIComponent(t.wikiLink.split('/').pop()!).replace(/_/g, ' ');
+  const pages = new Map<string, WikiPage>([[title, { state: 'ok', wikitext: `${box('BEAR: [[Reserve]]<br/>USEC: [[Lighthouse]]')}
+==Objectives==
+* Go to Reserve or Lighthouse
+` }]]);
+  expect(buildQuestLocations(raw, pages)[0]).toMatchObject({ faction: 'USEC', wikiMaps: ['lighthouse'], questMaps: ['lighthouse'] });
 });
 
 test('앱 반영 영향: tarkov.dev 기준과 위키 기준의 맵별 퀘스트 차이를 센다', () => {
