@@ -26,6 +26,7 @@ import {
   wheelFloor,
   type FloorChoice,
 } from './floorView.ts';
+import { AUTO_CARD_KEY, checkpointKey, decideAutoCard, parseAutoCard, type AutoCardMemo } from './autoCard.ts';
 import { GuideCard } from './GuideCard.tsx';
 import { cardContent, cardPlacement } from './guideCard.ts';
 import { keepFitted } from './mapFit.ts';
@@ -142,7 +143,7 @@ const TRANSIT_HTML =
 const LEGEND: Array<{ cls: string; label: string; text?: string }> = [
   { cls: 'pin-spawn', label: '스폰' },
   { cls: 'pin-candidate', label: '미션' },
-  { cls: 'pin-stop', label: '정류장', text: '1' },
+  { cls: 'pin-stop', label: '체크포인트', text: '1' },
   { cls: 'pin-exit', label: '탈출구' },
   { cls: 'pin-transit', label: '맵 이동' },
 ];
@@ -207,6 +208,14 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
       return true;
     }
   });
+  const [autoCard, setAutoCard] = useState(() => {
+    try {
+      return parseAutoCard(storage()?.getItem(AUTO_CARD_KEY) ?? null);
+    } catch {
+      return true;
+    }
+  });
+  const autoMemo = useRef<AutoCardMemo>({ seen: null, handled: null });
   const [floorChoice, setFloorChoice] = useState<FloorChoice>({ manual: null, key: null });
   // 줌 0 미만이면 랜드마크 마커를 합친다.
   const [merging, setMerging] = useState(false);
@@ -356,6 +365,29 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
     const c = cardStateRef.current;
     if (c && !keepCard(c, visibleMissions)) cardActions.current.close();
   }, [visibleMissions]);
+  // 현재 체크포인트(다음 미션)가 바뀌면 그 미션의 카드를 고정해서 연다. 지도는 움직이지 않는다.
+  // 닫은 체크포인트는 다시 열지 않고, 가이드가 없는 미션은 열지 않는다(규칙은 autoCard.ts).
+  useEffect(() => {
+    const stop = route && nextIdx !== null ? route.stops[nextIdx] : undefined;
+    const c = stop ? cardContent(stop.objectiveId, guides, index, route, stop.poiId) : null;
+    const r = decideAutoCard(autoMemo.current, {
+      key: checkpointKey(route, nextIdx),
+      enabled: autoCard,
+      hasGuide: c !== null && (c.images.length > 0 || c.pageUrl !== null),
+      pinned: cardStateRef.current?.pinned ?? false,
+    });
+    autoMemo.current = r.memo;
+    if (r.open && stop) cardActions.current.pin(stop.objectiveId, stop.poiId);
+  }, [route, nextIdx, guides, index, autoCard]);
+  const toggleAutoCard = () => {
+    const next = !autoCard;
+    setAutoCard(next);
+    try {
+      storage()?.setItem(AUTO_CARD_KEY, String(next));
+    } catch {
+      // 저장하지 못해도 이번 화면에서는 동작한다.
+    }
+  };
   const toggleFloorAuto = () => {
     const next = !floorAuto;
     // 자동을 끄면 지금 보이는 층에 머문다.
@@ -563,6 +595,14 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
             모든 탈출구
           </button>
         )}
+        <button
+          type="button"
+          aria-pressed={autoCard}
+          title="체크포인트가 바뀔 때마다 그 미션의 수행 방법 카드를 자동으로 엽니다"
+          onClick={toggleAutoCard}
+        >
+          카드 자동 열기
+        </button>
         <button type="button" disabled={spawnPoiId === null} onClick={onResetSpawn}>
           스폰 다시 선택
         </button>
@@ -636,5 +676,5 @@ function barText(state: AppState, error: string | null): string {
   if (error) return `계산 실패: ${error}`;
   if (state.spawnPoiId === null) return '스폰한 위치를 클릭하세요';
   if (!state.route) return '루트 계산 중';
-  return `정류장 ${state.route.stops.length} · 총 ${Math.round(state.route.totalMeters)} m`;
+  return `체크포인트 ${state.route.stops.length} · 총 ${Math.round(state.route.totalMeters)} m`;
 }

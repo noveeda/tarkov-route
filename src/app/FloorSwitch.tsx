@@ -12,7 +12,7 @@ export function FloorSwitch({ floor, auto, onPick, onToggleAuto }: Props) {
         type="button"
         className="floor-auto"
         aria-pressed={auto}
-        title="루트의 다음 정류장 층을 따라갑니다"
+        title="루트의 다음 체크포인트 층을 따라갑니다"
         onClick={onToggleAuto}
       >
         자동

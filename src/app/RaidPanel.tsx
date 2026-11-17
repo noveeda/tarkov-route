@@ -58,7 +58,7 @@ type NextProps = Pick<Props, 'index' | 'state' | 'nextIdx' | 'onToggleDone' | 'o
 export function NextBlock({ index, state, nextIdx, onToggleDone, onSkip }: NextProps) {
   const route = state.route!;
   const meters = nextLegMeters(route, nextIdx);
-  const distance = meters === null ? null : `다음 정류장까지 ${Math.round(meters)} m`;
+  const distance = meters === null ? null : `다음 체크포인트까지 ${Math.round(meters)} m`;
   const exit = route.exitPoiId !== null ? index.pois.get(route.exitPoiId) : undefined;
   // 퀘스트가 지정해서 고른 조건부 탈출구라면 그 조건을, 조건 없는 탈출구에 안내 문구가 있으면 그 문구를 알려 준다.
   const exitNote = exitNoteText(exit);
