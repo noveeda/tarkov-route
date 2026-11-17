@@ -2,6 +2,7 @@ import type { Compare, MapData, Objective, ObjectiveKind, Poi, Quest, Transit } 
 import type { Kit, KitGroup, QuestRoute, RouteStop } from '../engine/questRoute.ts';
 import type { FloorsMeta } from '../engine/layered.ts';
 import type { PlanRequest } from '../engine/questWorkerCore.ts';
+import type { Checkpoint } from './checkpoints.ts';
 import { stairInfos, type EntranceInfo, type StairInfo } from './floorView.ts';
 import type { AppState } from './state.ts';
 
@@ -132,8 +133,9 @@ export function nextLegMeters(route: QuestRoute, nextIdx: number | null): number
   return k === null ? null : polylineMeters(route.legs[k]);
 }
 
-// 지도 위 정류장 마커. 같은 자리(1m 단위로 반올림)의 정류장은 마커 하나로 합치고 번호를 이어 쓴다("3·4").
+// 지도 위 체크포인트 마커. 같은 자리(1m 단위로 반올림)의 체크포인트는 마커 하나로 합치고 번호를 이어 쓴다("3·4").
 // 서로 다른 Poi가 같은 좌표에 있는 경우가 있어서(같은 보트에 두 아이템 숨기기 등) id가 아니라 좌표로 묶는다.
+// checkpoints: 같은 자리 정류장을 묶은 체크포인트(없으면 정류장 하나가 체크포인트 하나). indices와 label은 체크포인트 번호 기준이다.
 export type StopMarker = { poiId: number; indices: number[]; label: string; state: 'done' | 'next' | 'todo' | 'skipped' };
 
 export function stopMarkers(
@@ -142,27 +144,30 @@ export function stopMarkers(
   doneObjectiveIds: string[],
   pois: Map<number, Pick<Poi, 'sx' | 'sy'>>,
   skippedObjectiveIds: string[] = [],
+  checkpoints: Checkpoint[] = stops.map((_, i) => ({ stops: [i] })),
 ): StopMarker[] {
   const done = new Set(doneObjectiveIds);
   const skipped = new Set(skippedObjectiveIds);
   const groups = new Map<string, number[]>();
-  stops.forEach((s, i) => {
-    const p = pois.get(s.poiId);
-    const key = p ? `${Math.round(p.sx)},${Math.round(p.sy)}` : `#${s.poiId}`;
+  checkpoints.forEach((cp, c) => {
+    const poiId = stops[cp.stops[0]].poiId;
+    const p = pois.get(poiId);
+    const key = p ? `${Math.round(p.sx)},${Math.round(p.sy)}` : `#${poiId}`;
     const list = groups.get(key);
-    if (list) list.push(i);
-    else groups.set(key, [i]);
+    if (list) list.push(c);
+    else groups.set(key, [c]);
   });
+  const objectives = (c: number) => checkpoints[c].stops.map((i) => stops[i].objectiveId);
   return [...groups.values()].map((indices) => ({
-    poiId: stops[indices[0]].poiId,
+    poiId: stops[checkpoints[indices[0]].stops[0]].poiId,
     indices,
-    label: indices.map((i) => String(i + 1)).join('·'),
+    label: indices.map((c) => String(c + 1)).join('·'),
     state:
-      nextIdx !== null && indices.includes(nextIdx)
+      nextIdx !== null && indices.some((c) => checkpoints[c].stops.includes(nextIdx))
         ? 'next'
-        : indices.every((i) => done.has(stops[i].objectiveId))
+        : indices.every((c) => objectives(c).every((id) => done.has(id)))
           ? 'done'
-          : indices.every((i) => done.has(stops[i].objectiveId) || skipped.has(stops[i].objectiveId))
+          : indices.every((c) => objectives(c).every((id) => done.has(id) || skipped.has(id)))
             ? 'skipped'
             : 'todo',
   }));

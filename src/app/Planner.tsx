@@ -201,7 +201,8 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
   // Worker는 요청 순서대로 답하므로, 루트가 있을 때 마지막에 온 결과가 그 루트의 결과다.
   const ms = state.route ? (stats?.ms ?? null) : null;
   const toggleDone = (objectiveId: string) => dispatch({ type: 'toggleObjectiveDone', objectiveId });
-  const skip = (objectiveId: string) => dispatch({ type: 'skipObjective', objectiveId });
+  const completeMany = (objectiveIds: string[]) => dispatch({ type: 'completeObjectives', objectiveIds });
+  const skipMany = (objectiveIds: string[]) => dispatch({ type: 'skipObjectives', objectiveIds });
   const unskip = (objectiveId: string) => dispatch({ type: 'unskipObjective', objectiveId });
   const markCompleted = (taskId: string) => {
     dispatch({
@@ -215,7 +216,7 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
   return (
     <div className={portrait ? 'app is-portrait' : 'app'}>
       {portrait && (
-        <MissionBar index={index} state={state} nextIdx={nextIdx} error={currentError} onToggleDone={toggleDone} onSkip={skip} />
+        <MissionBar index={index} state={state} nextIdx={nextIdx} error={currentError} onComplete={completeMany} onSkip={skipMany} />
       )}
       <QuestPanel
         data={data}
@@ -267,8 +268,8 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
           nextIdx={nextIdx}
           ms={ms}
           error={currentError}
-          onToggleDone={toggleDone}
-          onSkip={skip}
+          onComplete={completeMany}
+          onSkip={skipMany}
           onMarkCompleted={markCompleted}
           kitChecked={kitChecked}
           onToggleKit={toggleKit}

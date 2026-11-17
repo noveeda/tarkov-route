@@ -628,3 +628,29 @@ test('exitNoteText: 조건부는 탈출 조건, 조건 없는 탈출구는 안�
   expect(exitNoteText(exit({}))).toBeNull();
   expect(exitNoteText(undefined)).toBeNull();
 });
+
+describe('stopMarkers 체크포인트', () => {
+  const stops = [
+    { objectiveId: 'a', taskId: 't1', poiId: 10, approx: false },
+    { objectiveId: 'b', taskId: 't1', poiId: 11, approx: false },
+    { objectiveId: 'c', taskId: 't2', poiId: 12, approx: false },
+  ];
+  const pois = new Map([
+    [10, { sx: 5, sy: 5 }],
+    [11, { sx: 7, sy: 5 }],
+    [12, { sx: 40, sy: 5 }],
+  ]);
+  const cps = [{ stops: [0, 1] }, { stops: [2] }];
+
+  it('같은 체크포인트의 미션은 마커 하나, 번호는 체크포인트 번호', () => {
+    expect(stopMarkers(stops, 0, [], pois, [], cps)).toEqual([
+      { poiId: 10, indices: [0], label: '1', state: 'next' },
+      { poiId: 12, indices: [1], label: '2', state: 'todo' },
+    ]);
+  });
+
+  it('미션 하나만 완료해도 체크포인트는 끝나지 않는다. 모두 완료해야 done', () => {
+    expect(stopMarkers(stops, 1, ['a'], pois, [], cps).map((m) => m.state)).toEqual(['next', 'todo']);
+    expect(stopMarkers(stops, 2, ['a', 'b'], pois, [], cps).map((m) => m.state)).toEqual(['done', 'next']);
+  });
+});

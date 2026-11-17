@@ -698,3 +698,20 @@ describe('패스(skippedObjectiveIds)', () => {
     expect(load(noSpawn).skippedObjectiveIds).toEqual([]);
   });
 });
+
+describe('체크포인트 일괄 완료·패스', () => {
+  const r = route(3, ['o1', 'o2', 'o3']);
+
+  test('completeObjectives는 여러 미션을 한 번에 완료로 기록한다(중복 없음)', () => {
+    const s = reducer(state({ route: r, doneObjectiveIds: ['o1'] }), { type: 'completeObjectives', objectiveIds: ['o1', 'o2'] });
+    expect(s.doneObjectiveIds).toEqual(['o1', 'o2']);
+    expect(nextStopIndex(s)).toBe(2);
+  });
+
+  test('skipObjectives는 여러 미션을 한 번에 패스한다(완료로 기록하지 않는다)', () => {
+    const s = reducer(state({ route: r }), { type: 'skipObjectives', objectiveIds: ['o1', 'o2'] });
+    expect(s.skippedObjectiveIds).toEqual(['o1', 'o2']);
+    expect(s.doneObjectiveIds).toEqual([]);
+    expect(nextStopIndex(s)).toBe(2);
+  });
+});

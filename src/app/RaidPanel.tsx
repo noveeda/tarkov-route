@@ -1,5 +1,6 @@
 import type { Kit } from '../engine/questRoute.ts';
-import type { AppState } from './state.ts';
+import { doneInRaid, type AppState } from './state.ts';
+import { checkpointIndexOf, checkpointObjectivesToComplete, checkpointObjectivesToSkip, groupCheckpoints } from './checkpoints.ts';
 import { roughLegText, stopStairText } from './floorView.ts';
 import { ConditionalExitList } from './RouteList.tsx';
 import { carryText, conditionalOnlyExits, exitNoteText, kitSections, nextLegMeters, questCompletion, stopNumber, stopPlaceText, type DataIndex } from './view.ts';
@@ -14,20 +15,21 @@ type Props = {
   // 준비물 체크 표시. 저장하지 않지만 세로 ↔ 가로 배치가 바뀌어도 남도록 Planner가 들고 있다.
   kitChecked: Set<string>;
   onToggleKit: (rowId: string) => void;
-  onToggleDone: (objectiveId: string) => void;
-  onSkip: (objectiveId: string) => void;
+  // 체크포인트의 미션 전부를 완료·패스한다.
+  onComplete: (objectiveIds: string[]) => void;
+  onSkip: (objectiveIds: string[]) => void;
   onMarkCompleted: (taskId: string) => void;
 };
 
 // 오른쪽 패널: 다음 목표와 [ 완료 ], 퀘스트 완료 기록, 준비물, 계산 정보.
 export function RaidPanel(props: Props) {
-  const { index, state, nextIdx, error, onToggleDone, onSkip, onMarkCompleted } = props;
+  const { index, state, nextIdx, error, onComplete, onSkip, onMarkCompleted } = props;
   const route = state.route;
 
   return (
     <aside className="panel panel-right">
       {error && <div className="error-box">계산 실패: {error}</div>}
-      {route && <NextBlock index={index} state={state} nextIdx={nextIdx} onToggleDone={onToggleDone} onSkip={onSkip} />}
+      {route && <NextBlock index={index} state={state} nextIdx={nextIdx} onComplete={onComplete} onSkip={onSkip} />}
       <Completion index={index} state={state} onMarkCompleted={onMarkCompleted} />
       <KitInfo {...props} />
     </aside>
@@ -52,10 +54,10 @@ export function KitInfo({ index, state, kit, ms, kitChecked, onToggleKit }: KitI
   );
 }
 
-type NextProps = Pick<Props, 'index' | 'state' | 'nextIdx' | 'onToggleDone' | 'onSkip'>;
+type NextProps = Pick<Props, 'index' | 'state' | 'nextIdx' | 'onComplete' | 'onSkip'>;
 
 // 다음 미션과 [ 완료 ]. 세로 배치에서는 맨 위 띠에 들어간다.
-export function NextBlock({ index, state, nextIdx, onToggleDone, onSkip }: NextProps) {
+export function NextBlock({ index, state, nextIdx, onComplete, onSkip }: NextProps) {
   const route = state.route!;
   const meters = nextLegMeters(route, nextIdx);
   const distance = meters === null ? null : `다음 체크포인트까지 ${Math.round(meters)} m`;
@@ -81,6 +83,12 @@ export function NextBlock({ index, state, nextIdx, onToggleDone, onSkip }: NextP
   }
 
   const stop = route.stops[nextIdx];
+  // 같은 자리 미션은 체크포인트 하나로 묶어 줄로 모두 보이고, [완료]·[패스]는 그 체크포인트 전체에 적용한다.
+  const cps = groupCheckpoints(route, index.pois);
+  const cpIdx = checkpointIndexOf(cps, nextIdx);
+  const cp = cps[cpIdx];
+  const done = doneInRaid(state, (id) => route.stops.find((x) => x.objectiveId === id)?.taskId);
+  const skipped = new Set(state.skippedObjectiveIds);
   const o = index.objectives.get(stop.objectiveId);
   const poi = index.pois.get(stop.poiId);
   const stair = stopStairText(route, nextIdx, index.stairs);
@@ -90,21 +98,37 @@ export function NextBlock({ index, state, nextIdx, onToggleDone, onSkip }: NextP
     <section className="next">
       <h4>다음 미션</h4>
       <div className="next-title">
-        <span className="next-n">{stopNumber(nextIdx)}</span> {o?.description}
-        {o?.optional && <span className="tag"> 선택</span>}
+        <span className="next-n">{stopNumber(cpIdx)}</span>{' '}
+        {cp.stops.length > 1 ? `미션 ${cp.stops.length}개` : o?.description}
+        {cp.stops.length === 1 && o?.optional && <span className="tag"> 선택</span>}
       </div>
+      {cp.stops.length > 1 && (
+        <ul className="next-missions">
+          {cp.stops.map((i) => {
+            const s = route.stops[i];
+            const so = index.objectives.get(s.objectiveId);
+            return (
+              <li key={s.objectiveId} className={done.has(s.objectiveId) ? 'is-done' : skipped.has(s.objectiveId) ? 'is-skipped' : undefined}>
+                <span className="nm-quest">{index.quests.get(s.taskId)?.name}</span> {so?.description}
+                {so?.optional && <span className="tag"> 선택</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <div className="next-sub">
-        {index.quests.get(stop.taskId)?.name} · {poi && stopPlaceText(o, poi, stop.approx, index.roughFloors)}
+        {cp.stops.length === 1 && `${index.quests.get(stop.taskId)?.name} · `}
+        {poi && stopPlaceText(o, poi, stop.approx, index.roughFloors)}
       </div>
       {stair && <div className="next-sub next-stair">{stair}</div>}
       {rough && <div className="next-sub next-rough">{rough}</div>}
       {carry && <div className="next-sub next-carry">{carry}</div>}
       {distance && <div className="next-dist">{distance}</div>}
       <div className="next-actions">
-        <button type="button" className="done-btn" onClick={() => onToggleDone(stop.objectiveId)}>
+        <button type="button" className="done-btn" onClick={() => onComplete(checkpointObjectivesToComplete(cp, route.stops, done))}>
           [ 완료 ]
         </button>
-        <button type="button" className="done-btn skip-btn" onClick={() => onSkip(stop.objectiveId)}>
+        <button type="button" className="done-btn skip-btn" onClick={() => onSkip(checkpointObjectivesToSkip(cp, route.stops, done, skipped))}>
           [ 패스 ]
         </button>
       </div>

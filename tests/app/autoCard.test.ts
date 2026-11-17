@@ -54,6 +54,10 @@ describe('autoCard', () => {
     expect(checkpointKey(null, 0)).toBeNull();
     expect(checkpointKey({ stops: [{ objectiveId: 'o1', poiId: 4 }] }, null)).toBeNull();
     expect(checkpointKey({ stops: [{ objectiveId: 'o1', poiId: 4 }] }, 0)).toBe('o1@4');
+    // 같은 자리 미션을 묶은 체크포인트는 첫 미션이 키다(묶음 안 미션을 하나 마쳐 다음 번호가 바뀌어도 키는 그대로).
+    const two = { stops: [{ objectiveId: 'o1', poiId: 4 }, { objectiveId: 'o2', poiId: 4 }] };
+    expect(checkpointKey(two, 1, [{ stops: [0, 1] }])).toBe('o1@4');
+    expect(checkpointKey(two, 0, [{ stops: [0, 1] }])).toBe('o1@4');
     expect(parseAutoCard(null)).toBe(true);
     expect(parseAutoCard('false')).toBe(false);
     expect(AUTO_CARD_KEY).toBe('tarkov-route.v1.autoCard');

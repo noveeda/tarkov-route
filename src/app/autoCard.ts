@@ -1,16 +1,21 @@
 // 현재 체크포인트(다음 미션)의 수행 방법 카드를 자동으로 여는 순수 규칙.
+import type { Checkpoint } from './checkpoints.ts';
 
 export const AUTO_CARD_KEY = 'tarkov-route.v1.autoCard';
 
 // 저장값이 없거나 알 수 없으면 켠다.
 export const parseAutoCard = (raw: string | null): boolean => raw !== 'false';
 
-// 체크포인트를 가리키는 키. 루트가 없거나 다 마쳤으면 null.
+// 체크포인트를 가리키는 키: 그 체크포인트의 첫 미션(같은 자리 미션을 묶었으면 묶음의 첫 정류장). 루트가 없거나 다 마쳤으면 null.
+// 묶음 안에서 미션을 하나씩 완료해도 키가 바뀌지 않으므로 같은 체크포인트에서는 카드를 다시 열지 않는다.
 export function checkpointKey(
   route: { stops: Array<{ objectiveId: string; poiId: number }> } | null,
   nextIdx: number | null,
+  checkpoints: Checkpoint[] = [],
 ): string | null {
-  const s = route && nextIdx !== null ? route.stops[nextIdx] : undefined;
+  if (!route || nextIdx === null) return null;
+  const first = checkpoints.find((c) => c.stops.includes(nextIdx))?.stops[0] ?? nextIdx;
+  const s = route.stops[first];
   return s ? `${s.objectiveId}@${s.poiId}` : null;
 }
 
