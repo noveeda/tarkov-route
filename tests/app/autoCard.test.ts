@@ -1,5 +1,5 @@
 // tests/app/autoCard.test.ts
-import { AUTO_CARD_KEY, checkpointKey, decideAutoCard, parseAutoCard, type AutoCardMemo } from '../../src/app/autoCard';
+import { AUTO_CARD_KEY, checkpointKey, decideAutoCard, firstOpenGuidedStop, parseAutoCard, type AutoCardMemo } from '../../src/app/autoCard';
 
 const start: AutoCardMemo = { seen: null, handled: null };
 const on = { enabled: true, hasGuide: true, pinned: false };
@@ -61,5 +61,20 @@ describe('autoCard', () => {
     expect(parseAutoCard(null)).toBe(true);
     expect(parseAutoCard('false')).toBe(false);
     expect(AUTO_CARD_KEY).toBe('tarkov-route.v1.autoCard');
+  });
+});
+
+describe('firstOpenGuidedStop', () => {
+  // 정렬된 체크포인트: 획득(1) → 숨기기(0)
+  const cp = { stops: [1, 0] };
+  const stops = [{ objectiveId: 'plant' }, { objectiveId: 'find' }];
+  it('정렬된 순서의 첫 미션(획득)을 고른다', () => {
+    expect(firstOpenGuidedStop(cp, stops, new Set(), () => true)).toBe(1);
+  });
+  it('획득을 마쳤으면 다음(숨기기)', () => {
+    expect(firstOpenGuidedStop(cp, stops, new Set(['find']), () => true)).toBe(0);
+  });
+  it('가이드 없는 미션은 건너뛴다', () => {
+    expect(firstOpenGuidedStop(cp, stops, new Set(), (i) => i === 0)).toBe(0);
   });
 });

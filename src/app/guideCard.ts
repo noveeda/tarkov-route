@@ -35,7 +35,7 @@ export function cardContent(
     missionKo: o?.description ?? '',
     floor: o?.area ? '영역 안에서 수행' : poi ? floorText(poi.floor, atStop && stop.approx, index.roughFloors) : '',
     // 체크포인트 번호(같은 자리 미션은 번호가 같다)
-    stopNo: atStop ? checkpointIndexOf(groupCheckpoints(route, index.pois), stopIdx) + 1 : null,
+    stopNo: atStop ? checkpointIndexOf(groupCheckpoints(route, index.pois, index.objectives), stopIdx) + 1 : null,
     images,
     exact: images.length === 0 || (match?.exact ?? true),
     text: guide?.text ?? '',

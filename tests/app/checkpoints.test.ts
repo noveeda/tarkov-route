@@ -5,6 +5,7 @@ import {
   checkpointObjectivesToComplete,
   checkpointObjectivesToSkip,
   groupCheckpoints,
+  missionOrderRank,
   SAME_SPOT_M,
 } from '../../src/app/checkpoints';
 import type { FloorKey } from '../../src/engine/layered';
@@ -65,6 +66,33 @@ describe('groupCheckpoints', () => {
     const cps = groupCheckpoints(route([{ sx: 0, sy: 0 }, { sx: 1, sy: 0 }, { sx: 50, sy: 0 }]));
     expect([0, 1, 2].map((i) => checkpointIndexOf(cps, i))).toEqual([0, 0, 1]);
     expect(checkpointIndexOf(cps, 9)).toBe(-1);
+  });
+});
+
+describe('묶음 안 미션 순서', () => {
+  const at = { sx: 0, sy: 0 };
+  const types = (ts: string[]) => {
+    const r = route(ts.map(() => at));
+    const objs = new Map(ts.map((type, i) => [`o${i}`, { type }]));
+    return groupCheckpoints(r, undefined, objs).map((c) => c.stops);
+  };
+
+  it('숨기기 → 획득 순으로 들어온 묶음은 획득 → 숨기기로 보인다(황금빛 스웩)', () => {
+    expect(types(['plantItem', 'findItem'])).toEqual([[1, 0]]);
+  });
+
+  it('획득 계열 → 그 밖 → 두기 계열, 같은 계열 안은 원래 순서', () => {
+    expect(types(['mark', 'visit', 'findQuestItem', 'plantQuestItem', 'giveQuestItem', 'findItem'])).toEqual([[2, 4, 5, 1, 0, 3]]);
+  });
+
+  it('타입 정보가 없으면 순서를 바꾸지 않는다', () => {
+    expect(groupCheckpoints(route([at, at]), undefined, undefined).map((c) => c.stops)).toEqual([[0, 1]]);
+  });
+
+  it('순위 표: 모르는 타입은 가운데', () => {
+    expect(missionOrderRank('findItem')).toBeLessThan(missionOrderRank('shoot'));
+    expect(missionOrderRank('shoot')).toBeLessThan(missionOrderRank('plantItem'));
+    expect(missionOrderRank(undefined)).toBe(missionOrderRank('shoot'));
   });
 });
 

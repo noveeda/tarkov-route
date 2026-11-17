@@ -84,7 +84,7 @@ export function NextBlock({ index, state, nextIdx, onComplete, onSkip }: NextPro
 
   const stop = route.stops[nextIdx];
   // 같은 자리 미션은 체크포인트 하나로 묶어 줄로 모두 보이고, [완료]·[패스]는 그 체크포인트 전체에 적용한다.
-  const cps = groupCheckpoints(route, index.pois);
+  const cps = groupCheckpoints(route, index.pois, index.objectives);
   const cpIdx = checkpointIndexOf(cps, nextIdx);
   const cp = cps[cpIdx];
   const done = doneInRaid(state, (id) => route.stops.find((x) => x.objectiveId === id)?.taskId);

@@ -34,7 +34,7 @@ export function RouteList({ index, state, nextIdx, error, onToggleDone, onUnskip
   if (!route) return <p className="note">루트 계산 중</p>;
 
   const skipped = new Set(state.skippedObjectiveIds);
-  const cps = groupCheckpoints(route, index.pois);
+  const cps = groupCheckpoints(route, index.pois, index.objectives);
   const done = doneInRaid(state, (id) => index.objectives.get(id)?.taskId);
   const questName = (taskId: string) => index.quests.get(taskId)?.name ?? taskId;
   const exit = route.exitPoiId !== null ? index.pois.get(route.exitPoiId) : undefined;

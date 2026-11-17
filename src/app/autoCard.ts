@@ -6,6 +6,14 @@ export const AUTO_CARD_KEY = 'tarkov-route.v1.autoCard';
 // 저장값이 없거나 알 수 없으면 켠다.
 export const parseAutoCard = (raw: string | null): boolean => raw !== 'false';
 
+// 체크포인트(획득 → 두기 순으로 정렬됨)에서 아직 안 한 미션 중 가이드가 있는 첫 미션의 정류장 번호. 없으면 undefined.
+export const firstOpenGuidedStop = (
+  cp: Checkpoint,
+  stops: Array<{ objectiveId: string }>,
+  finished: Set<string>,
+  hasGuide: (stopIdx: number) => boolean,
+): number | undefined => cp.stops.find((i) => !finished.has(stops[i].objectiveId) && hasGuide(i));
+
 // 체크포인트를 가리키는 키: 그 체크포인트의 첫 미션(같은 자리 미션을 묶었으면 묶음의 첫 정류장). 루트가 없거나 다 마쳤으면 null.
 // 묶음 안에서 미션을 하나씩 완료해도 키가 바뀌지 않으므로 같은 체크포인트에서는 카드를 다시 열지 않는다.
 export function checkpointKey(
