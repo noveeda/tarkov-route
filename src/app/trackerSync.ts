@@ -43,7 +43,7 @@ export function diffProgress(ours: Ours, theirs: TrackerProgress, graph: TaskGra
   return diff;
 }
 
-function addOnce(ids: string[], add: string[]): string[] {
+export function addOnce(ids: string[], add: string[]): string[] {
   return [...new Set([...ids, ...add])];
 }
 
@@ -54,8 +54,8 @@ function withProfile(profile: Profile, level: number | undefined, faction: Facti
   return out;
 }
 
-// 끝났거나 실패한 퀘스트는 진행 중에서 뺀다.
-function withoutClosed(accepted: string[], completed: string[], failed: string[]): string[] {
+// 끝났거나 실패한 퀘스트는 진행 중에서 뺀다. 게임 로그 합치기(logSync)도 함께 쓴다.
+export function withoutClosed(accepted: string[], completed: string[], failed: string[]): string[] {
   const closed = new Set([...completed, ...failed]);
   return accepted.filter((id) => !closed.has(id));
 }
