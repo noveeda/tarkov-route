@@ -26,6 +26,7 @@ function state(over: Partial<AppState> = {}): AppState {
     selectedTaskIds: [],
     spawnPoiId: null,
     doneObjectiveIds: [],
+    skippedObjectiveIds: [],
     completedTaskIds: [],
     acceptedTaskIds: [],
     failedTaskIds: [],
@@ -295,6 +296,7 @@ describe('saveState / loadState', () => {
       spawnPoiId: 3,
       plannedTaskIds: ['t1'],
       plannedDoneIds: [],
+      skippedObjectiveIds: [],
     });
     expect(JSON.parse(storage.data.get(PROGRESS_KEY)!)).toEqual({
       doneObjectiveIds: ['o1'],
@@ -636,5 +638,63 @@ describe('TarkovTracker 연동 설정', () => {
     expect(loadTracker(storage)).toEqual(t);
     saveTracker(storage, EMPTY_TRACKER);
     expect(storage.data.has(TRACKER_KEY)).toBe(false);
+  });
+});
+
+describe('패스(skippedObjectiveIds)', () => {
+  const r = route(3, ['o1', 'o2', 'o3']);
+
+  test('다음 정류장은 완료와 패스를 모두 건너뛴다', () => {
+    expect(nextStopIndex(state({ route: r, skippedObjectiveIds: ['o1'] }))).toBe(1);
+    expect(nextStopIndex(state({ route: r, doneObjectiveIds: ['o1'], skippedObjectiveIds: ['o2'] }))).toBe(2);
+    expect(nextStopIndex(state({ route: r, doneObjectiveIds: ['o1', 'o3'], skippedObjectiveIds: ['o2'] }))).toBeNull();
+  });
+
+  test('skipObjective는 완료로 기록하지 않고 패스만 더한다(중복 없음)', () => {
+    const s = reducer(state({ route: r }), { type: 'skipObjective', objectiveId: 'o1' });
+    expect(s.skippedObjectiveIds).toEqual(['o1']);
+    expect(s.doneObjectiveIds).toEqual([]);
+    expect(reducer(s, { type: 'skipObjective', objectiveId: 'o1' }).skippedObjectiveIds).toEqual(['o1']);
+  });
+
+  test('unskipObjective: 패스를 취소하면 다시 다음 미션 후보가 된다', () => {
+    const s = state({ route: r, skippedObjectiveIds: ['o1'] });
+    expect(nextStopIndex(s)).toBe(1);
+    const back = reducer(s, { type: 'unskipObjective', objectiveId: 'o1' });
+    expect(back.skippedObjectiveIds).toEqual([]);
+    expect(nextStopIndex(back)).toBe(0);
+  });
+
+  test('레이드 종료·스폰 다시 선택·스폰 해제에서 패스 목록을 비운다', () => {
+    const s = state({ route: r, spawnPoiId: 3, skippedObjectiveIds: ['o1'] });
+    expect(reducer(s, { type: 'endRaid' }).skippedObjectiveIds).toEqual([]);
+    expect(reducer(s, { type: 'resetSpawn' }).skippedObjectiveIds).toEqual([]);
+    const picked = reducer(s, { type: 'pickSpawn', poiId: 4, requestId: 9, plannedTaskIds: ['t1'], plannedDoneIds: [] });
+    expect(picked.skippedObjectiveIds).toEqual([]);
+  });
+
+  test('새로고침 복원 재계산(restore)은 패스를 지우지 않는다', () => {
+    const s = state({ spawnPoiId: 3, skippedObjectiveIds: ['o1'] });
+    const restored = reducer(s, { type: 'pickSpawn', poiId: 3, requestId: 2, plannedTaskIds: ['t1'], plannedDoneIds: [], restore: true });
+    expect(restored.skippedObjectiveIds).toEqual(['o1']);
+    expect(restored.route).toBeNull();
+  });
+
+  test('저장·복원: 새로고침에는 유지하고, 옛 형식(필드 없음)은 빈 목록으로 읽는다', () => {
+    const storage = memStorage();
+    saveState(storage, 'shoreline', { ...inRaid, skippedObjectiveIds: ['o1'] });
+    expect(load(storage).skippedObjectiveIds).toEqual(['o1']);
+    const old = memStorage();
+    old.setItem(KEY, JSON.stringify({ selectedTaskIds: ['t1'], spawnPoiId: 3, plannedTaskIds: ['t1'], plannedDoneIds: [] }));
+    expect(load(old).skippedObjectiveIds).toEqual([]);
+  });
+
+  test('저장된 패스 중 지금 데이터에 없는 목표 id는 버리고, 스폰이 복원되지 않으면 비운다', () => {
+    const storage = memStorage();
+    saveState(storage, 'shoreline', { ...inRaid, skippedObjectiveIds: ['o1', 'gone'] });
+    expect(load(storage).skippedObjectiveIds).toEqual(['o1']);
+    const noSpawn = memStorage();
+    noSpawn.setItem(KEY, JSON.stringify({ selectedTaskIds: ['t1'], spawnPoiId: null, skippedObjectiveIds: ['o1'] }));
+    expect(load(noSpawn).skippedObjectiveIds).toEqual([]);
   });
 });

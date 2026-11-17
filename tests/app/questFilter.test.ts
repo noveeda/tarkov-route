@@ -145,7 +145,7 @@ describe('필터 기억', () => {
 
 describe('상태 바꾸기(리듀서)', () => {
   const base = (over: Partial<AppState> = {}): AppState => ({
-    selectedTaskIds: [], spawnPoiId: null, doneObjectiveIds: [], completedTaskIds: [], acceptedTaskIds: [], failedTaskIds: [], profile: {},
+    selectedTaskIds: [], spawnPoiId: null, doneObjectiveIds: [], skippedObjectiveIds: [], completedTaskIds: [], acceptedTaskIds: [], failedTaskIds: [], profile: {},
     route: null, pendingRequestId: null, search: '', plannedTaskIds: null, plannedDoneIds: null, ...over,
   });
 

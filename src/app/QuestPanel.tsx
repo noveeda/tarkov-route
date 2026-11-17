@@ -23,6 +23,7 @@ type Props = {
   onSearch: (text: string) => void;
   onToggleTask: (taskId: string) => void;
   onToggleDone: (objectiveId: string) => void;
+  onUnskip: (objectiveId: string) => void;
   graph: TaskGraph;
   filter: QuestStateKind[];
   onFilter: (filter: QuestStateKind[]) => void;
@@ -35,7 +36,7 @@ type Props = {
 
 // 왼쪽 패널: 퀘스트 고르기 | 루트 정류장 목록. 세로 배치에서는 지도 아래 탭 패널이 되고 준비물 탭이 붙는다.
 export function QuestPanel(props: Props) {
-  const { index, state, tabs, tab, completion, kit, nextIdx, error, mapSelect, onTab, onToggleDone } = props;
+  const { index, state, tabs, tab, completion, kit, nextIdx, error, mapSelect, onTab, onToggleDone, onUnskip } = props;
   return (
     <aside className="panel panel-left">
       <div className="panel-top">
@@ -57,7 +58,7 @@ export function QuestPanel(props: Props) {
       {completion}
       {tab === 'quests' && <QuestList {...props} />}
       {tab === 'route' && (
-        <RouteList index={index} state={state} nextIdx={nextIdx} error={error} onToggleDone={onToggleDone} />
+        <RouteList index={index} state={state} nextIdx={nextIdx} error={error} onToggleDone={onToggleDone} onUnskip={onUnskip} />
       )}
       {tab === 'kit' && kit}
     </aside>

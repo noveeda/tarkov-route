@@ -15,18 +15,19 @@ type Props = {
   kitChecked: Set<string>;
   onToggleKit: (rowId: string) => void;
   onToggleDone: (objectiveId: string) => void;
+  onSkip: (objectiveId: string) => void;
   onMarkCompleted: (taskId: string) => void;
 };
 
 // 오른쪽 패널: 다음 목표와 [ 완료 ], 퀘스트 완료 기록, 준비물, 계산 정보.
 export function RaidPanel(props: Props) {
-  const { index, state, nextIdx, error, onToggleDone, onMarkCompleted } = props;
+  const { index, state, nextIdx, error, onToggleDone, onSkip, onMarkCompleted } = props;
   const route = state.route;
 
   return (
     <aside className="panel panel-right">
       {error && <div className="error-box">계산 실패: {error}</div>}
-      {route && <NextBlock index={index} state={state} nextIdx={nextIdx} onToggleDone={onToggleDone} />}
+      {route && <NextBlock index={index} state={state} nextIdx={nextIdx} onToggleDone={onToggleDone} onSkip={onSkip} />}
       <Completion index={index} state={state} onMarkCompleted={onMarkCompleted} />
       <KitInfo {...props} />
     </aside>
@@ -51,10 +52,10 @@ export function KitInfo({ index, state, kit, ms, kitChecked, onToggleKit }: KitI
   );
 }
 
-type NextProps = Pick<Props, 'index' | 'state' | 'nextIdx' | 'onToggleDone'>;
+type NextProps = Pick<Props, 'index' | 'state' | 'nextIdx' | 'onToggleDone' | 'onSkip'>;
 
 // 다음 미션과 [ 완료 ]. 세로 배치에서는 맨 위 띠에 들어간다.
-export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
+export function NextBlock({ index, state, nextIdx, onToggleDone, onSkip }: NextProps) {
   const route = state.route!;
   const meters = nextLegMeters(route, nextIdx);
   const distance = meters === null ? null : `다음 정류장까지 ${Math.round(meters)} m`;
@@ -99,9 +100,14 @@ export function NextBlock({ index, state, nextIdx, onToggleDone }: NextProps) {
       {rough && <div className="next-sub next-rough">{rough}</div>}
       {carry && <div className="next-sub next-carry">{carry}</div>}
       {distance && <div className="next-dist">{distance}</div>}
-      <button type="button" className="done-btn" onClick={() => onToggleDone(stop.objectiveId)}>
-        [ 완료 ]
-      </button>
+      <div className="next-actions">
+        <button type="button" className="done-btn" onClick={() => onToggleDone(stop.objectiveId)}>
+          [ 완료 ]
+        </button>
+        <button type="button" className="done-btn skip-btn" onClick={() => onSkip(stop.objectiveId)}>
+          [ 패스 ]
+        </button>
+      </div>
       {exit && (
         <div className="next-sub">
           탈출: {exit.label}

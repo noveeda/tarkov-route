@@ -166,9 +166,9 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
 
   // 루트 계산 기준(퀘스트, 이미 끝낸 목표)을 상태에 담고 같은 기준으로 Worker에 요청한다.
   const plan = useCallback(
-    (poiId: number, plannedTaskIds: string[], plannedDoneIds: string[]) => {
+    (poiId: number, plannedTaskIds: string[], plannedDoneIds: string[], restore = false) => {
       const requestId = ++lastRequestId.current;
-      dispatch({ type: 'pickSpawn', poiId, requestId, plannedTaskIds, plannedDoneIds });
+      dispatch({ type: 'pickSpawn', poiId, requestId, plannedTaskIds, plannedDoneIds, restore });
       worker.postMessage(planRequest(requestId, poiId, plannedTaskIds, plannedDoneIds));
     },
     [worker],
@@ -180,7 +180,7 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
   // 퀘스트 완료 기록과 레이드 중 목표 완료는 루트를 그대로 두므로 여기서 다시 계산하지 않는다.
   useEffect(() => {
     if (needsReplan(state) && state.spawnPoiId !== null && state.plannedTaskIds && state.plannedDoneIds) {
-      plan(state.spawnPoiId, state.plannedTaskIds, state.plannedDoneIds);
+      plan(state.spawnPoiId, state.plannedTaskIds, state.plannedDoneIds, true);
     }
   }, [state, plan]);
 
@@ -201,6 +201,8 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
   // Worker는 요청 순서대로 답하므로, 루트가 있을 때 마지막에 온 결과가 그 루트의 결과다.
   const ms = state.route ? (stats?.ms ?? null) : null;
   const toggleDone = (objectiveId: string) => dispatch({ type: 'toggleObjectiveDone', objectiveId });
+  const skip = (objectiveId: string) => dispatch({ type: 'skipObjective', objectiveId });
+  const unskip = (objectiveId: string) => dispatch({ type: 'unskipObjective', objectiveId });
   const markCompleted = (taskId: string) => {
     dispatch({
       type: 'markTaskCompleted',
@@ -213,7 +215,7 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
   return (
     <div className={portrait ? 'app is-portrait' : 'app'}>
       {portrait && (
-        <MissionBar index={index} state={state} nextIdx={nextIdx} error={currentError} onToggleDone={toggleDone} />
+        <MissionBar index={index} state={state} nextIdx={nextIdx} error={currentError} onToggleDone={toggleDone} onSkip={skip} />
       )}
       <QuestPanel
         data={data}
@@ -235,6 +237,7 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
         onSearch={(text) => dispatch({ type: 'setSearch', text })}
         onToggleTask={(taskId) => dispatch({ type: 'toggleTask', taskId })}
         onToggleDone={toggleDone}
+        onUnskip={unskip}
         graph={graph ?? EMPTY_GRAPH}
         filter={filter}
         onFilter={setFilter}
@@ -265,6 +268,7 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
           ms={ms}
           error={currentError}
           onToggleDone={toggleDone}
+          onSkip={skip}
           onMarkCompleted={markCompleted}
           kitChecked={kitChecked}
           onToggleKit={toggleKit}

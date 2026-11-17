@@ -134,15 +134,17 @@ export function nextLegMeters(route: QuestRoute, nextIdx: number | null): number
 
 // 지도 위 정류장 마커. 같은 자리(1m 단위로 반올림)의 정류장은 마커 하나로 합치고 번호를 이어 쓴다("3·4").
 // 서로 다른 Poi가 같은 좌표에 있는 경우가 있어서(같은 보트에 두 아이템 숨기기 등) id가 아니라 좌표로 묶는다.
-export type StopMarker = { poiId: number; indices: number[]; label: string; state: 'done' | 'next' | 'todo' };
+export type StopMarker = { poiId: number; indices: number[]; label: string; state: 'done' | 'next' | 'todo' | 'skipped' };
 
 export function stopMarkers(
   stops: RouteStop[],
   nextIdx: number | null,
   doneObjectiveIds: string[],
   pois: Map<number, Pick<Poi, 'sx' | 'sy'>>,
+  skippedObjectiveIds: string[] = [],
 ): StopMarker[] {
   const done = new Set(doneObjectiveIds);
+  const skipped = new Set(skippedObjectiveIds);
   const groups = new Map<string, number[]>();
   stops.forEach((s, i) => {
     const p = pois.get(s.poiId);
@@ -160,7 +162,9 @@ export function stopMarkers(
         ? 'next'
         : indices.every((i) => done.has(stops[i].objectiveId))
           ? 'done'
-          : 'todo',
+          : indices.every((i) => done.has(stops[i].objectiveId) || skipped.has(stops[i].objectiveId))
+            ? 'skipped'
+            : 'todo',
   }));
 }
 
