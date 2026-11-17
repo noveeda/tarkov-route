@@ -8,17 +8,17 @@ type Props = {
   state: AppState;
   nextIdx: number | null;
   error: string | null;
-  onToggleDone: (objectiveId: string) => void;
-  onSkip: (objectiveId: string) => void;
+  onComplete: (objectiveIds: string[]) => void;
+  onSkip: (objectiveIds: string[]) => void;
 };
 
 // 세로 배치 맨 위 띠: 다음 미션과 [ 완료 ] [ 패스 ]. 루트가 없으면 스폰 안내와 선택한 퀘스트 수.
-export function MissionBar({ index, state, nextIdx, error, onToggleDone, onSkip }: Props) {
+export function MissionBar({ index, state, nextIdx, error, onComplete, onSkip }: Props) {
   const view = missionBarView(state, error);
   return (
     <div className="mission-bar">
       {view.kind === 'route' ? (
-        <NextBlock index={index} state={state} nextIdx={nextIdx} onToggleDone={onToggleDone} onSkip={onSkip} />
+        <NextBlock index={index} state={state} nextIdx={nextIdx} onComplete={onComplete} onSkip={onSkip} />
       ) : (
         <section className="next">
           <h4>다음 미션</h4>

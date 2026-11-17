@@ -26,6 +26,8 @@ import {
   wheelFloor,
   type FloorChoice,
 } from './floorView.ts';
+import { AUTO_CARD_KEY, checkpointKey, firstOpenGuidedStop, decideAutoCard, parseAutoCard, type AutoCardMemo } from './autoCard.ts';
+import { checkpointIndexOf, groupCheckpoints } from './checkpoints.ts';
 import { GuideCard } from './GuideCard.tsx';
 import { cardContent, cardPlacement } from './guideCard.ts';
 import { keepFitted } from './mapFit.ts';
@@ -142,7 +144,7 @@ const TRANSIT_HTML =
 const LEGEND: Array<{ cls: string; label: string; text?: string }> = [
   { cls: 'pin-spawn', label: '스폰' },
   { cls: 'pin-candidate', label: '미션' },
-  { cls: 'pin-stop', label: '정류장', text: '1' },
+  { cls: 'pin-stop', label: '체크포인트', text: '1' },
   { cls: 'pin-exit', label: '탈출구' },
   { cls: 'pin-transit', label: '맵 이동' },
 ];
@@ -207,6 +209,14 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
       return true;
     }
   });
+  const [autoCard, setAutoCard] = useState(() => {
+    try {
+      return parseAutoCard(storage()?.getItem(AUTO_CARD_KEY) ?? null);
+    } catch {
+      return true;
+    }
+  });
+  const autoMemo = useRef<AutoCardMemo>({ seen: null, handled: null });
   const [floorChoice, setFloorChoice] = useState<FloorChoice>({ manual: null, key: null });
   // 줌 0 미만이면 랜드마크 마커를 합친다.
   const [merging, setMerging] = useState(false);
@@ -312,6 +322,8 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
   }, [hasFloors, routeMap, BOUNDS, latLng]);
 
   const { route, spawnPoiId, doneObjectiveIds, skippedObjectiveIds, selectedTaskIds, completedTaskIds } = state;
+  // 루트에서 연달아 나오는 같은 자리 정류장은 체크포인트 하나로 묶는다.
+  const checkpoints = useMemo(() => groupCheckpoints(route, index.pois, index.objectives), [route, index.pois, index.objectives]);
   const floor: FloorKey = hasFloors ? shownFloor(floorAuto, floorChoice, route, nextIdx) : '1';
   const pickFloor = (key: FloorKey) => setFloorChoice(chooseFloor(key, route, nextIdx));
   const pickFloorRef = useRef(pickFloor);
@@ -356,6 +368,42 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
     const c = cardStateRef.current;
     if (c && !keepCard(c, visibleMissions)) cardActions.current.close();
   }, [visibleMissions]);
+  // 현재 체크포인트(다음 미션)가 바뀌면 그 미션의 카드를 고정해서 연다. 지도는 움직이지 않는다.
+  // 닫은 체크포인트는 다시 열지 않고, 가이드가 없는 미션은 열지 않는다(규칙은 autoCard.ts).
+  useEffect(() => {
+    // 같은 자리 미션을 묶은 체크포인트면 아직 안 한 미션 중 가이드가 있는 첫 미션의 카드를 연다.
+    const cp = nextIdx !== null ? checkpoints[checkpointIndexOf(checkpoints, nextIdx)] : undefined;
+    // 체크포인트 안은 획득 → 두기 순으로 정렬돼 있어서 번호 비교 대신 완료·패스 여부로 아직 안 한 미션을 가린다.
+    const finished = new Set([
+      ...doneInRaid({ doneObjectiveIds, route, selectedTaskIds, completedTaskIds }, (id) => index.objectives.get(id)?.taskId),
+      ...skippedObjectiveIds,
+    ]);
+    const guidedIdx = route && cp
+      ? firstOpenGuidedStop(cp, route.stops, finished, (i) => {
+          const c = cardContent(route.stops[i].objectiveId, guides, index, route, route.stops[i].poiId);
+          return c.images.length > 0 || c.pageUrl !== null;
+        })
+      : undefined;
+    const withGuide = route && guidedIdx !== undefined ? route.stops[guidedIdx] : undefined;
+    const stop = withGuide ?? (route && nextIdx !== null ? route.stops[nextIdx] : undefined);
+    const r = decideAutoCard(autoMemo.current, {
+      key: checkpointKey(route, nextIdx, checkpoints),
+      enabled: autoCard,
+      hasGuide: withGuide !== undefined,
+      pinned: cardStateRef.current?.pinned ?? false,
+    });
+    autoMemo.current = r.memo;
+    if (r.open && stop) cardActions.current.pin(stop.objectiveId, stop.poiId);
+  }, [route, nextIdx, checkpoints, guides, index, autoCard, doneObjectiveIds, skippedObjectiveIds, selectedTaskIds, completedTaskIds]);
+  const toggleAutoCard = () => {
+    const next = !autoCard;
+    setAutoCard(next);
+    try {
+      storage()?.setItem(AUTO_CARD_KEY, String(next));
+    } catch {
+      // 저장하지 못해도 이번 화면에서는 동작한다.
+    }
+  };
   const toggleFloorAuto = () => {
     const next = !floorAuto;
     // 자동을 끄면 지금 보이는 층에 머문다.
@@ -507,15 +555,16 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
           .addTo(layer);
       }
     });
-    for (const m of stopMarkers(route.stops, nextIdx, doneIds, index.pois, skippedObjectiveIds)) {
+    for (const m of stopMarkers(route.stops, nextIdx, doneIds, index.pois, skippedObjectiveIds, checkpoints)) {
       const p = index.pois.get(m.poiId);
       if (!p) continue;
       const size = m.state === 'next' ? 32 : 26;
       // 합친 마커("3·4")는 글자 수만큼 넓힌다.
       const width = Math.max(size, m.label.length * 9 + 8);
       const icon = L.divIcon({ className: `pin pin-stop is-${m.state}`, html: m.label, iconSize: [width, size] });
-      // 합친 마커("3·4")는 다음에 할(없으면 첫) 정류장의 카드를 연다.
-      const i = m.indices.find((k) => k === nextIdx) ?? m.indices[0];
+      // 합친 마커("3·4")와 같은 자리 미션을 묶은 체크포인트는 다음에 할(없으면 첫) 정류장의 카드를 연다.
+      const cpOf = m.indices.map((c) => checkpoints[c]);
+      const i = nextIdx !== null && cpOf.some((cp) => cp.stops.includes(nextIdx)) ? nextIdx : cpOf[0].stops[0];
       // 정류장의 층은 루트가 실제로 둔 층(그 정류장으로 가는 구간의 끝점)이다.
       const f = route.legs[i]?.at(-1)?.floor ?? poiFloor(p);
       const z = markerZ(m.state === 'next' ? 'nextStop' : 'stop', true) - (m.state === 'done' || m.state === 'skipped' ? 1000 : 0);
@@ -524,8 +573,19 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
       );
     }
     flushMissions();
-  }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, skippedObjectiveIds, doneIds, nextIdx, showAllExits, floor, hasFloors, merging, routeMap, latLng, LANDMARKS]);
+  }, [data, index, route, checkpoints, spawnPoiId, selectedTaskIds, doneObjectiveIds, skippedObjectiveIds, doneIds, nextIdx, showAllExits, floor, hasFloors, merging, routeMap, latLng, LANDMARKS]);
 
+  // 카드의 미션이 같은 자리 미션을 묶은 체크포인트에 들어 있으면 그 체크포인트의 미션들(카드 안에서 넘길 수 있게).
+  const siblings = useMemo(() => {
+    if (!card || !route) return [];
+    const cp = checkpoints[checkpointIndexOf(checkpoints, route.stops.findIndex((s) => s.objectiveId === card.objectiveId))];
+    if (!cp || cp.stops.length < 2) return [];
+    return cp.stops.map((i) => ({
+      objectiveId: route.stops[i].objectiveId,
+      poiId: route.stops[i].poiId,
+      label: index.objectives.get(route.stops[i].objectiveId)?.description ?? '',
+    }));
+  }, [card, route, checkpoints, index]);
   const content = useMemo(
     () => (card ? cardContent(card.objectiveId, guides, index, route, card.poiId) : null),
     [card, guides, index, route],
@@ -557,12 +617,20 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
   return (
     <section className="map-col">
       <div className="map-bar">
-        <span className={error ? 'map-bar-msg warn' : 'map-bar-msg'}>{barText(state, error)}</span>
+        <span className={error ? 'map-bar-msg warn' : 'map-bar-msg'}>{barText(state, index, error)}</span>
         {route && (
           <button type="button" aria-pressed={showAllExits} onClick={() => setShowAllExits((v) => !v)}>
             모든 탈출구
           </button>
         )}
+        <button
+          type="button"
+          aria-pressed={autoCard}
+          title="체크포인트가 바뀔 때마다 그 미션의 수행 방법 카드를 자동으로 엽니다"
+          onClick={toggleAutoCard}
+        >
+          카드 자동 열기
+        </button>
         <button type="button" disabled={spawnPoiId === null} onClick={onResetSpawn}>
           스폰 다시 선택
         </button>
@@ -587,6 +655,9 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
           content={content}
           contentKey={card ? `${card.objectiveId}:${card.poiId}` : ''}
           pinned={card?.pinned ?? false}
+          siblings={siblings}
+          currentId={card?.objectiveId ?? ''}
+          onSwitch={(s) => cardActions.current.pin(s.objectiveId, s.poiId)}
           // 위치를 잡기 전 첫 그림은 보이지 않게 둔다(크기만 잰다).
           style={cardPos ? { left: cardPos.left, top: cardPos.top } : { left: 0, top: 0, visibility: 'hidden' }}
           onClose={() => cardActions.current.close()}
@@ -632,9 +703,9 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
   );
 }
 
-function barText(state: AppState, error: string | null): string {
+function barText(state: AppState, index: DataIndex, error: string | null): string {
   if (error) return `계산 실패: ${error}`;
   if (state.spawnPoiId === null) return '스폰한 위치를 클릭하세요';
   if (!state.route) return '루트 계산 중';
-  return `정류장 ${state.route.stops.length} · 총 ${Math.round(state.route.totalMeters)} m`;
+  return `체크포인트 ${groupCheckpoints(state.route, index.pois, index.objectives).length} · 총 ${Math.round(state.route.totalMeters)} m`;
 }

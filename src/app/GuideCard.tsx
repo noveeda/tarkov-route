@@ -11,6 +11,10 @@ type Props = {
   content: CardContent | null;
   contentKey: string; // 미션이 바뀌면 안쪽 요소를 통째로 바꾼다(번역이 감싼 글자 노드를 React가 고쳐 쓰지 않게)
   pinned: boolean;
+  // 같은 체크포인트(같은 자리)의 미션들. 둘 이상이면 카드 위쪽에 번호 버튼으로 넘길 수 있게 한다.
+  siblings: Array<{ objectiveId: string; poiId: number; label: string }>;
+  currentId: string;
+  onSwitch: (sibling: { objectiveId: string; poiId: number }) => void;
   style: CSSProperties;
   ref: Ref<HTMLDivElement>;
   onClose: () => void;
@@ -20,7 +24,7 @@ type Props = {
 };
 
 // 위키 글과 캡션은 텍스트로만 넣는다(dangerouslySetInnerHTML 금지). 번호·층에는 translate="no".
-export function GuideCard({ content, contentKey, pinned, style, ref, onClose, onPin, onMouseEnter, onMouseLeave }: Props) {
+export function GuideCard({ content, contentKey, pinned, siblings, currentId, onSwitch, style, ref, onClose, onPin, onMouseEnter, onMouseLeave }: Props) {
   return (
     <div
       ref={ref}
@@ -30,12 +34,22 @@ export function GuideCard({ content, contentKey, pinned, style, ref, onClose, on
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      {content && <CardBody key={contentKey} c={content} pinned={pinned} onClose={onClose} onPin={onPin} />}
+      {content && (
+        <CardBody key={contentKey} c={content} pinned={pinned} siblings={siblings} currentId={currentId} onSwitch={onSwitch} onClose={onClose} onPin={onPin} />
+      )}
     </div>
   );
 }
 
-function CardBody({ c, pinned, onClose, onPin }: { c: CardContent; pinned: boolean; onClose: () => void; onPin: () => void }) {
+function CardBody({
+  c,
+  pinned,
+  siblings,
+  currentId,
+  onSwitch,
+  onClose,
+  onPin,
+}: Pick<Props, 'siblings' | 'currentId' | 'onSwitch'> & { c: CardContent; pinned: boolean; onClose: () => void; onPin: () => void }) {
   const [sel, setSel] = useState(0);
   const [zoom, setZoom] = useState<number | null>(null); // 크게 보는 사진의 순번
   const zoomRef = useRef<HTMLButtonElement>(null);
@@ -66,6 +80,24 @@ function CardBody({ c, pinned, onClose, onPin }: { c: CardContent; pinned: boole
           </button>
         )}
       </div>
+      {siblings.length > 1 && (
+        <div className="gc-sibs" role="group" aria-label="같은 체크포인트의 미션">
+          <span translate="no">미션</span>
+          {siblings.map((s, k) => (
+            <button
+              type="button"
+              key={s.objectiveId}
+              className={s.objectiveId === currentId ? 'gc-sib is-sel' : 'gc-sib'}
+              aria-pressed={s.objectiveId === currentId}
+              title={s.label}
+              onClick={() => onSwitch(s)}
+            >
+              {k + 1}
+            </button>
+          ))}
+          <span translate="no">/ {siblings.length}</span>
+        </div>
+      )}
       <div className="gc-mission">{c.missionKo}</div>
       {c.noWalk && <div className="gc-nowalk">{c.noWalk} · 루트에서 뺌</div>}
       {c.approximate && <div className="gc-nowalk">근사 위치</div>}

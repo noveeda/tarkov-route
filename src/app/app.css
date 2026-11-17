@@ -1915,3 +1915,82 @@ input:focus-visible {
   font-size: 12px;
   cursor: pointer;
 }
+
+/* ---- 같은 자리 미션을 묶은 체크포인트 ---- */
+.cp-missions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cp-mission button {
+  padding: 3px 0;
+}
+
+.cp-box {
+  flex: none;
+  color: var(--amber);
+}
+
+.cp-mission.is-done,
+.cp-mission.is-done .stop-quest {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+
+.cp-mission.is-skipped,
+.cp-mission.is-skipped .stop-quest {
+  color: var(--dim);
+}
+
+.next-missions {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  color: var(--bright);
+}
+
+.next-missions .nm-quest {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.next-missions .is-done {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+
+.next-missions .is-skipped {
+  color: var(--dim);
+}
+
+.mission-bar .next-missions {
+  font-size: 15px;
+}
+
+.gc-sibs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.gc-sib {
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  background: var(--map-bg);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.gc-sib.is-sel {
+  border-color: var(--amber);
+  color: var(--amber);
+}

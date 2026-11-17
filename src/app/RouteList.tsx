@@ -1,4 +1,5 @@
 import { doneInRaid, type AppState } from './state.ts';
+import { groupCheckpoints } from './checkpoints.ts';
 import { roughLegText, stopStairText } from './floorView.ts';
 import { conditionalOnlyExits, stopNumber, stopPlaceText, type DataIndex } from './view.ts';
 
@@ -33,6 +34,7 @@ export function RouteList({ index, state, nextIdx, error, onToggleDone, onUnskip
   if (!route) return <p className="note">루트 계산 중</p>;
 
   const skipped = new Set(state.skippedObjectiveIds);
+  const cps = groupCheckpoints(route, index.pois, index.objectives);
   const done = doneInRaid(state, (id) => index.objectives.get(id)?.taskId);
   const questName = (taskId: string) => index.quests.get(taskId)?.name ?? taskId;
   const exit = route.exitPoiId !== null ? index.pois.get(route.exitPoiId) : undefined;
@@ -41,39 +43,87 @@ export function RouteList({ index, state, nextIdx, error, onToggleDone, onUnskip
   return (
     <div className="route-list">
       <ul className="list">
-        {route.stops.map((stop, i) => {
+        {cps.map((cp, c) => {
+          const i0 = cp.stops[0];
+          const stop = route.stops[i0];
           const o = index.objectives.get(stop.objectiveId);
           const poi = index.pois.get(stop.poiId);
-          const stair = stopStairText(route, i, index.stairs);
-          const rough = roughLegText(route.legs[i] ?? [], index.wallStatus);
-          const isSkipped = skipped.has(stop.objectiveId) && !done.has(stop.objectiveId);
-          const cls = done.has(stop.objectiveId)
+          const stair = stopStairText(route, i0, index.stairs);
+          const rough = roughLegText(route.legs[i0] ?? [], index.wallStatus);
+          const stateOf = (id: string) => (done.has(id) ? 'done' : skipped.has(id) ? 'skipped' : 'todo');
+          const states = cp.stops.map((i) => stateOf(route.stops[i].objectiveId));
+          const cls = states.every((s) => s === 'done')
             ? 'stop is-done'
-            : isSkipped
+            : states.every((s) => s !== 'todo')
               ? 'stop is-skipped'
-              : i === nextIdx
+              : nextIdx !== null && cp.stops.includes(nextIdx)
                 ? 'stop is-next'
                 : 'stop';
+          const details = (
+            <>
+              <span className="stop-floor">{poi && stopPlaceText(o, poi, stop.approx, index.roughFloors)}</span>
+              {stair && <span className="stop-stair">{stair}</span>}
+              {rough && <span className="stop-rough">{rough}</span>}
+            </>
+          );
+          if (cp.stops.length === 1) {
+            const isSkipped = states[0] === 'skipped';
+            return (
+              <li key={stop.objectiveId} className={cls}>
+                <button
+                  type="button"
+                  title={isSkipped ? '패스 취소' : undefined}
+                  onClick={() => (isSkipped ? onUnskip(stop.objectiveId) : onToggleDone(stop.objectiveId))}
+                >
+                  <span className="stop-n">{stopNumber(c)}</span>
+                  <span className="stop-body">
+                    <span className="stop-quest">{questName(stop.taskId)}</span>
+                    <span className="stop-desc">
+                      {o?.description}
+                      {o?.optional && <span className="tag"> 선택</span>}
+                      {isSkipped && <span className="skip-tag">패스 · 눌러서 취소</span>}
+                    </span>
+                    {details}
+                  </span>
+                </button>
+              </li>
+            );
+          }
+          // 같은 자리 미션이 여럿인 체크포인트: 번호 하나에 미션 줄을 모두 보이고, 줄을 누르면 그 미션만 완료를 바꾼다.
           return (
             <li key={stop.objectiveId} className={cls}>
-              <button
-                type="button"
-                title={isSkipped ? '패스 취소' : undefined}
-                onClick={() => (isSkipped ? onUnskip(stop.objectiveId) : onToggleDone(stop.objectiveId))}
-              >
-                <span className="stop-n">{stopNumber(i)}</span>
+              <div className="stop-static">
+                <span className="stop-n">{stopNumber(c)}</span>
                 <span className="stop-body">
-                  <span className="stop-quest">{questName(stop.taskId)}</span>
-                  <span className="stop-desc">
-                    {o?.description}
-                    {o?.optional && <span className="tag"> 선택</span>}
-                    {isSkipped && <span className="skip-tag">패스 · 눌러서 취소</span>}
-                  </span>
-                  <span className="stop-floor">{poi && stopPlaceText(o, poi, stop.approx, index.roughFloors)}</span>
-                  {stair && <span className="stop-stair">{stair}</span>}
-                  {rough && <span className="stop-rough">{rough}</span>}
+                  <ul className="cp-missions">
+                    {cp.stops.map((i, k) => {
+                      const s = route.stops[i];
+                      const so = index.objectives.get(s.objectiveId);
+                      const st = states[k];
+                      return (
+                        <li key={s.objectiveId} className={`cp-mission is-${st}`}>
+                          <button
+                            type="button"
+                            title={st === 'skipped' ? '패스 취소' : undefined}
+                            onClick={() => (st === 'skipped' ? onUnskip(s.objectiveId) : onToggleDone(s.objectiveId))}
+                          >
+                            <span className="cp-box">{st === 'done' ? '[x]' : st === 'skipped' ? '[-]' : '[ ]'}</span>
+                            <span className="stop-body">
+                              <span className="stop-quest">{questName(s.taskId)}</span>
+                              <span className="stop-desc">
+                                {so?.description}
+                                {so?.optional && <span className="tag"> 선택</span>}
+                                {st === 'skipped' && <span className="skip-tag">패스 · 눌러서 취소</span>}
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {details}
                 </span>
-              </button>
+              </div>
             </li>
           );
         })}

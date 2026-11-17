@@ -33,6 +33,9 @@ export type Action =
   | { type: 'toggleObjectiveDone'; objectiveId: string }
   | { type: 'skipObjective'; objectiveId: string }
   | { type: 'unskipObjective'; objectiveId: string }
+  // 체크포인트 하나(같은 자리 미션 여럿)를 한 번에 완료·패스한다.
+  | { type: 'completeObjectives'; objectiveIds: string[] }
+  | { type: 'skipObjectives'; objectiveIds: string[] }
   | { type: 'markTaskCompleted'; taskId: string; objectiveIds: string[] }
   | { type: 'setProfile'; profile: Profile }
   | { type: 'acceptTask'; taskId: string }
@@ -150,6 +153,10 @@ export function reducer(s: AppState, a: Action): AppState {
       return { ...s, doneObjectiveIds: toggle(s.doneObjectiveIds, a.objectiveId) };
     case 'skipObjective':
       return { ...s, skippedObjectiveIds: addOnce(s.skippedObjectiveIds, [a.objectiveId]) };
+    case 'completeObjectives':
+      return { ...s, doneObjectiveIds: addOnce(s.doneObjectiveIds, a.objectiveIds) };
+    case 'skipObjectives':
+      return { ...s, skippedObjectiveIds: addOnce(s.skippedObjectiveIds, a.objectiveIds) };
     case 'unskipObjective':
       return { ...s, skippedObjectiveIds: s.skippedObjectiveIds.filter((x) => x !== a.objectiveId) };
     case 'markTaskCompleted': {

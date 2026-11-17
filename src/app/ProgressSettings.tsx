@@ -18,7 +18,17 @@ type Props = {
 
 type TraderGroup = { traderId: string; trader: string; tasks: TaskNode[] };
 
-// 상인별 묶음. 퀘스트가 많은 상인부터, 상인 안에서는 최소 레벨, 다음 이름 순서.
+// 게임 속 상인 순서(프라퍼, 테라피스트, 펜스, 스키어, 피스키퍼, 메카닉, 래그맨, 예거, 레프). 목록에 없는 상인은 뒤에 둔다.
+// 상인별 묶음(끝낸 퀘스트)과 우호도 입력 칸이 같이 쓴다.
+const TRADER_ORDER = ['프라퍼', '테라피스트', '펜스', '스키어', '피스키퍼', '메카닉', '래그맨', '예거', '레프'];
+
+const traderRank = (name: string) => {
+  const i = TRADER_ORDER.indexOf(name);
+  return i < 0 ? TRADER_ORDER.length : i;
+};
+const byTrader = (a: { trader: string }, b: { trader: string }) => traderRank(a.trader) - traderRank(b.trader) || a.trader.localeCompare(b.trader, 'ko');
+
+// 상인별 묶음. 게임 속 상인 순서, 상인 안에서는 최소 레벨, 다음 이름 순서.
 function traderGroups(g: TaskGraph): TraderGroup[] {
   const groups = new Map<string, TraderGroup>();
   for (const t of Object.values(g.tasks)) {
@@ -29,17 +39,14 @@ function traderGroups(g: TaskGraph): TraderGroup[] {
   for (const group of groups.values()) {
     group.tasks.sort((a, b) => a.minPlayerLevel - b.minPlayerLevel || a.name.localeCompare(b.name, 'ko'));
   }
-  return [...groups.values()].sort((a, b) => b.tasks.length - a.tasks.length || a.trader.localeCompare(b.trader, 'ko'));
+  return [...groups.values()].sort(byTrader);
 }
 
-// 우호도를 입력할 상인: 우호도 조건에 나오는 상인 전부.
-function loyaltyTraders(g: TaskGraph, groups: TraderGroup[]): Array<{ traderId: string; trader: string }> {
+// 우호도를 입력할 상인: 우호도 조건에 나오는 상인 전부, 게임 속 순서.
+function loyaltyTraders(g: TaskGraph): Array<{ traderId: string; trader: string }> {
   const used = new Map<string, string>();
   for (const t of Object.values(g.tasks)) for (const l of t.loyalty) used.set(l.traderId, l.trader);
-  const order = new Map(groups.map((group, i) => [group.traderId, i]));
-  return [...used]
-    .map(([traderId, trader]) => ({ traderId, trader }))
-    .sort((a, b) => (order.get(a.traderId) ?? 99) - (order.get(b.traderId) ?? 99));
+  return [...used].map(([traderId, trader]) => ({ traderId, trader })).sort(byTrader);
 }
 
 const LEVELS = [1, 2, 3, 4];
@@ -49,7 +56,7 @@ export function ProgressSettings({ graph, graphMissing, progress, onProfile, onS
   const [search, setSearch] = useState('');
   const [cascade, setCascade] = useState(true);
   const groups = useMemo(() => traderGroups(graph), [graph]);
-  const traders = useMemo(() => loyaltyTraders(graph, groups), [graph, groups]);
+  const traders = useMemo(() => loyaltyTraders(graph), [graph]);
   const { profile } = progress;
   const counts = stateCounts(Object.keys(graph.tasks), graph, progress);
   const completed = new Set(progress.completedTaskIds);
