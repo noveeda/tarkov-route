@@ -8,6 +8,7 @@ function state(over: Partial<AppState> = {}): AppState {
     selectedTaskIds: [],
     spawnPoiId: null,
     doneObjectiveIds: [],
+    skippedObjectiveIds: [],
     completedTaskIds: [],
     acceptedTaskIds: [],
     failedTaskIds: [],

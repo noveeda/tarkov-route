@@ -74,6 +74,7 @@ function state(over: Partial<AppState> = {}): AppState {
     selectedTaskIds: [],
     spawnPoiId: null,
     doneObjectiveIds: [],
+    skippedObjectiveIds: [],
     completedTaskIds: [],
     acceptedTaskIds: [],
     failedTaskIds: [],
@@ -226,6 +227,11 @@ describe('stopMarkers', () => {
     expect(m.map((x) => x.state)).toEqual(['todo', 'next', 'todo']);
     expect(stopMarkers(stops, 3, ['a', 'b', 'c'], pois).map((x) => x.state)).toEqual(['done', 'done', 'next']);
     expect(stopMarkers(stops, null, ['a', 'b', 'c', 'd'], pois).map((x) => x.state)).toEqual(['done', 'done', 'done']);
+  });
+
+  it('marks a point skipped when its stops are all done or skipped and some are skipped', () => {
+    expect(stopMarkers(stops, 3, ['a'], pois, ['c', 'b']).map((x) => x.state)).toEqual(['skipped', 'skipped', 'next']);
+    expect(stopMarkers(stops, 1, [], pois, ['a']).map((x) => x.state)).toEqual(['todo', 'next', 'todo']);
   });
 });
 

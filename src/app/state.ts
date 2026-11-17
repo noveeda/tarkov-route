@@ -6,6 +6,8 @@ export type AppState = {
   selectedTaskIds: string[];
   spawnPoiId: number | null;
   doneObjectiveIds: string[];
+  // 이번 레이드에서 패스한 정류장(완료가 아니다). 레이드 종료·루트 재계산 때 비운다.
+  skippedObjectiveIds: string[];
   completedTaskIds: string[];
   // 진행 중: 인게임에서 받아 둔(수락한) 퀘스트. 사용자가 표시한다. 모든 맵 퀘스트 id가 들어 있을 수 있다.
   acceptedTaskIds: string[];
@@ -25,10 +27,12 @@ export type AppState = {
 export type Action =
   | { type: 'toggleTask'; taskId: string }
   | { type: 'setSearch'; text: string }
-  | { type: 'pickSpawn'; poiId: number; requestId: number; plannedTaskIds: string[]; plannedDoneIds: string[] }
+  | { type: 'pickSpawn'; poiId: number; requestId: number; plannedTaskIds: string[]; plannedDoneIds: string[]; restore?: boolean }
   | { type: 'routeResult'; requestId: number; route: QuestRoute }
   | { type: 'resetSpawn' }
   | { type: 'toggleObjectiveDone'; objectiveId: string }
+  | { type: 'skipObjective'; objectiveId: string }
+  | { type: 'unskipObjective'; objectiveId: string }
   | { type: 'markTaskCompleted'; taskId: string; objectiveIds: string[] }
   | { type: 'setProfile'; profile: Profile }
   | { type: 'acceptTask'; taskId: string }
@@ -54,6 +58,7 @@ const EMPTY: AppState = {
   selectedTaskIds: [],
   spawnPoiId: null,
   doneObjectiveIds: [],
+  skippedObjectiveIds: [],
   completedTaskIds: [],
   acceptedTaskIds: [],
   failedTaskIds: [],
@@ -83,7 +88,7 @@ function toggle(ids: string[], id: string): string[] {
 // 스폰을 풀면 루트와 계산 기준도 함께 버린다. 완료 목표는 퀘스트의 진행이라 남긴다.
 // 대기 요청도 비워서 늦게 도착한 이전 결과가 들어오지 못하게 한다.
 function withoutSpawn(s: AppState): AppState {
-  return { ...s, spawnPoiId: null, route: null, pendingRequestId: null, plannedTaskIds: null, plannedDoneIds: null };
+  return { ...s, spawnPoiId: null, route: null, pendingRequestId: null, plannedTaskIds: null, plannedDoneIds: null, skippedObjectiveIds: [] };
 }
 
 // 선택이 바뀌면 이전 루트는 맞지 않으므로 스폰부터 다시 고르게 한다(Review Focus 1).
@@ -133,6 +138,8 @@ export function reducer(s: AppState, a: Action): AppState {
         route: null,
         plannedTaskIds: a.plannedTaskIds,
         plannedDoneIds: a.plannedDoneIds,
+        // 새로고침 복원 재계산은 같은 레이드라 패스를 남긴다. 스폰을 새로 고른 것이면 비운다.
+        skippedObjectiveIds: a.restore ? s.skippedObjectiveIds : [],
       };
     case 'routeResult':
       if (a.requestId !== s.pendingRequestId) return s;
@@ -141,6 +148,10 @@ export function reducer(s: AppState, a: Action): AppState {
       return withoutSpawn(s);
     case 'toggleObjectiveDone':
       return { ...s, doneObjectiveIds: toggle(s.doneObjectiveIds, a.objectiveId) };
+    case 'skipObjective':
+      return { ...s, skippedObjectiveIds: addOnce(s.skippedObjectiveIds, [a.objectiveId]) };
+    case 'unskipObjective':
+      return { ...s, skippedObjectiveIds: s.skippedObjectiveIds.filter((x) => x !== a.objectiveId) };
     case 'markTaskCompleted': {
       // 레이드 중에 기록하므로 스폰·루트·대기 요청은 그대로 두고 다시 계산하지 않는다.
       // 루트에 남은 정류장과 탈출구는 그대로 보이고, 비우는 일은 레이드 종료가 맡는다.
@@ -183,16 +194,17 @@ export function doneInRaid(
   return done;
 }
 
-// 다음에 갈 정류장: 완료하지 않은 첫 정류장. 루트가 없거나 모두 완료했으면 null.
+// 다음에 갈 정류장: 완료도 패스도 하지 않은 첫 정류장. 루트가 없거나 모두 완료했으면 null.
 export function nextStopIndex(s: AppState): number | null {
   if (!s.route) return null;
   const stopTask = new Map(s.route.stops.map((x) => [x.objectiveId, x.taskId]));
   const done = doneInRaid(s, (id) => stopTask.get(id));
-  const i = s.route.stops.findIndex((stop) => !done.has(stop.objectiveId));
+  const skipped = new Set(s.skippedObjectiveIds);
+  const i = s.route.stops.findIndex((stop) => !done.has(stop.objectiveId) && !skipped.has(stop.objectiveId));
   return i < 0 ? null : i;
 }
 
-type Saved = Pick<AppState, 'selectedTaskIds' | 'spawnPoiId' | 'plannedTaskIds' | 'plannedDoneIds'>;
+type Saved = Pick<AppState, 'selectedTaskIds' | 'spawnPoiId' | 'plannedTaskIds' | 'plannedDoneIds' | 'skippedObjectiveIds'>;
 export type Progress = Pick<AppState, 'doneObjectiveIds' | 'completedTaskIds' | 'acceptedTaskIds' | 'failedTaskIds' | 'profile'>;
 
 // route는 저장하지 않는다. 복원한 뒤 스폰이 있으면 다시 계산한다.
@@ -202,6 +214,7 @@ export function saveState(storage: Pick<Storage, 'setItem'> | null, mapId: strin
     spawnPoiId: s.spawnPoiId,
     plannedTaskIds: s.plannedTaskIds,
     plannedDoneIds: s.plannedDoneIds,
+    skippedObjectiveIds: s.skippedObjectiveIds,
   };
   const progress: Progress = {
     doneObjectiveIds: s.doneObjectiveIds,
@@ -235,7 +248,7 @@ function parseObject(raw: string): Record<string, unknown> | null {
 function parseSaved(raw: string): Saved | null {
   const v = parseObject(raw);
   if (!v) return null;
-  const { selectedTaskIds, spawnPoiId, plannedTaskIds, plannedDoneIds } = v;
+  const { selectedTaskIds, spawnPoiId, plannedTaskIds, plannedDoneIds, skippedObjectiveIds } = v;
   if (!isStringArray(selectedTaskIds)) return null;
   if (!isOptionalStringArray(plannedTaskIds) || !isOptionalStringArray(plannedDoneIds)) return null;
   if (spawnPoiId !== null && !Number.isInteger(spawnPoiId)) return null;
@@ -244,6 +257,8 @@ function parseSaved(raw: string): Saved | null {
     spawnPoiId: spawnPoiId as number | null,
     plannedTaskIds: plannedTaskIds ?? null,
     plannedDoneIds: plannedDoneIds ?? null,
+    // 나중에 더한 값: 없거나 틀리면 빈 목록.
+    skippedObjectiveIds: isStringArray(skippedObjectiveIds) ? skippedObjectiveIds : [],
   };
 }
 
@@ -327,6 +342,7 @@ export function loadState(
     spawnPoiId: saved.spawnPoiId,
     plannedTaskIds,
     plannedDoneIds: saved.plannedDoneIds.filter((id) => validObjectiveIds.has(id)),
+    skippedObjectiveIds: saved.skippedObjectiveIds.filter((id) => validObjectiveIds.has(id)),
   };
 }
 

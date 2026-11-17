@@ -311,7 +311,7 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
     // hasFloors와 맵 값(routeMap)은 데이터가 정해지면 바뀌지 않으므로 지도는 한 번만 만든다.
   }, [hasFloors, routeMap, BOUNDS, latLng]);
 
-  const { route, spawnPoiId, doneObjectiveIds, selectedTaskIds, completedTaskIds } = state;
+  const { route, spawnPoiId, doneObjectiveIds, skippedObjectiveIds, selectedTaskIds, completedTaskIds } = state;
   const floor: FloorKey = hasFloors ? shownFloor(floorAuto, floorChoice, route, nextIdx) : '1';
   const pickFloor = (key: FloorKey) => setFloorChoice(chooseFloor(key, route, nextIdx));
   const pickFloorRef = useRef(pickFloor);
@@ -507,7 +507,7 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
           .addTo(layer);
       }
     });
-    for (const m of stopMarkers(route.stops, nextIdx, doneIds, index.pois)) {
+    for (const m of stopMarkers(route.stops, nextIdx, doneIds, index.pois, skippedObjectiveIds)) {
       const p = index.pois.get(m.poiId);
       if (!p) continue;
       const size = m.state === 'next' ? 32 : 26;
@@ -518,13 +518,13 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
       const i = m.indices.find((k) => k === nextIdx) ?? m.indices[0];
       // 정류장의 층은 루트가 실제로 둔 층(그 정류장으로 가는 구간의 끝점)이다.
       const f = route.legs[i]?.at(-1)?.floor ?? poiFloor(p);
-      const z = markerZ(m.state === 'next' ? 'nextStop' : 'stop', true) - (m.state === 'done' ? 1000 : 0);
+      const z = markerZ(m.state === 'next' ? 'nextStop' : 'stop', true) - (m.state === 'done' || m.state === 'skipped' ? 1000 : 0);
       queueMission({ poiId: p.id, objectiveId: route.stops[i].objectiveId, sx: p.sx, sy: p.sy, stopIndices: m.indices }, () =>
         addMission(p, icon, route.stops[i].objectiveId, z, f),
       );
     }
     flushMissions();
-  }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, doneIds, nextIdx, showAllExits, floor, hasFloors, merging, routeMap, latLng, LANDMARKS]);
+  }, [data, index, route, spawnPoiId, selectedTaskIds, doneObjectiveIds, skippedObjectiveIds, doneIds, nextIdx, showAllExits, floor, hasFloors, merging, routeMap, latLng, LANDMARKS]);
 
   const content = useMemo(
     () => (card ? cardContent(card.objectiveId, guides, index, route, card.poiId) : null),
