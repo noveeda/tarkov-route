@@ -622,16 +622,16 @@ describe('TarkovTracker 연동 설정', () => {
   test('없거나 깨졌으면 기본값(모두 꺼짐), 틀린 칸만 기본값', () => {
     expect(loadTracker(null)).toEqual(EMPTY_TRACKER);
     const storage = memStorage();
-    expect(loadTracker(storage)).toEqual({ token: '', autoImport: false, writeEnabled: false });
+    expect(loadTracker(storage)).toEqual({ token: '', autoImport: false });
     storage.data.set(TRACKER_KEY, '{oops');
     expect(loadTracker(storage)).toEqual(EMPTY_TRACKER);
     storage.data.set(TRACKER_KEY, JSON.stringify({ token: 5, autoImport: 'yes', writeEnabled: true }));
-    expect(loadTracker(storage)).toEqual({ token: '', autoImport: false, writeEnabled: true });
+    expect(loadTracker(storage)).toEqual({ token: '', autoImport: false });
   });
 
   test('저장 왕복, 모두 비우면 키를 지운다', () => {
     const storage = memStorage();
-    const t = { token: 'PVE_x', autoImport: true, writeEnabled: false, etag: 'W/"1"', lastImportedAt: '2026-11-16T00:00:00.000Z' };
+    const t = { token: 'PVE_x', autoImport: true, etag: 'W/"1"', lastImportedAt: '2026-11-16T00:00:00.000Z' };
     saveTracker(storage, t);
     expect(loadTracker(storage)).toEqual(t);
     saveTracker(storage, EMPTY_TRACKER);

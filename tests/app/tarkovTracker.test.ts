@@ -6,7 +6,6 @@ import {
   maskToken,
   modeLabel,
   tokenMode,
-  writeTaskState,
   type CallOptions,
 } from '../../src/app/tarkovTracker';
 
@@ -123,20 +122,6 @@ describe('fetchProgress', () => {
       expect(JSON.stringify(r)).not.toContain('secret');
       if (!r.ok) expect(errorText(r.error)).not.toContain('secret');
     }
-  });
-});
-
-describe('writeTaskState', () => {
-  test('POST /progress/task/{id} 본문 { state }', async () => {
-    const { opts, seen } = fake(() => json(200, { success: true }));
-    expect(await writeTaskState(TOKEN, 'abc', 'completed', opts)).toEqual({ ok: true });
-    expect(seen[0].url).toBe('/tt-api/progress/task/abc');
-    expect(seen[0].init?.method).toBe('POST');
-    expect(JSON.parse(seen[0].init?.body as string)).toEqual({ state: 'completed' });
-    expect(await writeTaskState(TOKEN, 'abc', 'completed', fake(() => json(403, {})).opts)).toEqual({
-      ok: false,
-      error: { kind: 'forbidden', status: 403 },
-    });
   });
 });
 

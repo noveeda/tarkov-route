@@ -379,13 +379,11 @@ export type TrackerSettings = {
   token: string;
   // 사이트를 열 때 한 번 가져오기(기본 꺼짐).
   autoImport: boolean;
-  // 완료 표시를 TarkovTracker에도 기록(기본 꺼짐).
-  writeEnabled: boolean;
   // 마지막으로 적용한 응답의 ETag와 시각(ISO). 자동 가져오기는 ETag로 바뀐 것이 없으면 건너뛴다.
   etag?: string;
   lastImportedAt?: string;
 };
-export const EMPTY_TRACKER: TrackerSettings = { token: '', autoImport: false, writeEnabled: false };
+export const EMPTY_TRACKER: TrackerSettings = { token: '', autoImport: false };
 
 // 없거나 깨졌으면 기본값. 틀린 칸은 그 칸만 기본값으로 읽는다.
 export function loadTracker(storage: Pick<Storage, 'getItem'> | null): TrackerSettings {
@@ -396,7 +394,6 @@ export function loadTracker(storage: Pick<Storage, 'getItem'> | null): TrackerSe
     const out: TrackerSettings = {
       token: typeof v.token === 'string' ? v.token : '',
       autoImport: v.autoImport === true,
-      writeEnabled: v.writeEnabled === true,
     };
     if (typeof v.etag === 'string') out.etag = v.etag;
     if (typeof v.lastImportedAt === 'string') out.lastImportedAt = v.lastImportedAt;
@@ -409,7 +406,7 @@ export function loadTracker(storage: Pick<Storage, 'getItem'> | null): TrackerSe
 export function saveTracker(storage: Pick<Storage, 'setItem' | 'removeItem'> | null, t: TrackerSettings): void {
   try {
     // 토큰을 지우고 다른 값도 기본이면 키를 남기지 않는다.
-    if (t.token === '' && !t.autoImport && !t.writeEnabled && !t.etag && !t.lastImportedAt) storage?.removeItem(TRACKER_KEY);
+    if (t.token === '' && !t.autoImport && !t.etag && !t.lastImportedAt) storage?.removeItem(TRACKER_KEY);
     else storage?.setItem(TRACKER_KEY, JSON.stringify(t));
   } catch {
     // 저장하지 못해도 이번 화면에서는 그대로 쓰인다.

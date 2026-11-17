@@ -12,7 +12,7 @@ import { QuestPanel } from './QuestPanel.tsx';
 import { loadFilter, saveFilter } from './questFilter.ts';
 import { Completion, KitInfo, RaidPanel } from './RaidPanel.tsx';
 import { loadState, loadTracker, nextStopIndex, reducer, saveState, saveTracker, type TrackerSettings } from './state.ts';
-import { errorText, fetchProgress, writeTaskState, type TrackerProgress } from './tarkovTracker.ts';
+import { errorText, fetchProgress, type TrackerProgress } from './tarkovTracker.ts';
 import { Toast, TrackerPreview, TrackerSection } from './TrackerSync.tsx';
 import { applyFollow, applyMerge, diffProgress, hasChanges, type SyncDiff } from './trackerSync.ts';
 import { buildIndex, needsReplan, planRequest } from './view.ts';
@@ -144,27 +144,7 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
     setPreview(null);
   };
 
-  // 쓰기 켜짐: 완료·완료 취소를 TarkovTracker에도 기록한다. 실패해도 우리 쪽 기록은 그대로 두고 알림만 띄운다.
-  const writeThrough = (taskIds: string[], completed: boolean) => {
-    const t = latest.current.tracker;
-    if (!t.writeEnabled || t.token === '' || taskIds.length === 0) return;
-    void (async () => {
-      for (const id of taskIds) {
-        const r = await writeTaskState(t.token, id, completed ? 'completed' : 'uncompleted');
-        if (!r.ok) {
-          setToast(`TarkovTracker 기록 실패: ${errorText(r.error)}`);
-          return;
-        }
-      }
-    })();
-  };
-  const setCompleted = (taskIds: string[], completed: boolean) => {
-    // 이미 그 상태인 퀘스트는 쓰지 않는다(쓰기 한도 하루 100회).
-    const done = new Set(state.completedTaskIds);
-    const changed = taskIds.filter((id) => done.has(id) !== completed);
-    dispatch({ type: 'setCompleted', taskIds, completed });
-    writeThrough(changed, completed);
-  };
+  const setCompleted = (taskIds: string[], completed: boolean) => dispatch({ type: 'setCompleted', taskIds, completed });
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<WorkerResponse>) => {
@@ -224,7 +204,6 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
       taskId,
       objectiveIds: index.quests.get(taskId)?.objectives.map((o) => o.id) ?? [],
     });
-    if (!state.completedTaskIds.includes(taskId)) writeThrough([taskId], true);
   };
 
   // 배치가 바뀌어도 자식 자리는 그대로 두어 지도(Leaflet)를 다시 만들지 않는다. 자리 배치는 CSS(.is-portrait)가 한다.

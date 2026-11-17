@@ -101,29 +101,13 @@ export async function fetchProgress(token: string, etag?: string, opts: CallOpti
   return tag ? { ok: true, progress, etag: tag } : { ok: true, progress };
 }
 
-export async function writeTaskState(
-  token: string,
-  taskId: string,
-  state: 'completed' | 'uncompleted' | 'failed',
-  opts: CallOptions = {},
-): Promise<{ ok: true } | { ok: false; error: TrackerError }> {
-  const res = await call(
-    `/progress/task/${encodeURIComponent(taskId)}`,
-    token,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state }) },
-    opts,
-  );
-  if (!(res instanceof Response)) return { ok: false, error: res };
-  return res.ok ? { ok: true } : { ok: false, error: errorOf(res) };
-}
-
 // 화면 문구. 토큰은 들어가지 않는다.
 export function errorText(e: TrackerError): string {
   switch (e.kind) {
     case 'auth':
       return '토큰이 맞지 않습니다';
     case 'forbidden':
-      return '이 토큰에 권한이 없습니다(읽기 GP·쓰기 WP)';
+      return '이 토큰에 읽기 권한(GP)이 없습니다';
     case 'rate': {
       if (e.retryAfterSec === undefined) return '오늘 사용량 초과, 나중에 다시 시도하세요';
       return `오늘 사용량 초과, ${Math.max(1, Math.ceil(e.retryAfterSec / 60))}분 뒤`;

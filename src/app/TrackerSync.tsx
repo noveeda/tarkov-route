@@ -32,7 +32,7 @@ export function TrackerSection({ settings, busy, message, canImport, onChange, o
     setEditing(false);
   };
   const clearToken = () => {
-    onChange({ ...settings, token: '', etag: undefined, lastImportedAt: undefined, autoImport: false, writeEnabled: false });
+    onChange({ ...settings, token: '', etag: undefined, lastImportedAt: undefined, autoImport: false });
     setEditing(true);
   };
 
@@ -100,16 +100,12 @@ export function TrackerSection({ settings, busy, message, canImport, onChange, o
         />
         사이트를 열 때 자동으로 가져오기
       </label>
-      <label className="ps-cascade">
-        <input
-          type="checkbox"
-          checked={settings.writeEnabled}
-          disabled={settings.token === ''}
-          onChange={(e) => onChange({ ...settings, writeEnabled: e.target.checked })}
-        />
-        완료를 TarkovTracker에도 기록
-        {settings.writeEnabled && <span className="muted"> (토큰에 쓰기 권한 WP가 필요합니다)</span>}
-      </label>
+      <div className="tt-hint muted">
+        이 사이트는 가져오기만 합니다. 기록은 TarkovMonitor가 합니다(TarkovTracker 토큰 + Monitor 설치):{' '}
+        <a href="https://github.com/the-hideout/TarkovMonitor" target="_blank" rel="noreferrer">
+          TarkovMonitor
+        </a>
+      </div>
     </section>
   );
 }
