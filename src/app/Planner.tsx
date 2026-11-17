@@ -11,7 +11,10 @@ import { ProgressSettings } from './ProgressSettings.tsx';
 import { QuestPanel } from './QuestPanel.tsx';
 import { loadFilter, saveFilter } from './questFilter.ts';
 import { Completion, KitInfo, RaidPanel } from './RaidPanel.tsx';
-import { loadState, nextStopIndex, reducer, saveState } from './state.ts';
+import { loadState, loadTracker, nextStopIndex, reducer, saveState, saveTracker, type TrackerSettings } from './state.ts';
+import { errorText, fetchProgress, type TrackerProgress } from './tarkovTracker.ts';
+import { Toast, TrackerPreview, TrackerSection } from './TrackerSync.tsx';
+import { applyFollow, applyMerge, diffProgress, hasChanges, type SyncDiff } from './trackerSync.ts';
 import { buildIndex, needsReplan, planRequest } from './view.ts';
 
 // 저장소 속성을 읽기만 해도 예외가 날 수 있다(차단된 쿠키 등). 못 쓰면 null.
@@ -33,6 +36,9 @@ function loadTaskGraph(): Promise<TaskGraph | null> {
   return taskGraphP;
 }
 const EMPTY_GRAPH: TaskGraph = { builtAt: '', tasks: {} };
+
+// 자동 가져오기는 사이트를 열 때 한 번뿐이다(맵을 바꿔 Planner가 다시 만들어져도 다시 부르지 않는다).
+let autoImportTried = false;
 
 type Props = { routeMap: RouteMap; data: MapData; guides: GuideData | null; floors: FloorsMeta | null; worker: Worker; mapSelect: ReactNode };
 
@@ -79,6 +85,69 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
   };
   const [progressOpen, setProgressOpen] = useState(false);
   const closeProgress = useCallback(() => setProgressOpen(false), []);
+
+  // TarkovTracker 연동. 토큰은 이 브라우저의 로컬 저장소에만 둔다.
+  const [tracker, setTrackerState] = useState(() => loadTracker(storage));
+  const setTracker = useCallback(
+    (next: TrackerSettings) => {
+      setTrackerState(next);
+      saveTracker(storage, next);
+    },
+    [storage],
+  );
+  const [ttBusy, setTtBusy] = useState(false);
+  const [ttMessage, setTtMessage] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ diff: SyncDiff; theirs: TrackerProgress; etag?: string } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const clearToast = useCallback(() => setToast(null), []);
+  const closePreview = useCallback(() => setPreview(null), []);
+  // 비동기 결과가 도착했을 때의 최신 상태(차이는 그때의 진행 기록과 비교한다).
+  const latest = useRef({ state, tracker, graph });
+  useEffect(() => {
+    latest.current = { state, tracker, graph };
+  }, [state, tracker, graph]);
+
+  // auto: 자동 가져오기(ETag로 바뀐 것이 없으면 건너뜀, 바뀐 점이 없으면 미리보기를 띄우지 않음, 결과는 알림으로).
+  // 수동 가져오기는 ETag 없이 부르고 미리보기를 늘 보인다(취소한 뒤 다시 눌러도 같은 미리보기가 나와야 한다).
+  const runImport = useCallback(async (auto: boolean) => {
+    const { tracker: t } = latest.current;
+    if (t.token === '') return;
+    setTtBusy(true);
+    setTtMessage(null);
+    const r = await fetchProgress(t.token, auto ? t.etag : undefined);
+    setTtBusy(false);
+    // 기다리는 사이 토큰을 바꾸거나 지웠으면 이전 토큰의 결과는 버린다.
+    if (latest.current.tracker.token !== t.token) return;
+    const say = (text: string) => (auto ? setToast(`TarkovTracker: ${text}`) : setTtMessage(text));
+    if (!r.ok) return say(errorText(r.error));
+    if ('notModified' in r) return say('바뀐 것이 없습니다');
+    const { state: s, graph: g } = latest.current;
+    const diff = diffProgress(
+      { completed: new Set(s.completedTaskIds), failed: new Set(s.failedTaskIds), profile: s.profile },
+      r.progress,
+      g ?? EMPTY_GRAPH,
+    );
+    if (auto && !hasChanges(diff)) return say('바뀐 것이 없습니다');
+    setPreview({ diff, theirs: r.progress, etag: r.etag });
+  }, []);
+
+  useEffect(() => {
+    // 그래프를 못 읽었으면(null) 가져오지 않는다(따르기가 우리 기록을 모두 풀게 된다).
+    if (autoImportTried || !graph || !tracker.autoImport || tracker.token === '') return;
+    autoImportTried = true;
+    void runImport(true);
+  }, [graph, tracker.autoImport, tracker.token, runImport]);
+
+  const applyImport = (mode: 'merge' | 'follow') => {
+    if (!preview) return;
+    const progress = mode === 'merge' ? applyMerge(state, preview.diff) : applyFollow(state, preview.theirs, graph ?? EMPTY_GRAPH);
+    dispatch({ type: 'applyProgress', progress });
+    setTracker({ ...tracker, etag: preview.etag, lastImportedAt: new Date().toISOString() });
+    setTtMessage(mode === 'merge' ? '합쳤습니다' : 'TarkovTracker 기록을 따랐습니다');
+    setPreview(null);
+  };
+
+  const setCompleted = (taskIds: string[], completed: boolean) => dispatch({ type: 'setCompleted', taskIds, completed });
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<WorkerResponse>) => {
@@ -132,12 +201,13 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
   // Worker는 요청 순서대로 답하므로, 루트가 있을 때 마지막에 온 결과가 그 루트의 결과다.
   const ms = state.route ? (stats?.ms ?? null) : null;
   const toggleDone = (objectiveId: string) => dispatch({ type: 'toggleObjectiveDone', objectiveId });
-  const markCompleted = (taskId: string) =>
+  const markCompleted = (taskId: string) => {
     dispatch({
       type: 'markTaskCompleted',
       taskId,
       objectiveIds: index.quests.get(taskId)?.objectives.map((o) => o.id) ?? [],
     });
+  };
 
   // 배치가 바뀌어도 자식 자리는 그대로 두어 지도(Leaflet)를 다시 만들지 않는다. 자리 배치는 CSS(.is-portrait)가 한다.
   return (
@@ -172,7 +242,7 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
         onAccept={(taskId) => dispatch({ type: 'acceptTask', taskId })}
         onUnaccept={(taskId) => dispatch({ type: 'unacceptTask', taskId })}
         onComplete={markCompleted}
-        onUncomplete={(taskId) => dispatch({ type: 'setCompleted', taskIds: [taskId], completed: false })}
+        onUncomplete={(taskId) => setCompleted([taskId], false)}
       />
       <MapView
         routeMap={routeMap}
@@ -206,12 +276,26 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
           graphMissing={graph === null}
           progress={state}
           onProfile={(profile) => dispatch({ type: 'setProfile', profile })}
-          onSetCompleted={(taskIds, completed) => dispatch({ type: 'setCompleted', taskIds, completed })}
+          onSetCompleted={setCompleted}
           onAccept={(taskId) => dispatch({ type: 'acceptTask', taskId })}
           onUnaccept={(taskId) => dispatch({ type: 'unacceptTask', taskId })}
           onClose={closeProgress}
+          tracker={
+            <TrackerSection
+              settings={tracker}
+              busy={ttBusy}
+              message={ttMessage}
+              canImport={!!graph}
+              onChange={setTracker}
+              onImport={() => void runImport(false)}
+            />
+          }
         />
       )}
+      {preview && (
+        <TrackerPreview diff={preview.diff} onMerge={() => applyImport('merge')} onFollow={() => applyImport('follow')} onCancel={closePreview} />
+      )}
+      {toast && <Toast text={toast} onDone={clearToast} />}
     </div>
   );
 }

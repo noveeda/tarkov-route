@@ -1749,3 +1749,112 @@ input:focus-visible {
 .ps-task.is-completed .ps-task-name {
   color: var(--dim);
 }
+
+/* ---- TarkovTracker 연동(진행 상황 창 안) ---- */
+.tt {
+  margin: 4px 0 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.tt h4 {
+  margin: 0 0 6px;
+}
+
+.tt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 6px;
+}
+
+.tt-token {
+  flex: 1;
+  min-width: 160px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 1px 4px;
+  font: inherit;
+}
+
+.tt-masked {
+  color: var(--bright);
+  letter-spacing: 0.06em;
+}
+
+.tt-mode {
+  border: 1px solid var(--amber);
+  padding: 0 4px;
+  color: var(--amber);
+  font-size: 11px;
+}
+
+.tt-mode.warn {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.tt-hint {
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+
+.tt-hint a {
+  color: var(--muted);
+}
+
+.tt-msg {
+  margin-bottom: 6px;
+  color: var(--amber);
+}
+
+.lb-btn:disabled {
+  color: var(--dim);
+  border-color: var(--rule);
+  cursor: default;
+}
+
+.tt-panel {
+  width: min(420px, 100%);
+  font-size: 13px;
+}
+
+.tt-lines {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.tt-lines li {
+  padding: 2px 0;
+}
+
+.tt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.tt-primary {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.tt-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  z-index: 2100;
+  max-width: calc(100vw - 32px);
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  background: var(--bg);
+  border: 1px solid var(--amber);
+  color: var(--fg);
+  font-size: 12px;
+  cursor: pointer;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { TaskGraph, TaskNode } from '../data/types.ts';
 import { prerequisitesToComplete, questState, type Faction, type Profile } from './availability.ts';
 import { STATE_LABEL, STATE_ORDER, stateCounts, type ProgressInput } from './questFilter.ts';
@@ -12,6 +12,8 @@ type Props = {
   onAccept: (taskId: string) => void;
   onUnaccept: (taskId: string) => void;
   onClose: () => void;
+  // TarkovTracker 연동 칸(TrackerSection)
+  tracker?: ReactNode;
 };
 
 type TraderGroup = { traderId: string; trader: string; tasks: TaskNode[] };
@@ -43,7 +45,7 @@ function loyaltyTraders(g: TaskGraph, groups: TraderGroup[]): Array<{ traderId: 
 const LEVELS = [1, 2, 3, 4];
 
 // 진행 상황 설정 창: 레벨, 진영, 상인 우호도, 받은(진행 중)·끝낸 퀘스트를 모든 맵 기준으로 입력한다.
-export function ProgressSettings({ graph, graphMissing, progress, onProfile, onSetCompleted, onAccept, onUnaccept, onClose }: Props) {
+export function ProgressSettings({ graph, graphMissing, progress, onProfile, onSetCompleted, onAccept, onUnaccept, onClose, tracker }: Props) {
   const [search, setSearch] = useState('');
   const [cascade, setCascade] = useState(true);
   const groups = useMemo(() => traderGroups(graph), [graph]);
@@ -52,6 +54,7 @@ export function ProgressSettings({ graph, graphMissing, progress, onProfile, onS
   const counts = stateCounts(Object.keys(graph.tasks), graph, progress);
   const completed = new Set(progress.completedTaskIds);
   const accepted = new Set(progress.acceptedTaskIds);
+  const failed = new Set(progress.failedTaskIds);
   const q = search.trim().toLowerCase();
 
   useEffect(() => {
@@ -136,6 +139,8 @@ export function ProgressSettings({ graph, graphMissing, progress, onProfile, onS
           ))}
         </div>
 
+        {tracker}
+
         <h4>받은 퀘스트 · 끝낸 퀘스트</h4>
         <input className="search" type="search" placeholder="퀘스트 검색" value={search} onChange={(e) => setSearch(e.target.value)} />
         <label className="ps-cascade">
@@ -147,7 +152,7 @@ export function ProgressSettings({ graph, graphMissing, progress, onProfile, onS
             const tasks = group.tasks.filter((t) => {
               if (q && !t.name.toLowerCase().includes(q)) return false;
               // 진영을 입력했으면 반대 진영 퀘스트는 숨긴다(퀘스트 목록과 같다).
-              return !questState(t.id, graph, completed, accepted, profile).reasons.some((r) => r.kind === 'faction');
+              return !questState(t.id, graph, completed, accepted, profile, failed).reasons.some((r) => r.kind === 'faction');
             });
             if (tasks.length === 0) return null;
             const done = tasks.filter((t) => completed.has(t.id)).length;
@@ -158,7 +163,7 @@ export function ProgressSettings({ graph, graphMissing, progress, onProfile, onS
                 </summary>
                 <ul className="ps-tasks">
                   {tasks.map((t) => {
-                    const st = questState(t.id, graph, completed, accepted, profile).state;
+                    const st = questState(t.id, graph, completed, accepted, profile, failed).state;
                     return (
                       <li key={t.id} className={`ps-task is-${st}`}>
                         <span className="ps-task-name">

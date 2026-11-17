@@ -68,6 +68,21 @@ describe('questState', () => {
     expect(questState('H', b, set('W', 'Y'), none, noProfile).state).toBe('locked');
   });
 
+  test('실패 기록(failed): 그 퀘스트는 완료 아님·수락 불가, 그 실패를 요구하는 분기는 열림', () => {
+    // A가 실패: F(failed 요구)·D의 A 조건(complete|failed)은 충족, B(complete 요구)는 잠김.
+    const failed = set('A');
+    expect(questState('A', g, none, none, noProfile, failed)).toEqual({ state: 'locked', reasons: [{ kind: 'failed' }] });
+    expect(reasonText({ kind: 'failed' })).toBe('실패한 퀘스트');
+    // 받아 둔(진행 중) 표시가 남아 있어도 실패가 먼저다.
+    expect(questState('A', g, none, set('A'), noProfile, failed).state).toBe('locked');
+    expect(questState('F', g, none, none, noProfile, failed).state).toBe('available');
+    expect(questState('D', g, set('X'), none, noProfile, failed).state).toBe('available');
+    expect(questState('B', g, none, none, noProfile, failed).state).toBe('locked');
+    // 완료 기록이 있으면 완료가 먼저이고 실패로 보지 않는다.
+    expect(questState('A', g, set('A'), none, noProfile, failed).state).toBe('completed');
+    expect(questState('F', g, set('A'), none, noProfile, failed).state).toBe('locked');
+  });
+
   test('failed만 요구하면 잠김, 이유 "선행 퀘스트 실패 시 열림"', () => {
     const s = questState('F', g, set('A'), none, noProfile);
     expect(s.state).toBe('locked');
