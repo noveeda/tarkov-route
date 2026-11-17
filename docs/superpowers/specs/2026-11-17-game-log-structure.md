@@ -100,3 +100,28 @@
 - 마지막 상태가 받음 → 진행 중(완료·실패에서 뺌), 완료 → 완료(진행 중·실패에서 뺌), 실패 → 실패(진행 중·완료에서 뺌).
 - 첫 연결·프로필·기준 시각을 바꿀 때: 전체를 접어 미리보기 → [합치기] [취소].
 - 자동 읽기(15초, 탭이 보일 때): **새로 읽은 이벤트가 건드린 퀘스트만** 그 퀘스트의 마지막 상태로 맞춘다(사용자가 손으로 바꾼 다른 퀘스트를 매번 되돌리지 않는다). 작은 알림 "로그: 받음 +2, 완료 +1".
+
+## 9. 오류 분류 표 ↔ 시험(가짜 로그 조각)
+
+| # | 시험 |
+|---|---|
+| E1 | `tests/app/logFolder.test.ts` isSupported |
+| E2 | `logFolder.test.ts` resolveLogsDir |
+| E3 | `logFolder.test.ts` syncLogs(권한 없음 → 데이터 그대로) |
+| E4 | `gameLog.test.ts` parseSessionName null, `logFolder.test.ts` readLogs 모르는 폴더 수 |
+| E5 | `logFolder.test.ts` readLogs(빈 세션 건너뜀) |
+| E6 | `gameLog.test.ts` attributeProfiles 판정 불가, `logSync.test.ts` logIssueLines |
+| E7 | `gameLog.test.ts` 깨진 JSON |
+| E8 | `gameLog.test.ts` 덜 써진 레코드·줄바꿈 없는 줄·final, `logFolder.test.ts` 이어 붙이기 |
+| E9 | `logFolder.test.ts` 읽기 실패 → 위치 그대로 |
+| E10 | `logFolder.test.ts` 작아진 파일 |
+| E11 | `gameLog.test.ts` templateId 형식 |
+| E12 | `logSync.test.ts` 그래프 밖 개수 |
+| E13 | `gameLog.test.ts` 같은 _id |
+| E14 | `gameLog.test.ts` dt 마지막 승리·같은 dt 읽은 순서·재시작 |
+| E15 | `gameLog.test.ts` since, estimateWipe(한 번·두 번·증거 없음·반복 퀘스트) |
+| E16 | `gameLog.test.ts` 세션 중 프로필 전환·고른 프로필만 |
+| E17 | `gameLog.test.ts` 모드 ? |
+| E18 | `logSync.test.ts` 완료에서 풀림 수 |
+
+실제 로그 확인(값 없이 개수만, `.superpowers/sdd/…/probe8.mjs`): 이벤트 1,436/1,436, 무작위 위치에서 잘라 이어 읽어도 같은 결과, 읽지 못함 0, 형식 다름 0, 판정 불가 0.

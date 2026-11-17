@@ -9,11 +9,13 @@ import { MapView } from './MapView.tsx';
 import { MissionBar } from './MissionBar.tsx';
 import { ProgressSettings } from './ProgressSettings.tsx';
 import { QuestPanel } from './QuestPanel.tsx';
+import { LogPreview, LogSection } from './LogSync.tsx';
 import { loadFilter, saveFilter } from './questFilter.ts';
 import { Completion, KitInfo, RaidPanel } from './RaidPanel.tsx';
-import { loadState, loadTracker, nextStopIndex, reducer, saveState, saveTracker, type TrackerSettings } from './state.ts';
+import { loadState, loadTracker, nextStopIndex, reducer, saveState, saveTracker, type Progress, type TrackerSettings } from './state.ts';
 import { errorText, fetchProgress, type TrackerProgress } from './tarkovTracker.ts';
 import { Toast, TrackerPreview, TrackerSection } from './TrackerSync.tsx';
+import { useGameLog } from './useGameLog.ts';
 import { applyFollow, applyMerge, diffProgress, hasChanges, type SyncDiff } from './trackerSync.ts';
 import { buildIndex, needsReplan, planRequest } from './view.ts';
 
@@ -106,6 +108,11 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
   useEffect(() => {
     latest.current = { state, tracker, graph };
   }, [state, tracker, graph]);
+
+  // 게임 로그 연결(로그 폴더를 이 브라우저 안에서만 읽음). 결과는 진행 기록에 합치고 자동 읽기 결과는 작은 알림으로.
+  const getProgress = useCallback((): Progress => latest.current.state, []);
+  const applyProgress = useCallback((progress: Progress) => dispatch({ type: 'applyProgress', progress }), []);
+  const gameLog = useGameLog({ storage, graph, getProgress, onApply: applyProgress, onToast: setToast });
 
   // auto: 자동 가져오기(ETag로 바뀐 것이 없으면 건너뜀, 바뀐 점이 없으면 미리보기를 띄우지 않음, 결과는 알림으로).
   // 수동 가져오기는 ETag 없이 부르고 미리보기를 늘 보인다(취소한 뒤 다시 눌러도 같은 미리보기가 나와야 한다).
@@ -247,6 +254,7 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
         onUnaccept={(taskId) => dispatch({ type: 'unacceptTask', taskId })}
         onComplete={markCompleted}
         onUncomplete={(taskId) => setCompleted([taskId], false)}
+        onSelectTasks={(taskIds) => dispatch({ type: 'selectTasks', taskIds })}
       />
       <MapView
         routeMap={routeMap}
@@ -295,10 +303,14 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
               onImport={() => void runImport(false)}
             />
           }
+          gameLog={<LogSection {...gameLog.section} />}
         />
       )}
       {preview && (
         <TrackerPreview diff={preview.diff} onMerge={() => applyImport('merge')} onFollow={() => applyImport('follow')} onCancel={closePreview} />
+      )}
+      {gameLog.preview && (
+        <LogPreview diff={gameLog.preview.diff} title={gameLog.preview.title} onMerge={gameLog.preview.onMerge} onCancel={gameLog.preview.onCancel} />
       )}
       {toast && <Toast text={toast} onDone={clearToast} />}
     </div>

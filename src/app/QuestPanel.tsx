@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { MapData, Quest, TaskGraph } from '../data/types.ts';
 import type { QuestStateKind } from './availability.ts';
 import { TAB_LABEL, type Tab } from './layout.ts';
-import { profileHints, questRows, reasonChips, STATE_LABEL, STATE_ORDER, type Row } from './questFilter.ts';
+import { activeTaskIds, profileHints, questRows, reasonChips, selectActive, STATE_LABEL, STATE_ORDER, type Row } from './questFilter.ts';
 import { RouteList } from './RouteList.tsx';
 import type { AppState } from './state.ts';
 import { objectiveGroups, objectiveProgress, questMetaText, type DataIndex } from './view.ts';
@@ -32,6 +32,8 @@ type Props = {
   onUnaccept: (taskId: string) => void;
   onComplete: (taskId: string) => void;
   onUncomplete: (taskId: string) => void;
+  // 이 맵 진행 중 퀘스트를 한 번에 루트에 더한다(이미 고른 것은 그대로).
+  onSelectTasks: (taskIds: string[]) => void;
 };
 
 // 왼쪽 패널: 퀘스트 고르기 | 루트 정류장 목록. 세로 배치에서는 지도 아래 탭 패널이 되고 준비물 탭이 붙는다.
@@ -70,16 +72,20 @@ const toggleKind = (filter: QuestStateKind[], kind: QuestStateKind) =>
   filter.includes(kind) ? filter.filter((k) => k !== kind) : STATE_ORDER.filter((k) => k === kind || filter.includes(k));
 
 function QuestList(props: Props) {
-  const { data, state, graph, filter, onFilter, onOpenProgress, onSearch, onToggleTask, onToggleDone } = props;
+  const { data, state, graph, filter, onFilter, onOpenProgress, onSearch, onToggleTask, onToggleDone, onSelectTasks } = props;
   const selected = new Set(state.selectedTaskIds);
   const done = new Set(state.doneObjectiveIds);
   const { rows, counts } = questRows(data.quests, state.search, filter, graph, state, selected);
   const hints = profileHints(state.profile);
+  const active = selectActive(activeTaskIds(data.quests, graph, state), selected);
   return (
     <>
       <div className="qs-bar">
         <button type="button" className="qs-progress" onClick={onOpenProgress}>
           진행 상황
+        </button>
+        <button type="button" className="qs-progress qs-select-active" disabled={active.toAdd.length === 0} onClick={() => onSelectTasks(active.toAdd)}>
+          이 맵 진행 중 {active.count}개 전부 선택
         </button>
         {hints.length > 0 && <span className="qs-hints">{hints.join(' · ')}</span>}
       </div>

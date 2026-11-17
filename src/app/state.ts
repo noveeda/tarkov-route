@@ -26,6 +26,8 @@ export type AppState = {
 
 export type Action =
   | { type: 'toggleTask'; taskId: string }
+  // 여러 퀘스트를 한 번에 루트에 더한다("이 맵 진행 중 전부 선택"). 이미 고른 것은 그대로.
+  | { type: 'selectTasks'; taskIds: string[] }
   | { type: 'setSearch'; text: string }
   | { type: 'pickSpawn'; poiId: number; requestId: number; plannedTaskIds: string[]; plannedDoneIds: string[]; restore?: boolean }
   | { type: 'routeResult'; requestId: number; route: QuestRoute }
@@ -106,6 +108,12 @@ export function reducer(s: AppState, a: Action): AppState {
       const adding = !s.selectedTaskIds.includes(a.taskId);
       const next = withSelection(s, toggle(s.selectedTaskIds, a.taskId));
       return adding ? { ...next, acceptedTaskIds: addOnce(s.acceptedTaskIds, [a.taskId]) } : next;
+    }
+    case 'selectTasks': {
+      const adding = a.taskIds.filter((id) => !s.selectedTaskIds.includes(id));
+      if (adding.length === 0) return s;
+      const next = withSelection(s, addOnce(s.selectedTaskIds, adding));
+      return { ...next, acceptedTaskIds: addOnce(s.acceptedTaskIds, adding) };
     }
     case 'acceptTask':
       return { ...s, acceptedTaskIds: addOnce(s.acceptedTaskIds, [a.taskId]) };

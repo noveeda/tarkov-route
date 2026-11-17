@@ -1916,6 +1916,47 @@ input:focus-visible {
   cursor: pointer;
 }
 
+/* ---- 게임 로그 연결(진행 상황 창 안)과 진행 중 전부 선택 ---- */
+.qs-bar {
+  flex-wrap: wrap;
+}
+
+.qs-select-active:disabled {
+  color: var(--dim);
+  border-color: var(--rule);
+  cursor: default;
+}
+
+.gl-path {
+  word-break: break-all;
+  color: var(--muted);
+}
+
+.gl-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 6px;
+}
+
+.gl-field select,
+.gl-field input[type='date'] {
+  max-width: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  font: inherit;
+}
+
+.gl-issues {
+  margin: 0 0 6px;
+  padding-left: 18px;
+  color: var(--warn);
+  font-size: 12px;
+}
+
 /* ---- 같은 자리 미션을 묶은 체크포인트 ---- */
 .cp-missions {
   margin: 0;

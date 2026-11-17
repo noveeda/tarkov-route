@@ -6,7 +6,10 @@ import {
   EMPTY_LOG_SETTINGS,
   hasLogChanges,
   loadLogSettings,
+  logIssueLines,
   logPreviewLines,
+  profileLabel,
+  sinceText,
   logToastText,
   onlyTouched,
   saveLogSettings,
@@ -107,5 +110,33 @@ describe('설정 저장', () => {
   });
   test('loadLogSettings(null)은 기본값', () => {
     expect(loadLogSettings(null)).toEqual(EMPTY_LOG_SETTINGS);
+  });
+});
+
+describe('화면 문구(숫자·앞 4자만)', () => {
+  test('profileLabel: 프로필 id는 앞 4자, 모드, 마지막 기록 날짜, 이벤트 수', () => {
+    const lastDt = Date.UTC(2026, 0, 2, 3) / 1000;
+    const label = profileLabel({ key: 'abcd' + 'e'.repeat(20), mode: 'pve', events: 12, lastDt });
+    expect(label).toMatch(/^abcd · PvE · 마지막 \d{4}-\d{2}-\d{2} · 이벤트 12$/);
+    expect(label).not.toContain('abcde');
+    expect(profileLabel({ key: 'x'.repeat(24), mode: '?', events: 0, lastDt: 0 })).toBe('xxxx · 모드 ? · 기록 없음');
+  });
+
+  test('sinceText: 고른 날짜·전체·와이프 추정·추정 없음', () => {
+    expect(sinceText(undefined, undefined)).toBe('전체 기록 (와이프 흔적 없음)');
+    expect(sinceText(0, 1000)).toBe('전체 기록');
+    expect(sinceText(undefined, Date.UTC(2026, 0, 2, 3) / 1000)).toMatch(/^\d{4}-\d{2}-\d{2} 이후 \(와이프 추정\)$/);
+    expect(sinceText(Date.UTC(2026, 0, 2, 3) / 1000, 5)).toMatch(/^\d{4}-\d{2}-\d{2} 이후$/);
+  });
+
+  test('logIssueLines: 오류 분류 표 E4·E6·E7·E9·E11 문구, 0이면 안 보임', () => {
+    expect(logIssueLines({ unattributed: 0, skipped: 0, badTemplate: 0, unknownFolders: 0, failedFiles: 0 })).toEqual([]);
+    expect(logIssueLines({ unattributed: 3, skipped: 2, badTemplate: 1, unknownFolders: 4, failedFiles: 5 })).toEqual([
+      '프로필 판정 불가 이벤트 3개 (반영 안 함)',
+      '읽지 못한 알림 2개',
+      '형식이 다른 퀘스트 알림 1개',
+      '모르는 폴더 4개 (건너뜀)',
+      '읽기 재시도 중 (파일 5개)',
+    ]);
   });
 });

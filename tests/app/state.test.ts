@@ -95,6 +95,14 @@ describe('reducer', () => {
     expect(off.selectedTaskIds).toEqual([]);
   });
 
+  test('selectTasks: 여러 퀘스트를 한 번에 더한다(이미 고른 것은 그대로, 더하면 스폰을 푼다, 더할 것이 없으면 그대로)', () => {
+    const s = reducer(inRaid, { type: 'selectTasks', taskIds: ['t1', 't2', 't3'] });
+    expect(s.selectedTaskIds).toEqual(['t1', 't2', 't3']);
+    expect(s.spawnPoiId).toBeNull();
+    expect(s.acceptedTaskIds).toEqual(expect.arrayContaining(['t2', 't3']));
+    expect(reducer(inRaid, { type: 'selectTasks', taskIds: ['t1'] })).toBe(inRaid);
+  });
+
   test('toggleTask: 선택 변경 시 루트·스폰·대기 요청을 지운다(레이드 중에도)', () => {
     const s = reducer({ ...inRaid, pendingRequestId: 7 }, { type: 'toggleTask', taskId: 't2' });
     expect(s.selectedTaskIds).toEqual(['t1', 't2']);

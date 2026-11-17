@@ -5,8 +5,10 @@ import {
   loadFilter,
   profileHints,
   questRows,
+  activeTaskIds,
   reasonChips,
   saveFilter,
+  selectActive,
   stateCounts,
   type Rows,
 } from '../../src/app/questFilter';
@@ -180,5 +182,18 @@ describe('상태 바꾸기(리듀서)', () => {
     expect(s.acceptedTaskIds).toEqual(['B']);
     const u = reducer(s, { type: 'setCompleted', taskIds: ['C'], completed: false });
     expect(u.completedTaskIds).toEqual(['A', 'D']);
+  });
+});
+
+describe('이 맵 진행 중 퀘스트 전부 선택', () => {
+  test('activeTaskIds: 이 맵의 진행 중 퀘스트(데이터 순서, 목록의 진행 중과 같다)', () => {
+    expect(activeTaskIds(quests, g, progress)).toEqual(['Acc', 'Forced']);
+    expect(activeTaskIds(quests, g, { ...progress, acceptedTaskIds: ['Open'] })).toEqual(['Open']);
+  });
+
+  test('selectActive: 버튼 개수는 진행 중 전체, 더할 것은 아직 안 고른 것만', () => {
+    expect(selectActive(['Forced', 'Acc'], new Set(['Acc', 'Open']))).toEqual({ count: 2, toAdd: ['Forced'] });
+    expect(selectActive(['Acc'], new Set(['Acc']))).toEqual({ count: 1, toAdd: [] });
+    expect(selectActive([], new Set())).toEqual({ count: 0, toAdd: [] });
   });
 });

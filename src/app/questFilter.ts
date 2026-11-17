@@ -73,6 +73,16 @@ export function questRows<Q extends { id: string; name: string }>(
   return { rows: rows.map((r, i) => [r, i] as const).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([r]) => r), counts };
 }
 
+// 이 맵의 진행 중 퀘스트(데이터 순서, 목록의 진행 중과 같다). "이 맵 진행 중 전부 선택" 버튼이 쓴다.
+export function activeTaskIds<Q extends { id: string; name: string }>(quests: Q[], g: TaskGraph, p: ProgressInput): string[] {
+  return questRows(quests, '', ['active'], g, p).rows.map((r) => r.quest.id);
+}
+
+// 버튼에 보일 개수(진행 중 전체)와 실제로 더할 퀘스트(아직 고르지 않은 것). 더할 것이 없으면 버튼을 흐리게 한다.
+export function selectActive(activeIds: string[], selected: ReadonlySet<string>): { count: number; toAdd: string[] } {
+  return { count: activeIds.length, toAdd: activeIds.filter((id) => !selected.has(id)) };
+}
+
 // 퀘스트 id 목록 전체(모든 맵)의 상태별 개수. 진영으로 숨긴 퀘스트는 세지 않는다.
 export function stateCounts(taskIds: string[], g: TaskGraph, p: ProgressInput): Counts {
   const completed = new Set(p.completedTaskIds);

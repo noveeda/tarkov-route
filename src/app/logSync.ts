@@ -1,5 +1,5 @@
 import type { TaskGraph } from '../data/types.ts';
-import type { LogQuestState, QuestKind } from './gameLog.ts';
+import type { LogQuestState, ProfileSummary, QuestKind } from './gameLog.ts';
 import type { Progress } from './state.ts';
 import { addOnce, withoutClosed } from './trackerSync.ts';
 
@@ -85,6 +85,41 @@ export function onlyTouched(full: LogQuestState, touchedTaskIds: Iterable<string
     if (k) out.set(id, k);
   }
   return out;
+}
+
+// 이 PC의 날짜(YYYY-MM-DD). dt는 UTC 초.
+function localDate(dt: number): string {
+  const d = new Date(dt * 1000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const MODE_LABEL: Record<string, string> = { pve: 'PvE', pvp: 'PvP' };
+
+// 프로필 선택 칸: 프로필 id는 앞 4자만 보인다(E16·E17).
+export function profileLabel(p: ProfileSummary): string {
+  const mode = MODE_LABEL[p.mode] ?? '모드 ?';
+  const last = p.events > 0 ? `마지막 ${localDate(p.lastDt)} · 이벤트 ${p.events}` : '기록 없음';
+  return `${p.key.slice(0, 4)} · ${mode} · ${last}`;
+}
+
+// 기준 시각 문구(E15). since: 사용자가 고른 값(0=전체), wipe: 와이프 추정.
+export function sinceText(since: number | undefined, wipe: number | undefined): string {
+  if (since === 0) return '전체 기록';
+  if (since !== undefined) return `${localDate(since)} 이후`;
+  if (wipe === undefined) return '전체 기록 (와이프 흔적 없음)';
+  return `${localDate(wipe)} 이후 (와이프 추정)`;
+}
+
+// 오류 분류 표(설계 문서 7장)의 사용자 문구. 0인 항목은 보이지 않는다.
+export type LogIssues = { unattributed: number; skipped: number; badTemplate: number; unknownFolders: number; failedFiles: number };
+export function logIssueLines(i: LogIssues): string[] {
+  const lines: string[] = [];
+  if (i.unattributed > 0) lines.push(`프로필 판정 불가 이벤트 ${i.unattributed}개 (반영 안 함)`);
+  if (i.skipped > 0) lines.push(`읽지 못한 알림 ${i.skipped}개`);
+  if (i.badTemplate > 0) lines.push(`형식이 다른 퀘스트 알림 ${i.badTemplate}개`);
+  if (i.unknownFolders > 0) lines.push(`모르는 폴더 ${i.unknownFolders}개 (건너뜀)`);
+  if (i.failedFiles > 0) lines.push(`읽기 재시도 중 (파일 ${i.failedFiles}개)`);
+  return lines;
 }
 
 // 게임 로그 연결 설정(이 브라우저의 로컬 저장소). 폴더 핸들과 읽은 기록은 IndexedDB(logFolder.ts)에 둔다.
