@@ -13,6 +13,10 @@ export function ttRewrite(path: string): string {
   return path.startsWith(TT_PROXY_PREFIX) ? path.slice(TT_PROXY_PREFIX.length) || '/' : path;
 }
 
+export function ttBypass(req: { method?: string }): false | undefined {
+  return req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' ? undefined : false;
+}
+
 export function ttProxy(): Record<string, ProxyOptions> {
   return {
     [TT_PROXY_PREFIX]: {
@@ -20,6 +24,8 @@ export function ttProxy(): Record<string, ProxyOptions> {
       changeOrigin: true,
       rewrite: ttRewrite,
       headers: { 'User-Agent': TT_USER_AGENT },
+      // 이 사이트는 가져오기만 한다(쓰기는 사용자 결정으로 제외). GET 외의 요청은 넘기지 않는다(404).
+      bypass: ttBypass,
       configure(proxy) {
         // 브라우저의 Origin(localhost)은 넘기지 않는다. 서버 쪽 CORS 판정과 상관없는 서버 간 요청으로 보낸다.
         proxy.on('proxyReq', (req) => {

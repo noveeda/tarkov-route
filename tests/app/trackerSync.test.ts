@@ -25,6 +25,7 @@ describe('diffProgress', () => {
   test('더할 완료, 우리에만 완료, 더할 실패(우리가 완료로 둔 것 제외), 모르는 id 개수', () => {
     expect(diff.addCompleted).toEqual(['c']);
     expect(diff.onlyOurs).toEqual(['a']);
+    expect(diff.followUncompletes).toBe(1);
     expect(diff.addFailed).toEqual(['d']);
     expect(diff.unknownIds).toBe(2);
   });
@@ -89,4 +90,12 @@ describe('applyFollow', () => {
     expect(f.profile).toEqual({ level: 23, faction: 'BEAR', loyalty: { P: 2 } });
     expect(f.doneObjectiveIds).toEqual(['o1']);
   });
+});
+
+test('따르기로 풀리는 수는 applyFollow 결과와 같다(그래프에 없는 우리 완료 포함)', () => {
+  const p: Progress = { ...ours, completedTaskIds: ['a', 'b', 'gone'] };
+  const d = diffProgress(oursSets(p), theirs, graph);
+  const after = new Set(applyFollow(p, theirs, graph).completedTaskIds);
+  expect(d.followUncompletes).toBe(p.completedTaskIds.filter((id) => !after.has(id)).length);
+  expect(d.followUncompletes).toBe(2);
 });

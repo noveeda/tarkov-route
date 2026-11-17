@@ -116,6 +116,8 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
     setTtMessage(null);
     const r = await fetchProgress(t.token, auto ? t.etag : undefined);
     setTtBusy(false);
+    // 기다리는 사이 토큰을 바꾸거나 지웠으면 이전 토큰의 결과는 버린다.
+    if (latest.current.tracker.token !== t.token) return;
     const say = (text: string) => (auto ? setToast(`TarkovTracker: ${text}`) : setTtMessage(text));
     if (!r.ok) return say(errorText(r.error));
     if ('notModified' in r) return say('바뀐 것이 없습니다');
@@ -130,7 +132,8 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
   }, []);
 
   useEffect(() => {
-    if (autoImportTried || graph === undefined || !tracker.autoImport || tracker.token === '') return;
+    // 그래프를 못 읽었으면(null) 가져오지 않는다(따르기가 우리 기록을 모두 풀게 된다).
+    if (autoImportTried || !graph || !tracker.autoImport || tracker.token === '') return;
     autoImportTried = true;
     void runImport(true);
   }, [graph, tracker.autoImport, tracker.token, runImport]);
@@ -282,7 +285,7 @@ export function Planner({ routeMap, data, guides, floors, worker, mapSelect }: P
               settings={tracker}
               busy={ttBusy}
               message={ttMessage}
-              canImport={graph !== undefined}
+              canImport={!!graph}
               onChange={setTracker}
               onImport={() => void runImport(false)}
             />

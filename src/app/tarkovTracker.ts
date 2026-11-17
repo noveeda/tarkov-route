@@ -30,7 +30,9 @@ export function apiBase(env: Env): string | null {
 }
 
 // 지금 이 사이트의 API 주소(빌드 사이트에서 설정값이 없으면 null).
-export const currentApiBase = (): string | null => apiBase(import.meta.env as unknown as Env);
+// import.meta.env 전체를 넘기면 VITE_* 값이 모두 번들에 들어가므로 쓰는 칸만 읽는다.
+export const currentApiBase = (): string | null =>
+  apiBase({ DEV: import.meta.env.DEV, VITE_TT_API_BASE: import.meta.env.VITE_TT_API_BASE as string | undefined });
 
 export function tokenMode(token: string): TrackerMode | 'unknown' {
   const t = token.trim().toUpperCase();

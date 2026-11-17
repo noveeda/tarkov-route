@@ -11,6 +11,8 @@ export type SyncDiff = {
   addCompleted: string[];
   // 우리에만 완료로 있는 퀘스트(합치기는 그대로 둠, 따르기는 풂)
   onlyOurs: string[];
+  // 따르기로 완료에서 풀리는 수(우리 완료 중 TarkovTracker 완료에 없거나 우리 그래프에 없는 것 — applyFollow와 같은 기준)
+  followUncompletes: number;
   // TarkovTracker의 실패 중 우리에 없는 것(우리가 완료로 둔 것은 빼고 센다)
   addFailed: string[];
   unknownIds: number;
@@ -30,6 +32,7 @@ export function diffProgress(ours: Ours, theirs: TrackerProgress, graph: TaskGra
   const diff: SyncDiff = {
     addCompleted: known(theirs.completed, graph).filter((id) => !ours.completed.has(id)),
     onlyOurs: [...ours.completed].filter((id) => !theirCompleted.has(id)),
+    followUncompletes: [...ours.completed].filter((id) => !theirCompleted.has(id) || graph.tasks[id] === undefined).length,
     addFailed: known(theirs.failed, graph).filter((id) => !ours.failed.has(id) && !ours.completed.has(id)),
     unknownIds,
   };

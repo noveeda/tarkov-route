@@ -153,15 +153,15 @@ export function TrackerPreview({ diff, onMerge, onFollow, onCancel }: PreviewPro
             {changed ? '취소' : '닫기'}
           </button>
         </div>
-        {changed && diff.onlyOurs.length > 0 && (
-          <div className="tt-hint muted">따르기는 우리에만 완료로 둔 {diff.onlyOurs.length}개를 완료에서 풉니다.</div>
+        {changed && diff.followUncompletes > 0 && (
+          <div className="tt-hint muted">따르기는 우리 완료 중 {diff.followUncompletes}개를 완료에서 풉니다.</div>
         )}
       </div>
     </div>
   );
 }
 
-// 작은 알림(쓰기 실패, 자동 가져오기 결과). 몇 초 뒤 사라진다.
+// 작은 알림(자동 가져오기 결과). 몇 초 뒤 사라진다.
 export function Toast({ text, onDone }: { text: string; onDone: () => void }) {
   useEffect(() => {
     const t = window.setTimeout(onDone, 6000);

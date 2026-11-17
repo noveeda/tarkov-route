@@ -45,7 +45,7 @@
 
 | 파일 | 책임 |
 |---|---|
-| `src/app/tarkovTracker.ts` | API 호출(`fetchProgress`, `writeTaskState`), 응답 검증, 오류 분류 |
+| `src/app/tarkovTracker.ts` | API 호출(`fetchProgress`; `writeTaskState`는 2026-11-17 사용자 결정으로 제외), 응답 검증, 오류 분류 |
 | `src/app/trackerSync.ts` | 응답 → 우리 진행 상황 차이 계산, 합치기·따르기 적용(순수 함수) |
 | `src/app/state.ts` | `failedTaskIds` 추가, 연동 설정 저장(토큰, 모드, 자동 가져오기, 쓰기 켜기, 마지막 ETag·시각) |
 | `src/app/availability.ts` | 실패 퀘스트를 판정에 반영 |
