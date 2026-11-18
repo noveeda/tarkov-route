@@ -2,6 +2,8 @@
 import type { LogQuestState } from '../../src/app/gameLog';
 import {
   applyLogDiff,
+  chooseConnection,
+  connectionId,
   diffLogState,
   EMPTY_LOG_SETTINGS,
   hasLogChanges,
@@ -138,5 +140,45 @@ describe('화면 문구(숫자·앞 4자만)', () => {
       '모르는 폴더 4개 (건너뜀)',
       '읽기 재시도 중 (파일 5개)',
     ]);
+  });
+});
+
+describe('chooseConnection (자동 연결 / 대체 화면)', () => {
+  const base = { server: null, folderName: undefined, off: false, pickSupported: true } as const;
+  test('서버 확인 전에는 찾는 중', () => {
+    expect(chooseConnection(base)).toEqual({ kind: 'checking' });
+  });
+  test('서버가 찾았으면 자동 연결(원천 A) — 저장한 폴더가 있어도 A가 먼저', () => {
+    const server = { kind: 'found', dir: '…/build/Logs', sessions: 3 } as const;
+    expect(chooseConnection({ ...base, server })).toEqual({ kind: 'server', dir: '…/build/Logs', sessions: 3 });
+    expect(chooseConnection({ ...base, server, folderName: 'Logs' })).toMatchObject({ kind: 'server' });
+  });
+  test('서버가 못 찾으면: 저장한 폴더(원천 B)가 있으면 그것, 없으면 대체 화면(경로 입력 + 폴더 직접 고르기)', () => {
+    const server = { kind: 'notFound' } as const;
+    expect(chooseConnection({ ...base, server, folderName: 'Logs' })).toEqual({ kind: 'folder', name: 'Logs' });
+    expect(chooseConnection({ ...base, server })).toEqual({ kind: 'missing', canInput: true, canPick: true });
+  });
+  test('통로가 없으면(프로덕션·서버 꺼짐) 경로 입력은 숨기고 폴더 고르기만, 그것도 없으면 둘 다 없음', () => {
+    const server = { kind: 'unavailable' } as const;
+    expect(chooseConnection({ ...base, server })).toEqual({ kind: 'missing', canInput: false, canPick: true });
+    expect(chooseConnection({ ...base, server, pickSupported: false })).toEqual({ kind: 'missing', canInput: false, canPick: false });
+  });
+  test('사용자가 끊었으면 자동으로 다시 붙지 않는다', () => {
+    expect(chooseConnection({ ...base, off: true, server: { kind: 'found', dir: 'x', sessions: 1 } })).toEqual({ kind: 'off' });
+  });
+  test('connectionId: 원천과 위치가 바뀌면 읽은 기록을 새로 시작한다', () => {
+    expect(connectionId({ kind: 'server', dir: '…/build/Logs', sessions: 1 }, 'C:/x/Logs')).toBe('server:C:/x/Logs');
+    expect(connectionId({ kind: 'server', dir: '…/build/Logs', sessions: 1 }, undefined)).toBe('server:auto');
+    expect(connectionId({ kind: 'folder', name: 'Logs' }, undefined)).toBe('folder:Logs');
+    expect(connectionId({ kind: 'checking' }, undefined)).toBeUndefined();
+  });
+});
+
+describe('LogSettings 자동 연결 항목', () => {
+  test('logsDir·off·connectedTo를 저장·복원한다', () => {
+    const m = new Map<string, string>();
+    const s = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+    saveLogSettings(s, { autoRead: true, logsDir: 'D:/Logs', off: true, connectedTo: 'server:auto' });
+    expect(loadLogSettings(s)).toEqual({ autoRead: true, logsDir: 'D:/Logs', off: true, connectedTo: 'server:auto' });
   });
 });

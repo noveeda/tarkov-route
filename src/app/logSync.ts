@@ -125,8 +125,43 @@ export function logIssueLines(i: LogIssues): string[] {
 // 게임 로그 연결 설정(이 브라우저의 로컬 저장소). 폴더 핸들과 읽은 기록은 IndexedDB(logFolder.ts)에 둔다.
 // since: 이 dt(UTC 초) 이후 기록만. 없으면 와이프 추정을 쓴다. 0이면 전체.
 export const LOG_KEY = 'tarkov-route.v1.gameLog';
-export type LogSettings = { autoRead: boolean; profileKey?: string; since?: number; folderName?: string; lastReadAt?: string };
+// logsDir: 자동 탐지에 실패했을 때 직접 입력한 경로(개발 서버 통로에 dir로 넘김). off: 사용자가 연결을 끊음(자동으로 다시 붙지 않음).
+// connectedTo: 읽은 기록이 어느 원천·위치의 것인지(connectionId). 바뀌면 기록을 새로 시작한다.
+export type LogSettings = {
+  autoRead: boolean;
+  profileKey?: string;
+  since?: number;
+  folderName?: string;
+  lastReadAt?: string;
+  logsDir?: string;
+  off?: boolean;
+  connectedTo?: string;
+};
 export const EMPTY_LOG_SETTINGS: LogSettings = { autoRead: true };
+
+// 로그 연결 상태. 원천 A(개발 서버 통로)가 위치를 찾으면 사람이 고르는 것 없이 그것을 쓴다.
+// 못 찾을 때만 저장한 폴더(원천 B) 또는 대체 화면(경로 한 줄 입력, 폴더 직접 고르기).
+export type ServerStatusLike = { kind: 'found'; dir: string; sessions: number } | { kind: 'notFound' } | { kind: 'unavailable' };
+export type LogConnection =
+  | { kind: 'checking' }
+  | { kind: 'server'; dir: string; sessions: number }
+  | { kind: 'folder'; name: string }
+  | { kind: 'off' }
+  | { kind: 'missing'; canInput: boolean; canPick: boolean };
+
+export function chooseConnection(i: { server: ServerStatusLike | null; folderName: string | undefined; off: boolean; pickSupported: boolean }): LogConnection {
+  if (i.off) return { kind: 'off' };
+  if (!i.server) return { kind: 'checking' };
+  if (i.server.kind === 'found') return { kind: 'server', dir: i.server.dir, sessions: i.server.sessions };
+  if (i.folderName !== undefined) return { kind: 'folder', name: i.folderName };
+  return { kind: 'missing', canInput: i.server.kind === 'notFound', canPick: i.pickSupported };
+}
+
+export function connectionId(c: LogConnection, logsDir: string | undefined): string | undefined {
+  if (c.kind === 'server') return `server:${logsDir ?? 'auto'}`;
+  if (c.kind === 'folder') return `folder:${c.name}`;
+  return undefined;
+}
 
 export function loadLogSettings(storage: Pick<Storage, 'getItem'> | null): LogSettings {
   try {
@@ -139,6 +174,9 @@ export function loadLogSettings(storage: Pick<Storage, 'getItem'> | null): LogSe
     if (typeof o.since === 'number' && Number.isFinite(o.since)) out.since = o.since;
     if (typeof o.folderName === 'string') out.folderName = o.folderName;
     if (typeof o.lastReadAt === 'string') out.lastReadAt = o.lastReadAt;
+    if (typeof o.logsDir === 'string' && o.logsDir) out.logsDir = o.logsDir;
+    if (o.off === true) out.off = true;
+    if (typeof o.connectedTo === 'string') out.connectedTo = o.connectedTo;
     return out;
   } catch {
     return EMPTY_LOG_SETTINGS;

@@ -1,6 +1,6 @@
 import { parseApplicationLog, parseNotificationLog, parseSessionName, type SessionLog } from './gameLog.ts';
 
-// 게임 로그 폴더 읽기(File System Access API). 해석은 gameLog.ts(순수), 여기서는 폴더 훑기·이어 읽기·저장만 한다.
+// 게임 로그 읽기(로그 원천 A 개발 서버 통로 / B 브라우저 폴더). 해석은 gameLog.ts(순수), 여기서는 훑기·이어 읽기·저장만 한다.
 // 규칙의 근거: docs/superpowers/specs/2026-11-17-game-log-structure.md 1장·6장.
 // - 세션 폴더(log_*)를 이름이 아니라 시각순으로 읽는다. 세션마다 application → push-notifications만 읽는다(나머지 4.8GB는 안 읽음).
 // - 파일별 읽은 바이트 위치를 기억해 늘어난 부분만 읽는다. 더 새 세션이 있는 세션은 끝까지 읽고 닫는다(다시 열지 않음).
@@ -53,26 +53,66 @@ export async function resolveLogsDir(d: DirLike): Promise<DirLike | null> {
   return null;
 }
 
-function filesOf(entries: Array<DirLike | FileHandleLike>, kind: string): FileHandleLike[] {
+// 로그 원천: 세션 폴더 목록과 세션 안 파일(이름, 크기, offset부터 읽기). 이어 읽기·재시도·위치 기억은 readSource가 두 원천 공통으로 한다.
+//   원천 A = 개발 서버 통로(serverSource, 기본 — 사람이 고르는 것 없음)
+//   원천 B = 브라우저 폴더 선택(dirSource, 대체 수단 — Chrome이 Program Files 아래는 막음)
+export type OpenedLogFile = { size: number; text(offset: number): Promise<string> };
+export type LogFile = { name: string; open(): Promise<OpenedLogFile> };
+export type LogSource = {
+  list(): Promise<{ sessions: string[]; unknownFolders: number }>;
+  files(session: string): Promise<LogFile[]>;
+};
+
+export function dirSource(root: DirLike): LogSource {
+  const dirs = new Map<string, DirLike>();
+  return {
+    async list() {
+      let unknownFolders = 0;
+      for (const e of await children(root)) {
+        if (!isDir(e)) continue;
+        if (parseSessionName(e.name)) dirs.set(e.name, e);
+        else unknownFolders++;
+      }
+      return { sessions: [...dirs.keys()], unknownFolders };
+    },
+    async files(session) {
+      const d = dirs.get(session);
+      if (!d) return [];
+      return (await children(d))
+        .filter((e): e is FileHandleLike => e.kind === 'file')
+        .map((f) => ({
+          name: f.name,
+          async open() {
+            const file = await f.getFile();
+            return { size: file.size, text: (off: number) => file.slice(off).text() };
+          },
+        }));
+    },
+  };
+}
+
+function filesOf(entries: LogFile[], kind: string): LogFile[] {
   const re = new RegExp(` ${kind}_(\\d+)\\.log$`);
   return entries
-    .filter((e): e is FileHandleLike => e.kind === 'file' && re.test(e.name))
+    .filter((e) => re.test(e.name))
     .sort((a, b) => Number(a.name.match(re)![1]) - Number(b.name.match(re)![1]));
 }
 
 const encoder = new TextEncoder();
 
-export async function readLogs(root: DirLike, data: LogData, onProgress?: (done: number, total: number) => void): Promise<ReadResult> {
-  let unknownFolders = 0;
-  const sessionDirs: Array<{ dir: DirLike; start: number }> = [];
-  for (const e of await children(root)) {
-    if (!isDir(e)) continue;
-    const p = parseSessionName(e.name);
-    if (p) sessionDirs.push({ dir: e, start: p.start });
-    else unknownFolders++;
+export function readLogs(root: DirLike, data: LogData, onProgress?: (done: number, total: number) => void): Promise<ReadResult> {
+  return readSource(dirSource(root), data, onProgress);
+}
+
+export async function readSource(source: LogSource, data: LogData, onProgress?: (done: number, total: number) => void): Promise<ReadResult> {
+  const { sessions: names, unknownFolders } = await source.list();
+  const sessionDirs: Array<{ name: string; start: number }> = [];
+  for (const name of names) {
+    const p = parseSessionName(name);
+    if (p) sessionDirs.push({ name, start: p.start });
   }
   sessionDirs.sort((a, b) => a.start - b.start);
-  const latest = sessionDirs[sessionDirs.length - 1]?.dir.name;
+  const latest = sessionDirs[sessionDirs.length - 1]?.name;
   const offsets = { ...data.offsets };
   const closed = new Set(data.closed);
   const byName = new Map(data.sessions.map((s) => [s.name, s]));
@@ -82,26 +122,26 @@ export async function readLogs(root: DirLike, data: LogData, onProgress?: (done:
   let skipped = data.skipped;
   let badTemplate = data.badTemplate;
 
-  const toRead = sessionDirs.filter((s) => !closed.has(s.dir.name));
-  for (const [i, { dir }] of toRead.entries()) {
-    const final = dir.name !== latest;
-    const prev = byName.get(dir.name);
+  const toRead = sessionDirs.filter((s) => !closed.has(s.name));
+  for (const [i, { name }] of toRead.entries()) {
+    const final = name !== latest;
+    const prev = byName.get(name);
     const session: SessionLog = {
-      name: dir.name,
+      name,
       selects: [...(prev?.selects ?? [])],
       events: [...(prev?.events ?? [])],
       modes: [...(prev?.modes ?? [])],
     };
     let ok = true;
     // 기억한 위치부터 읽어 parse에 넘기고, parse가 읽은 것으로 친 만큼만 위치를 옮긴다.
-    const readFrom = async <R extends { consumed: number }>(f: FileHandleLike, parse: (text: string) => R): Promise<R | null> => {
-      const key = `${dir.name}/${f.name}`;
+    const readFrom = async <R extends { consumed: number }>(f: LogFile, parse: (text: string) => R): Promise<R | null> => {
+      const key = `${name}/${f.name}`;
       try {
-        const file = await f.getFile();
+        const file = await f.open();
         let off = offsets[key] ?? 0;
         if (file.size < off) off = 0; // E10: 교체된 파일
         if (file.size === off) return null;
-        const text = await file.slice(off).text();
+        const text = await file.text(off);
         // 끝난 파일은 줄바꿈 없는 마지막 줄까지 읽는다.
         const r = parse(final && !text.endsWith('\n') ? text + '\n' : text);
         offsets[key] = off + encoder.encode(text.slice(0, Math.min(r.consumed, text.length))).length;
@@ -112,7 +152,13 @@ export async function readLogs(root: DirLike, data: LogData, onProgress?: (done:
         return null;
       }
     };
-    const entries = await children(dir);
+    let entries: LogFile[] = [];
+    try {
+      entries = await source.files(name);
+    } catch {
+      failedFiles++; // 세션 폴더를 못 읽음: 닫지 않고 다음에 다시
+      ok = false;
+    }
     for (const f of filesOf(entries, 'application')) {
       const r = await readFrom(f, parseApplicationLog);
       if (r) session.selects.push(...r.selects);
@@ -130,17 +176,86 @@ export async function readLogs(root: DirLike, data: LogData, onProgress?: (done:
         newEventIds.push(e.id);
       }
     }
-    byName.set(dir.name, session);
-    if (ok && final) closed.add(dir.name);
+    byName.set(name, session);
+    if (ok && final) closed.add(name);
     onProgress?.(i + 1, toRead.length);
   }
 
-  const order = new Map(sessionDirs.map((s, i) => [s.dir.name, i]));
+  const order = new Map(sessionDirs.map((s, i) => [s.name, i]));
   const sessions = [...byName.values()].sort((a, b) => (order.get(a.name) ?? -1) - (order.get(b.name) ?? -1));
   return { data: { offsets, closed: [...closed], sessions, skipped, badTemplate }, newEventIds, failedFiles, unknownFolders };
 }
 
-export type SyncResult = (ReadResult & { status: 'ok' }) | { status: 'permission' | 'notLogs'; data: LogData };
+// 원천 A: 개발 서버 통로(scripts/vite-game-log-plugin.ts). dir = 이 브라우저에 저장한 직접 입력 경로(없으면 서버가 찾은 위치).
+export const GAME_LOG_API = '/game-log';
+export type FetchLike = (url: string) => Promise<Response>;
+
+function apiUrl(route: string, dir: string | undefined, params: Record<string, string | number> = {}): string {
+  const q = new URLSearchParams();
+  if (dir) q.set('dir', dir);
+  for (const [k, v] of Object.entries(params)) q.set(k, String(v));
+  const qs = q.toString();
+  return `${GAME_LOG_API}/${route}${qs ? `?${qs}` : ''}`;
+}
+
+// found: 서버가 위치를 찾음 / notFound: 서버는 있는데 못 찾음 / unavailable: 통로가 없음(프로덕션 빌드, 서버 꺼짐)
+export type ServerStatus = { kind: 'found'; dir: string; sessions: number } | { kind: 'notFound' } | { kind: 'unavailable' };
+
+export async function fetchServerStatus(fetchFn: FetchLike, dir?: string): Promise<ServerStatus> {
+  try {
+    const res = await fetchFn(apiUrl('status', dir));
+    if (!res.ok) return { kind: 'unavailable' };
+    const v = (await res.json()) as { found?: unknown; dir?: unknown; sessions?: unknown };
+    if (v.found === false) return { kind: 'notFound' };
+    if (v.found === true && typeof v.dir === 'string' && typeof v.sessions === 'number') return { kind: 'found', dir: v.dir, sessions: v.sessions };
+    return { kind: 'unavailable' };
+  } catch {
+    return { kind: 'unavailable' };
+  }
+}
+
+class NotFoundError extends Error {}
+
+export function serverSource(fetchFn: FetchLike, dir?: string): LogSource {
+  let listing = new Map<string, Array<{ name: string; size: number }>>();
+  return {
+    async list() {
+      const res = await fetchFn(apiUrl('sessions', dir));
+      if (res.status === 404) throw new NotFoundError();
+      if (!res.ok) throw new Error(`sessions ${res.status}`);
+      const v = (await res.json()) as { sessions: Array<{ name: string; files: Array<{ name: string; size: number }> }>; unknownFolders: number };
+      listing = new Map(v.sessions.map((s) => [s.name, s.files]));
+      return { sessions: [...listing.keys()], unknownFolders: v.unknownFolders };
+    },
+    async files(session) {
+      return (listing.get(session) ?? []).map((f) => ({
+        name: f.name,
+        async open() {
+          return {
+            size: f.size,
+            async text(offset: number) {
+              const res = await fetchFn(apiUrl('file', dir, { session, name: f.name, offset }));
+              if (!res.ok) throw new Error(`file ${res.status}`);
+              return res.text();
+            },
+          };
+        },
+      }));
+    },
+  };
+}
+
+export type SyncResult = (ReadResult & { status: 'ok' }) | { status: 'permission' | 'notLogs' | 'notFound'; data: LogData };
+
+// 원천 A로 한 번 읽기. 서버가 위치를 못 찾으면(사라짐) 데이터 그대로 notFound.
+export async function syncServer(fetchFn: FetchLike, dir: string | undefined, data: LogData, onProgress?: (done: number, total: number) => void): Promise<SyncResult> {
+  try {
+    return { status: 'ok', ...(await readSource(serverSource(fetchFn, dir), data, onProgress)) };
+  } catch (e) {
+    if (e instanceof NotFoundError) return { status: 'notFound', data };
+    throw e;
+  }
+}
 
 // E3: 읽기 권한이 없으면 읽지 않는다(데이터 그대로). E2: 로그 폴더가 아니면 읽지 않는다.
 export async function syncLogs(handle: LogHandle, data: LogData, onProgress?: (done: number, total: number) => void): Promise<SyncResult> {

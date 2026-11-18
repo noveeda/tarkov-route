@@ -1,15 +1,15 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { ProfileSummary } from './gameLog.ts';
-import { hasLogChanges, logPreviewLines, profileLabel, sinceText, type LogDiff, type LogSettings } from './logSync.ts';
+import { hasLogChanges, logPreviewLines, profileLabel, sinceText, type LogConnection, type LogDiff, type LogSettings } from './logSync.ts';
 
 // 게임 로그 연결 칸(진행 상황 창 안)과 미리보기. 상태와 동작은 useGameLog.ts.
+// 로그 위치를 찾으면 자동 연결(버튼 없음). 못 찾았을 때만 경로 한 줄 입력·폴더 직접 고르기.
 const LOG_PATH_HINT = String.raw`C:\Program Files (x86)\Steam\steamapps\common\Escape from Tarkov\build\Logs`;
 
 export type LogStatus = 'idle' | 'reading' | 'permission' | 'notLogs' | 'error';
 
 export type SectionProps = {
-  supported: boolean;
-  connected: boolean;
+  connection: LogConnection;
   settings: LogSettings;
   status: LogStatus;
   progress: { done: number; total: number } | null;
@@ -19,13 +19,57 @@ export type SectionProps = {
   profileKey: string | undefined;
   wipe: number | undefined;
   eventCount: number;
+  sessionCount: number;
   canSync: boolean;
-  onConnect: () => void;
+  onPick: () => void;
+  onUseDir: (dir: string) => void;
   onAllow: () => void;
   onRead: () => void;
   onDisconnect: () => void;
+  onReconnect: () => void;
   onChange: (next: LogSettings) => void;
 };
+
+function shortReadAt(iso: string | undefined): string {
+  if (!iso) return '아직 없음';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '아직 없음' : d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+// 탐지 실패 시 대체 화면: 경로 한 줄(개발 서버 통로가 있을 때) + 폴더 직접 고르기(Chrome·Edge)
+function MissingLogs({ canInput, canPick, initial, onUseDir, onPick }: { canInput: boolean; canPick: boolean; initial: string; onUseDir: (dir: string) => void; onPick: () => void }) {
+  const [dir, setDir] = useState(initial);
+  return (
+    <>
+      <div className="note warn">로그 위치를 못 찾았습니다.</div>
+      {canInput && (
+        <form
+          className="tt-row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onUseDir(dir);
+          }}
+        >
+          <input className="tt-token" aria-label="로그 폴더 경로" placeholder={LOG_PATH_HINT} value={dir} onChange={(e) => setDir(e.target.value)} />
+          <button type="submit" className="lb-btn tt-primary" disabled={!dir.trim()}>
+            이 경로 쓰기
+          </button>
+        </form>
+      )}
+      {canPick && (
+        <div className="tt-row">
+          <button type="button" className="lb-btn" onClick={onPick}>
+            폴더 직접 고르기
+          </button>
+        </div>
+      )}
+      {!canInput && !canPick && <div className="note warn">Chrome·Edge에서만 폴더를 고를 수 있습니다.</div>}
+      <div className="tt-hint muted">
+        보통 위치: <code className="gl-path">{LOG_PATH_HINT}</code> (Steam판. 런처판은 설치 폴더의 Logs 또는 build\Logs)
+      </div>
+    </>
+  );
+}
 
 function readAt(iso: string | undefined): string {
   if (!iso) return '아직 없음';
@@ -42,35 +86,39 @@ const dateValue = (dt: number | undefined) => {
 const dtOfDate = (value: string) => Math.floor(new Date(`${value}T00:00:00`).getTime() / 1000);
 
 export function LogSection(p: SectionProps) {
+  const c = p.connection;
   const sinceMode = p.settings.since === undefined ? 'auto' : p.settings.since === 0 ? 'all' : 'date';
   return (
     <section className="tt gl">
-      <h4>게임 로그 연결</h4>
-      {!p.supported ? (
-        <div className="note warn">Chrome·Edge에서만 됩니다(폴더 읽기 기능이 없는 브라우저).</div>
-      ) : !p.connected ? (
-        <>
-          <div className="tt-row">
-            <button type="button" className="lb-btn tt-primary" onClick={p.onConnect}>
-              로그 폴더 연결
-            </button>
-          </div>
-          <div className="tt-hint muted">
-            위치: <code className="gl-path">{LOG_PATH_HINT}</code> (Steam판. 런처판은 설치 폴더의 build\Logs)
-          </div>
-        </>
+      <h4>게임 로그</h4>
+      {c.kind === 'checking' ? (
+        <div className="muted">로그 위치 찾는 중…</div>
+      ) : c.kind === 'off' ? (
+        <div className="tt-row">
+          <span className="muted">연결을 끊었습니다.</span>
+          <button type="button" className="lb-btn tt-primary" onClick={p.onReconnect}>
+            다시 연결
+          </button>
+        </div>
+      ) : c.kind === 'missing' ? (
+        <MissingLogs canInput={c.canInput} canPick={c.canPick} initial={p.settings.logsDir ?? ''} onUseDir={p.onUseDir} onPick={p.onPick} />
       ) : (
         <>
-          <div className="tt-row">
-            <span className="tt-masked">{p.settings.folderName ?? '로그 폴더'}</span>
-            <span className="muted">마지막 읽은 시각: {readAt(p.settings.lastReadAt)}</span>
+          <div className="tt-row gl-status" title={`마지막 읽음 ${readAt(p.settings.lastReadAt)}`}>
+            <span className="tt-masked">{c.kind === 'server' ? '자동 연결됨' : '폴더 연결됨'}</span>
+            <span>·</span>
+            <code className="gl-path">{c.kind === 'server' ? c.dir : c.name}</code>
+            <span>·</span>
+            <span>세션 {p.sessionCount}개</span>
+            <span>·</span>
+            <span className="muted">마지막 읽음 {shortReadAt(p.settings.lastReadAt)}</span>
           </div>
           <div className="tt-row">
-            <button type="button" className="lb-btn" disabled={!p.canSync || p.status === 'reading'} onClick={p.onRead}>
-              {p.status === 'reading' ? '읽는 중…' : '지금 읽고 맞추기'}
-            </button>
             <button type="button" className="lb-btn" onClick={p.onDisconnect}>
               연결 끊기
+            </button>
+            <button type="button" className="lb-btn" disabled={!p.canSync || p.status === 'reading'} onClick={p.onRead}>
+              {p.status === 'reading' ? '읽는 중…' : '다시 읽기'}
             </button>
             {p.progress && (
               <span className="muted">
@@ -143,7 +191,7 @@ export function LogSection(p: SectionProps) {
       )}
       {p.status === 'notLogs' && <div className="note warn">로그 폴더가 아닙니다. …\Escape from Tarkov\build\Logs를 고르세요.</div>}
       {p.message && <div className="tt-msg">{p.message}</div>}
-      <div className="tt-hint muted">로그는 이 브라우저 안에서만 읽고 밖으로 보내지 않습니다. 핀 고정은 로그에 없어 반영되지 않습니다.</div>
+      <div className="tt-hint muted">로그는 이 PC 안에서만 읽고(읽기 전용) 밖으로 보내지 않습니다. 핀 고정은 로그에 없어 반영되지 않습니다.</div>
     </section>
   );
 }
