@@ -260,7 +260,7 @@ Escape from Tarkov에서 같은 맵의 퀘스트 여러 개를 레이드 한 번
 | 4-A. 퀘스트 상태 | ✅ | 진행 중·수락 가능·잠김·완료 필터, 직접 입력 | `plans/2026-11-14-quest-availability.md` · `specs/2026-11-14-quest-availability-results.md` |
 | 4-B. TarkovTracker | ✅ | 가져오기만(쓰기 제거 — 기록은 TarkovMonitor), 개발 서버 중계 | `plans/2026-11-16-tarkov-tracker-sync.md` · `specs/2026-11-16-tarkov-tracker-sync-results.md` |
 | 4-B2. 게임 로그 연결 | 🔶 사용자 확인 대기 | 로그 폴더를 읽어 받음·완료·실패 자동 반영, [이 맵 진행 중 전부 선택] | `plans/2026-11-17-game-log-sync.md` · `specs/2026-11-17-game-log-structure.md` |
-| 4-C. 로그인·서버 저장 | ⏸ 공개 때 | Supabase 인증(디스코드·구글) | — |
+| 4-C. 로그인·서버 저장 | ⬜ 설계(첫 공개에 포함, 사용자 2026-11-21) | Supabase, 로그인 구글(1순위)·디스코드(2순위), 로컬 우선 + 동기화 | `docs/canvases/accounts-sync.md` |
 | 5. 경로 수정 | ⬜ | 숏컷·막힘을 지도에서 찍어 저장·반영 | 바탕: 리조트 벽·출입구 편집기, 스오타 출입구 도구 |
 | 6. 맵 확장 | 🔶 | 8개 맵 완료(쇼어라인, 커스텀, 우드, 리저브, 등대, 인터체인지, 팩토리, 그라운드 제로). 스오타는 출입구 찍기 대기. 터미널(퀘스트 0)·랩(SVG 없음) 제외. 건물 층은 쇼어라인 리조트만 | `plans/2026-11-11-resort-landmarks.md`, `2026-11-13-customs-map.md`, `2026-11-13-woods-map.md`, `2026-11-13-map-batch.md` · `specs/2026-11-13-*-results.md`, `2026-11-14-maps-integration-results.md` |
 | 6-B. 건물 층 넓히기 | ⬜ | 커스텀 기숙사, 인터체인지 몰, 스오타 건물 등 | — |
