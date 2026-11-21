@@ -716,9 +716,11 @@ Escape from Tarkov와 관련 이름·이미지는 Battlestate Games Limited의 �
   - 사진: 원본 링크, 권리는 각 권리자(대부분 BSG)
 - [ ] **F3** 의존성 라이선스 고지(`licenses.txt` 등)를 배포물에 넣는다. React·react-dom·scheduler(MIT), Leaflet(BSD-2), Pretendard·IBM Plex(OFL).
 - [ ] **F4** 비공식·권리 고지와 연락처를 하단이나 정보 페이지에 둔다. "BSG와 무관, 승인·후원 없음, 요청 시 내림". 이름·도메인·앱 이름에 "Tarkov"를 쓰지 않는다.
+  - **사용자 결정(2026-11-22)**: 사이트 이름은 **"Tarkov Route"** — 이름에 "Tarkov"를 쓰는 위험(상표, BSG의 SPT 경고 선례)을 알고 받아들임. 그래서 이 항목의 비공식·권리 고지와 "요청 시 즉시 변경·내림" 문구를 반드시 넣고, 대체 이름·도메인을 미리 정해 둔다. 연락처 `tarkovroute.contact@gmail.com`.
 - [ ] **F5** 개인정보 처리방침을 게시한다. 첫 화면 하단과 로그인 버튼 옆에 링크하고, 4-2 표의 항목을 모두 넣는다. 보호책임자 실명 공개 여부는 사용자가 정한다.
 - [ ] **F6** [계정 삭제]가 실제 프로젝트에서 동작하는지, 삭제·열람 요청 이메일이 처리방침에 있는지 확인한다.
 - [ ] **F7** 로그인 제공자 설정:
+  - 사용자 결정(2026-11-22)에 따라 사이트 이름은 Tarkov Route다. OAuth 앱 이름에 "Tarkov"가 들어가면 Google 브랜드 검토에서 막힐 수 있다 — 막히면 OAuth 앱 표시 이름만 상표 없는 이름으로 바꾼다(사이트 이름은 그대로).
   - Google·Discord 콘솔에 처리방침 URL 등록
   - Google 앱 In production, 승인된 도메인·홈페이지 설정
   - 앱 이름에 Tarkov·Google·Discord 없음
