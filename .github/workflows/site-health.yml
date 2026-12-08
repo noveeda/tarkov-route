@@ -1,0 +1,32 @@
+name: 공개 사이트 상태 확인
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    if: ${{ vars.SITE_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - name: 첫 화면과 쇼어라인 루트 데이터 확인
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_url="${SITE_URL%/}"
+          curl --fail --silent --show-error --location --retry 2 --max-time 15 "$base_url/" --output index.html
+          grep -Fq '<div id="root">' index.html
+
+          curl --fail --silent --show-error --location --retry 2 --max-time 15 "$base_url/data/shoreline/quests.json" --output quests.json
+          jq -e '.mapId == "shoreline" and (.builtAt | type == "string") and (.quests | length > 0)' quests.json >/dev/null
+
+          curl --fail --silent --show-error --location --retry 2 --max-time 15 "$base_url/data/shoreline/distance-matrix.bin" --output matrix.bin
+          curl --fail --silent --show-error --location --retry 2 --max-time 15 "$base_url/data/shoreline/distance-matrix.json" --output matrix.json
+          matrix_size=$(jq -er '.n | select(type == "number" and . > 0) | . * . * 4' matrix.json)
+          test "$(wc -c < matrix.bin)" -eq "$matrix_size"

@@ -1,0 +1,31 @@
+name: 버그 제보
+description: 지도, 퀘스트 데이터, 루트 계산 또는 화면 오류를 제보합니다.
+body:
+  - type: markdown
+    attributes:
+      value: 이 제보는 공개됩니다. 개인 정보, TarkovTracker 토큰, 게임 로그 원본은 올리지 마세요.
+  - type: input
+    id: context
+    attributes:
+      label: 맵과 상황
+      description: 관련된 퀘스트, 미션, 층, 스폰 포인트나 탈출구를 함께 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 재현 순서와 실제 결과
+      description: 무엇을 눌렀는지와 어떤 오류가 표시됐는지 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대한 결과
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: 브라우저와 기기
+      placeholder: 예시 · Windows 11, Chrome

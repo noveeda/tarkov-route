@@ -31,7 +31,14 @@ export function Root() {
     setMapId(id);
     saveMapId(storage, id);
   };
-  const select = <MapSelect value={mapId} onChange={choose} />;
+  const select = (
+    <>
+      <MapSelect value={mapId} onChange={choose} />
+      <a href="https://github.com/noveeda/tarkov-route/issues/new?template=bug-report.yml" target="_blank" rel="noreferrer">
+        버그 제보
+      </a>
+    </>
+  );
   if (route) return <App key={route.id} routeMap={route} mapSelect={select} />;
   return <MapPreview key={map!.id} map={map!} mapSelect={select} />;
 }
