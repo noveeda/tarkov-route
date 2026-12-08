@@ -1,3 +1,4 @@
+import { BugReportLink } from './BugReportLink.tsx';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -644,6 +645,7 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
         >
           레이드 종료
         </button>
+        <BugReportLink />
       </div>
       {showExitWarning && (
         <div className="map-warn">경고: 퀘스트가 지정한 탈출구를 지도에서 찾지 못해 일반 탈출구 중에서 골랐습니다.</div>

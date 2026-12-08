@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { findMap } from '../maps/registry.ts';
 import { ROUTE_MAPS } from '../maps/route-maps.ts';
 import { App } from './App.tsx';
@@ -19,6 +19,15 @@ export function Root() {
     return s;
   }, []);
   const [mapId, setMapId] = useState(() => loadMapId(storage));
+  const restoreMapFocus = useRef(false);
+  const mapSelectRef = useCallback((node: HTMLSelectElement | null) => {
+    if (!node) return;
+    if (restoreMapFocus.current) node.focus({ preventScroll: true });
+    restoreMapFocus.current = false;
+    return () => {
+      restoreMapFocus.current = document.activeElement === node;
+    };
+  }, []);
   const map = findMap(mapId);
   const route = map ? ROUTE_MAPS[map.id] : ROUTE_MAPS.shoreline;
   // 상태는 맵별로 저장되므로 바꿔도 이 맵의 루트는 남는다. 그래도 레이드 중이면 실수로 바꾸지 않게 확인을 받는다.
@@ -28,14 +37,7 @@ export function Root() {
     setMapId(id);
     saveMapId(storage, id);
   };
-  const select = (
-    <>
-      <MapSelect value={mapId} onChange={choose} />
-      <a href="https://github.com/noveeda/tarkov-route/issues/new?template=bug-report.yml" target="_blank" rel="noreferrer">
-        버그 제보
-      </a>
-    </>
-  );
-  if (route) return <App key={route.id} routeMap={route} mapSelect={select} />;
+  const select = <MapSelect ref={mapSelectRef} value={mapId} onChange={choose} />;
+  if (route) return <App key={route.id} routeMap={route} mapLabel={map?.label ?? '쇼어라인'} mapSelect={select} />;
   return <MapPreview key={map!.id} map={map!} mapSelect={select} />;
 }

@@ -3,13 +3,16 @@ import type { GuideData, MapData } from '../data/types.ts';
 import type { FloorsMeta } from '../engine/layered.ts';
 import type { InitRequest, WorkerResponse } from '../engine/questWorkerCore.ts';
 import type { RouteMap } from '../maps/route-maps.ts';
+import { BugReportLink } from './BugReportLink.tsx';
+import { panelTabs, PORTRAIT_QUERY, TAB_LABEL, useMediaQuery } from './layout.ts';
 import { Planner } from './Planner.tsx';
 import './app.css';
 
 type Loaded = { worker: Worker; data: MapData; guides: GuideData | null; floors: FloorsMeta | null };
 
 // Worker를 띄우고 데이터가 오기를 기다린다. 데이터가 오면 Planner가 저장된 상태를 복원한다.
-export function App({ routeMap, mapSelect }: { routeMap: RouteMap; mapSelect: ReactNode }) {
+export function App({ routeMap, mapLabel, mapSelect }: { routeMap: RouteMap; mapLabel: string; mapSelect: ReactNode }) {
+  const portrait = useMediaQuery(PORTRAIT_QUERY);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -36,25 +39,58 @@ export function App({ routeMap, mapSelect }: { routeMap: RouteMap; mapSelect: Re
     };
   }, [routeMap.id]);
 
-  if (loadError) {
+  if (!loaded || loadError) {
     return (
-      <div className="screen-msg">
-        <div className="screen-msg-title">데이터를 불러오지 못했습니다</div>
-        <div className="screen-msg-detail">{loadError}</div>
-        {/* 파일이 없거나 서로 다른 빌드면 데이터를 다시 만들어야 한다. 오류 문장에 이미 있으면 되풀이하지 않는다. */}
-        {!loadError.includes('npm run build:data') && (
-          <div className="screen-msg-detail">데이터 파일이 없거나 서로 맞지 않으면 npm run build:data로 다시 만드세요.</div>
+      <div className={portrait ? 'app is-portrait' : 'app'}>
+        {portrait && (
+          <div className="mission-bar">
+            <section className="next">
+              <h4>다음 미션</h4>
+            </section>
+          </div>
         )}
-        {/* 이 맵의 데이터가 없어도 다른 맵 지도는 볼 수 있게 한다. */}
-        <div className="screen-msg-detail">{mapSelect}</div>
-      </div>
-    );
-  }
-  if (!loaded) {
-    return (
-      <div className="screen-msg">
-        <div className="screen-msg-detail">데이터 불러오는 중</div>
-        <div className="screen-msg-detail">{mapSelect}</div>
+        <aside className="panel panel-left">
+          <div className="panel-top">
+            <div className="panel-head">
+              <span className="panel-head-map">
+                {mapSelect}
+                <span>· PMC</span>
+              </span>
+            </div>
+            <div className="tabs">
+              {panelTabs(portrait).map((tab) => (
+                <button key={tab} type="button" disabled>{TAB_LABEL[tab]}</button>
+              ))}
+            </div>
+          </div>
+        </aside>
+        <section className="map-col" aria-label="지도">
+          <div className="map-bar">
+            <span className="map-bar-msg">{mapLabel}</span>
+            <BugReportLink />
+          </div>
+          <div className="map-stage map-stage-pending">
+            {loadError ? (
+              <div className="map-load-message" role="alert">
+                <strong>지도를 불러오지 못했습니다</strong>
+                <span>{loadError}</span>
+                {import.meta.env.DEV && !loadError.includes('npm run build:data') && (
+                  <span>데이터를 다시 만들려면 npm run build:data를 실행하세요.</span>
+                )}
+              </div>
+            ) : (
+              <div className="map-load-message" role="status">
+                <span className="map-load-spinner" aria-hidden="true" />
+                {mapLabel} 지도 불러오는 중…
+              </div>
+            )}
+          </div>
+        </section>
+        {!portrait && (
+          <aside className="panel panel-right">
+            <section><h4>다음 미션</h4></section>
+          </aside>
+        )}
       </div>
     );
   }

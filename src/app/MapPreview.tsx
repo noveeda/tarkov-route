@@ -1,3 +1,4 @@
+import { BugReportLink } from './BugReportLink.tsx';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, type ReactNode } from 'react';
@@ -120,6 +121,7 @@ export function MapPreview({ map, mapSelect }: Props) {
           ) : (
             <span className="map-bar-msg">{map.label} · 지도 보기</span>
           )}
+          <BugReportLink />
         </div>
         <div className="map-stage">
           <div ref={hostRef} className="map-host" />
