@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { TaskGraph, TaskNode } from '../data/types.ts';
 import { prerequisitesToComplete, questState, type Faction, type Profile } from './availability.ts';
 import { STATE_LABEL, STATE_ORDER, stateCounts, type ProgressInput } from './questFilter.ts';
@@ -12,8 +12,6 @@ type Props = {
   onAccept: (taskId: string) => void;
   onUnaccept: (taskId: string) => void;
   onClose: () => void;
-  // TarkovTracker 연동 칸(TrackerSection)
-  tracker?: ReactNode;
 };
 
 type TraderGroup = { traderId: string; trader: string; tasks: TaskNode[] };
@@ -52,7 +50,7 @@ function loyaltyTraders(g: TaskGraph): Array<{ traderId: string; trader: string 
 const LEVELS = [1, 2, 3, 4];
 
 // 진행 상황 설정 창: 레벨, 진영, 상인 우호도, 받은(진행 중)·끝낸 퀘스트를 모든 맵 기준으로 입력한다.
-export function ProgressSettings({ graph, graphMissing, progress, onProfile, onSetCompleted, onAccept, onUnaccept, onClose, tracker }: Props) {
+export function ProgressSettings({ graph, graphMissing, progress, onProfile, onSetCompleted, onAccept, onUnaccept, onClose }: Props) {
   const [search, setSearch] = useState('');
   const [cascade, setCascade] = useState(true);
   const groups = useMemo(() => traderGroups(graph), [graph]);
@@ -146,7 +144,6 @@ export function ProgressSettings({ graph, graphMissing, progress, onProfile, onS
           ))}
         </div>
 
-        {tracker}
 
         <h4>받은 퀘스트 · 끝낸 퀘스트</h4>
         <input className="search" type="search" placeholder="퀘스트 검색" value={search} onChange={(e) => setSearch(e.target.value)} />
