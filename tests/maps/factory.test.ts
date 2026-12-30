@@ -66,7 +66,7 @@ test('지명 라벨은 지상에서 보이는 registry 라벨(영어)만이고 �
 // 실데이터(data/raw는 저장소에 없다. 없으면 건너뛴다).
 const RAW_DIR = 'data/raw/json';
 const RAW_SVG = 'data/raw/Factory.svg';
-describe.skipIf(!existsSync(`${RAW_DIR}/maps.json`))('팩토리 탈출구·맵 이동 표(실데이터)', () => {
+if (existsSync(`${RAW_DIR}/maps.json`)) describe('팩토리 탈출구·맵 이동 표(실데이터)', () => {
   const raw = readBundle(RAW_DIR);
 
   test('표의 탈출구·트랜짓 이름이 원본과 모두 맞는다', () => {

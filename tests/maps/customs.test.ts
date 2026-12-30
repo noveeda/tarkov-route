@@ -36,7 +36,7 @@ test('탈출구·맵 이동 조건 문구의 커스텀 지명도 영어다', () 
 
 // 실데이터(data/raw는 저장소에 없다. 없으면 건너뛴다).
 const RAW_DIR = 'data/raw/json';
-describe.skipIf(!existsSync(`${RAW_DIR}/maps.json`))('커스텀 탈출구·맵 이동 표(실데이터)', () => {
+if (existsSync(`${RAW_DIR}/maps.json`)) describe('커스텀 탈출구·맵 이동 표(실데이터)', () => {
   const raw = readBundle(RAW_DIR);
 
   test('표의 탈출구·트랜짓 이름이 원본과 모두 맞는다', () => {

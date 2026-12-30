@@ -86,7 +86,7 @@ test('지명 라벨은 registry 리저브 라벨과 위치·이름이 같고 모
 // 실데이터(data/raw는 저장소에 없다. 없으면 건너뛴다).
 const RAW_DIR = 'data/raw/json';
 const RAW_SVG = 'data/raw/Reserve.svg';
-describe.skipIf(!existsSync(`${RAW_DIR}/maps.json`))('리저브 탈출구·맵 이동 표(실데이터)', () => {
+if (existsSync(`${RAW_DIR}/maps.json`)) describe('리저브 탈출구·맵 이동 표(실데이터)', () => {
   const raw = readBundle(RAW_DIR);
 
   test('표의 탈출구·트랜짓 이름이 원본 PMC 탈출구와 모두 맞는다', () => {
@@ -112,7 +112,7 @@ describe.skipIf(!existsSync(`${RAW_DIR}/maps.json`))('리저브 탈출구·맵 �
   });
 });
 
-describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('리저브 비용 격자(실데이터)', () => {
+if (existsSync(RAW_SVG) && existsSync(`${RAW_DIR}/maps.json`)) describe('리저브 비용 격자(실데이터)', () => {
   let grid: CostGrid;
   let comp: Components;
   const raw = readBundle(RAW_DIR);

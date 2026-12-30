@@ -58,7 +58,7 @@ test('등대 설정(칠하기 순서, 탈출구·맵 이동 표, 지명, 스폰 
 // 실데이터(data/raw는 저장소에 없다. 없으면 건너뛴다).
 const RAW_DIR = 'data/raw/json';
 const RAW_SVG = 'data/raw/Lighthouse.svg';
-describe.skipIf(!existsSync(`${RAW_DIR}/maps.json`) || !existsSync(RAW_SVG))('등대 실데이터', () => {
+if (existsSync(`${RAW_DIR}/maps.json`) && existsSync(RAW_SVG)) describe('등대 실데이터', () => {
   const raw = readBundle(RAW_DIR);
   const svg = readFileSync(RAW_SVG, 'utf8');
   const vb = LIGHTHOUSE.config.viewBox;

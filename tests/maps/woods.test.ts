@@ -139,7 +139,7 @@ describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('�
   });
 });
 
-describe.skipIf(!existsSync(`${RAW_DIR}/maps.json`))('우드 탈출구·맵 이동 표(실데이터)', () => {
+if (existsSync(`${RAW_DIR}/maps.json`)) describe('우드 탈출구·맵 이동 표(실데이터)', () => {
   const raw = readBundle(RAW_DIR);
 
   test('표의 키가 원본 PMC 탈출구(공용 포함) 10개와 모두 맞고, 트랜짓 4개가 표에 있다', () => {
