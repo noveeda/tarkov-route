@@ -62,7 +62,7 @@ test('인터체인지 설정(칠하기 순서, 탈출구·맵 이동 표, 지명
 // 실데이터(data/raw는 저장소에 없다. 없으면 건너뛴다).
 const RAW_SVG = 'data/raw/Interchange.svg';
 const RAW_DIR = 'data/raw/json';
-describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('인터체인지 비용 격자·탈출구(실데이터)', () => {
+if (existsSync(RAW_SVG) && existsSync(`${RAW_DIR}/maps.json`)) describe('인터체인지 비용 격자·탈출구(실데이터)', () => {
   let grid: CostGrid;
   let comp: Components;
   const raw = readBundle(RAW_DIR);

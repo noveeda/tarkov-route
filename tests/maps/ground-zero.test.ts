@@ -62,7 +62,7 @@ test('지명 라벨은 registry 그라운드 제로 라벨과 위치·이름이 
 // 실데이터(data/raw는 저장소에 없다. 없으면 건너뛴다).
 const RAW_SVG = 'data/raw/GroundZero.svg';
 const RAW_DIR = 'data/raw/json';
-describe.skipIf(!existsSync(RAW_SVG) || !existsSync(`${RAW_DIR}/maps.json`))('그라운드 제로 비용 격자·탈출구(실데이터)', () => {
+if (existsSync(RAW_SVG) && existsSync(`${RAW_DIR}/maps.json`)) describe('그라운드 제로 비용 격자·탈출구(실데이터)', () => {
   let grid: CostGrid;
   let comp: Components;
   const raw = readBundle(RAW_DIR);
