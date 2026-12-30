@@ -281,14 +281,15 @@ export function MapView({ routeMap, data, guides, index, state, nextIdx, error, 
     map.createPane(BASE_PANE).style.zIndex = '250';
     map.createPane(LABEL_PANE).style.zIndex = '300';
     // 층이 있으면 지상 그림(층 레이어를 숨긴 그림) 위에 고른 층 그림을 겹친다.
-    groundRef.current = L.imageOverlay(hasFloors ? GROUND_SVG_URL : routeMap.config.svgUrl, BOUNDS, {
+    const baseSvg = hasFloors ? GROUND_SVG_URL : routeMap.config.svgUrl;
+    groundRef.current = L.imageOverlay(import.meta.env.BASE_URL + baseSvg.slice(1), BOUNDS, {
       pane: BASE_PANE,
       className: 'map-base',
     }).addTo(map);
     // 층 그림은 처음에 모두 만들어 미리 불러 둔다(투명). 층을 바꿀 때는 보이는 것만 바꾼다.
     if (hasFloors) {
       for (const k of FLOOR_ORDER) {
-        floorOverlaysRef.current[k] = L.imageOverlay(floorSvgUrl(k), BOUNDS, { pane: BASE_PANE, className: 'map-floor', opacity: 0 }).addTo(map);
+        floorOverlaysRef.current[k] = L.imageOverlay(import.meta.env.BASE_URL + floorSvgUrl(k).slice(1), BOUNDS, { pane: BASE_PANE, className: 'map-floor', opacity: 0 }).addTo(map);
       }
     }
     for (const l of routeMap.labels) {
