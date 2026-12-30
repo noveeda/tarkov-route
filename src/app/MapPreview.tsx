@@ -48,7 +48,7 @@ export function MapPreview({ map, mapSelect }: Props) {
     lmap.createPane(BASE_PANE).style.zIndex = '250';
     lmap.createPane(LABEL_PANE).style.zIndex = '300';
     if (map.svgUrl) {
-      L.imageOverlay(map.svgUrl, bounds, { pane: BASE_PANE, className: 'map-base' }).addTo(lmap);
+      L.imageOverlay(import.meta.env.BASE_URL + map.svgUrl.slice(1), bounds, { pane: BASE_PANE, className: 'map-base' }).addTo(lmap);
     } else if (map.tileUrl) {
       L.tileLayer(map.tileUrl, {
         pane: BASE_PANE,
